@@ -1,0 +1,192 @@
+# DoorCheck backlog
+
+Work top to bottom. One ticket per branch and PR. Update `Status` in the same PR.
+
+Status values: `todo`, `in progress`, `done`, `blocked`.
+
+## M0 Foundations (Dec 10 to Dec 20)
+
+### DC-000 Accounts and access
+Status: todo
+- Ring Developer Portal account; try the Playground (devices, history, snapshot).
+- AWS account with budget alerts at $25 and $75, plus an admin profile for CDK.
+- Amazon Developer account (Alexa console access).
+- Twilio account and a toll-free number. Start Toll-Free Verification once the landing page and privacy page are live.
+- Domain for the landing page.
+- Office hours questions submitted.
+
+### DC-001 Foundation and first staging deploy
+Status: in progress
+- Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack.
+- Left: create the Ring app after office hours (scopes per DECISIONS.md D-008), save credentials, deploy staging, paste the four URLs into the Ring console, add a test user.
+- Acceptance: linking from the Ring Appstore completes, the PATCH to `completed` succeeds, and a real doorbell press shows up in the staging logs.
+
+### DC-002 CI and environments
+Status: in progress
+- Done: CI runs install, syntax check, unit tests, dashboard build, and infra type check; `staging` and `prod` stacks.
+- Left: deploy staging from GitHub Actions with AWS OIDC on merge to `main`.
+- Acceptance: merging to `main` deploys staging without manual steps.
+
+### DC-003 Secrets out of environment variables
+Status: todo
+- Move Ring, Twilio, and signing secrets to Secrets Manager, cached at cold start. Encrypt stored tokens with KMS.
+- Acceptance: no secret values in Lambda environment variables, CDK output, logs, or git history.
+
+### DC-004 Webhook queue
+Status: in progress
+- Done: signature check on the raw body, dedupe on `meta.request_id`, data deletion on `app_integration_removed`.
+- Left: enqueue to SQS FIFO (`MessageGroupId = device_id`) with a DLQ and return 200 right away; store plan state from `subscription_*` events.
+- Acceptance: signed sample payload tests for every event type; an invalid signature returns 401 and enqueues nothing; p95 handler time under 300 ms; duplicate deliveries processed once.
+
+### DC-005 Static IP check
+Status: todo
+- If Ring returns 406 from Lambda, request an allowlisted static egress IP from Ring support and add a NAT path. Otherwise close.
+
+### DC-006 Daily token refresh job
+Status: todo
+- EventBridge rule, once a day, refreshes every linked household through `getValidToken` (shares the refresh lock).
+- Remove the TOK-02 entry from `.ring-readiness.json` when done.
+- Acceptance: a household with no doorbell activity for 31 days still works.
+
+## M1 Core alert loop (Dec 21 to Jan 10)
+
+### DC-010 Household setup
+Status: todo
+- Data model per ARCHITECTURE.md. Parent name, nickname, phone, time zone (validate with `isValidTimeZone`), parent channel.
+- Doorbell selection: only devices with `button_press.supported: true`; detect `e2e_encryption.enabled` and explain.
+- Acceptance: a new linked account can finish setup; non-doorbell and E2EE devices get clear explanations.
+
+### DC-011 Family circle
+Status: todo
+- Invite by phone or email, accept flow, pronoun, escalation order, channels, "alert everyone at once."
+- Acceptance: up to 5 members; order changes apply to the next visit.
+
+### DC-012 Visitor windows
+Status: in progress
+- Done: `validateWindow`, `validateWindows`, `classifyRing`, snooze (`backend/src/doorcheck/schedule.js`) with tests for daylight saving, overnight windows, quiet hours, and snooze.
+- Left: API endpoints and storage for windows and snooze.
+- Acceptance: windows saved through the API classify real rings correctly.
+
+### DC-013 Visit lifecycle
+Status: in progress
+- Done: visit rules in `backend/src/doorcheck/visits.js` (merge, escalation schedule, `dueActions`, first answer wins) with tests.
+- Left: create or merge visits from the queue; Step Functions timer that runs `dueActions` and records each step.
+- Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
+
+### DC-014 Snapshots
+Status: todo
+- Request on visit start, follow the 303, retry with backoff up to 30s, store in S3 with a lifecycle rule (30 days default, 7-day option), serve through short-lived signed URLs.
+- Acceptance: the snapshot shows on the visit page for a real press; expired objects disappear.
+
+### DC-015 Family alert and visit page
+Status: in progress
+- Done: message copy (`messages.js`) and signed visit links (`visitLinks.js`) with tests.
+- Left: texts (Twilio) and web push; visit page with snapshot, Watch live (WHEP proxy), OK to open, Don't open, Call {Parent}, timeline; start the React family app.
+- Acceptance: real press to text received in under 5s (logged metric); the page passes axe; a decision is recorded once even if tapped twice.
+
+### DC-016 Decisions and relays
+Status: in progress
+- Done: `recordDecision` (first answer wins).
+- Left: API endpoint behind the visit link; FAMILY_ANSWERED to the others; relay hook to the parent channel (stubbed until M2).
+- Acceptance: two members tapping at once yields one decision and a clear message to the second.
+
+## M2 Parent side and pilot (Jan 11 to Jan 24)
+
+### DC-020 Phone calls to the parent
+Status: todo
+- Twilio voice with text-to-speech using `phoneScript()`.
+- Acceptance: a real call reads each message with the right names; failures are logged and retried once.
+
+### DC-021 Alexa smart home skill
+Status: todo
+- Self-hosted Lambda in us-east-1. OAuth account linking into DoorCheck (Cognito or a minimal endpoint; log it in DECISIONS.md). AcceptGrant token storage. Discovery of four virtual contact sensors. ChangeReport DETECTED, then NOT_DETECTED after about 10s.
+- Acceptance: with a test routine on a real Echo, a press makes the Echo speak within 5 seconds; disabling the skill cleans up the link.
+
+### DC-022 Alexa setup guide
+Status: todo
+- Step-by-step page with screenshots for creating the four routines on the parent's Echo, phrases from `alexaPhrases()` with copy buttons, and a "Send test" button per sensor.
+- Acceptance: someone who has never made a routine finishes in under 10 minutes (time it in the pilot).
+
+### DC-023 Door card PDF
+Status: todo
+- Letter size, 28pt+ text, family names and numbers, the cash-or-gold rule, "If you feel unsafe, call 911."
+- Acceptance: prints cleanly in black and white.
+
+### DC-024 Weekly summary
+Status: todo
+- EventBridge Scheduler per household, Sunday 6:00 pm home time, SES email per PRODUCT_SPEC 4.9.
+- Acceptance: correct numbers for a seeded week of visits.
+
+### DC-025 Private app pilot
+Status: todo
+- Create a private app (up to 10 Ring accounts) pointing at staging; recruit 5 to 10 real households; run `docs/PILOT_PLAN.md`.
+- Acceptance: at least 5 households active for 2 weeks; findings logged as tickets.
+
+## M3 Polish and certification (Jan 25 to Feb 1)
+
+### DC-030 Subscription states
+Status: todo
+- States and banners per PRODUCT_SPEC 4.11; signed sample `subscription_*` payload tests; reviewer notes text.
+- Acceptance: paused mode sends no parent messages; banners link to Ring's My Apps.
+
+### DC-031 Accessibility pass
+Status: todo
+- axe on every screen, keyboard-only run, VoiceOver and TalkBack spot checks, 200% zoom.
+- Acceptance: no serious or critical axe findings; manual checks logged.
+
+### DC-032 Onboarding polish
+Status: todo
+- Everything in PRODUCT_SPEC 4.8 and the UX guide must-dos (explain before redirect, confirmation screen, tutorial, empty and offline states).
+- Acceptance: a pilot family completes setup unaided in under 10 minutes.
+
+### DC-033 Privacy, deletion, support
+Status: todo
+- In-app delete with confirmation; full deletion on unlink, backups included; public privacy policy, data deletion policy, abuse report link, support page.
+- Acceptance: a deletion test proves no household data remains (tables, S3, logs scrubbed of personal data).
+
+### DC-034 Listing assets
+Status: todo
+- Name, benefit-first description, screenshots (onboarding, dashboard, alert), setup video, support contact.
+- Acceptance: matches Ring's UX guide listing list and Marketing Guidelines.
+
+### DC-035 Preflight run
+Status: todo
+- Run CERTIFICATION_CHECKLIST.md and Ring's preflight checklist; fix every failure.
+- Acceptance: everything passes, with evidence.
+
+### DC-036 Production and submission
+Status: todo
+- Lock price ($7.99/month per location, 7-day trial); finish billing setup; deploy prod; validate production settings; submit the app with reviewer notes; submit the Alexa skill for certification.
+- Target: submitted by Feb 1, 2027.
+
+## M4 Launch and growth (Jan 15 to May 1)
+
+### DC-040 Landing page and waitlist, by Jan 15
+Status: todo
+
+### DC-041 Funnel analytics, by Feb 15
+Status: todo
+- Events per Ring's Customer Lifecycle Analytics guide and a simple dashboard: linked, setup done, test ring, trial, paid.
+
+### DC-042 Invite and share, by Mar 1
+Status: todo
+- "Invite your siblings" from alerts and the weekly email; a share link for friends whose parents have Ring. No paid incentives.
+
+### DC-043 Judge evidence pack, by Apr 15
+Status: todo
+- Real quotes with permission, usage numbers from logs, accessibility results, 2-minute demo video.
+
+## Stretch (only when M0 to M3 are done)
+
+### DC-050 Contact sensor: door opened during an unchecked visit
+Status: blocked (Ring Sensors scope not generally available)
+
+### DC-051 One-tap Alexa routines (Custom Triggers preview)
+Status: blocked (needs the published Alexa skill)
+
+### DC-052 AI visit note
+Status: todo
+- Rekognition labels mapped to a fixed vocabulary ("1 person, no package"), never identity, with the guardrails in Ring's computer vision guidelines, behind a flag.
+
+### DC-053 Chime Pro pause tone
+Status: blocked (chimes are Early Access)

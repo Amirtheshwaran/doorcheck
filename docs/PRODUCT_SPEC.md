@@ -1,0 +1,183 @@
+# DoorCheck product spec (v1)
+
+v1 scope is locked for certification submission on Feb 1, 2027. Any change needs an entry in `DECISIONS.md`.
+
+## 1. The job
+
+When someone rings an older adult's Ring Video Doorbell and nobody is expected, DoorCheck:
+
+1. Tells the parent to wait (Alexa announcement, or a phone call if there's no Echo).
+2. Sends the family a snapshot, a live view link, and two choices: OK to open or Don't open.
+3. Relays the family's answer back to the parent.
+
+DoorCheck is a second check before the door opens. It is not a security system, alarm, or emergency service, and it never identifies visitors.
+
+## 2. People
+
+| Role | Who | Uses DoorCheck through |
+| --- | --- | --- |
+| Parent | Older adult living in the home with the doorbell | Their Echo, their phone, the printed door card. Never needs the app. |
+| Family member | Adult child, sibling, or caregiver. 1 to 5 per household. | Texts, push notifications, the family web app |
+| Account owner | Whoever owns the Ring account at the parent's home (often a family member) | Installs DoorCheck from the Ring Appstore and links it |
+
+## 3. Requirements
+
+- US Ring account with a Ring Video Doorbell (`capabilities.button_press.supported: true`) covered by a Ring Protect plan.
+- End-to-end encryption off on that doorbell (E2EE devices are invisible to the API). Setup detects this and explains it.
+- Optional: an Echo in the parent's home, and the parent's phone number.
+
+## 4. Visit flow
+
+A visit is one stretch of doorbell activity. The rules below are implemented in `backend/src/doorcheck/` (`schedule.js`, `visits.js`, `messages.js`).
+
+### 4.1 Creating a visit
+
+- On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit.
+- Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
+
+### 4.2 Classifying a visit (in this order)
+
+1. **Snoozed:** the family paused alerts (1 hour, 4 hours, or until 8:00 am tomorrow, home time). Log only.
+2. **Expected:** the ring falls inside an active visitor window.
+3. Otherwise **unexpected**.
+
+Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time) is marked late. An unexpected late ring uses the FAMILY_LATE text. A visitor window still wins over quiet hours, so a family can expect a night aide.
+
+### 4.3 Expected visits
+
+- Fetch the snapshot.
+- Send the quiet note (FAMILY_EXPECTED) to members who opted in. Default: push only, no text.
+- No parent announcement.
+- The visit page still offers both buttons. If the snapshot doesn't look like the expected visitor, a "Don't open" is relayed to the parent.
+
+### 4.4 Unexpected visits
+
+Within 5 seconds of the webhook, in parallel:
+
+- **Parent:** send VISITOR through the household's parent channel (Alexa, phone call, or both).
+- **Family:** alert member #1 in the escalation order (text + push). No decision in 60 seconds: alert member #2, and so on. With "alert everyone at once" on, all members get it immediately.
+- **Snapshot:** request it right away. If the media isn't ready, retry with backoff for up to 30 seconds. The visit page shows "Photo loading" until it lands.
+
+Decision rules:
+
+- First member to tap wins. Choices: `OK_TO_OPEN`, `DONT_OPEN`.
+- Relay to the parent: OK or DONT_OPEN.
+- Tell the other members with FAMILY_ANSWERED.
+- No decision 120 seconds after the first ring: the parent gets NO_ANSWER and all members get FAMILY_NO_ANSWER. A later decision is still relayed.
+- Escalation stops as soon as anyone answers.
+- The visit closes 15 minutes after its last ring. Answers after that are refused.
+
+### 4.5 Messages (exact copy)
+
+`{Parent}` is the parent's first name or nickname. `{Member}` is the family member's first name. `{They}` is that member's pronoun choice at setup (She, He, They).
+
+**To the parent:**
+
+| Key | Text |
+| --- | --- |
+| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to {Member}. Please wait for {Member}'s answer before you open the door. |
+| OK | {Member} says it's fine to open the door. |
+| DONT_OPEN | {Member} says please don't open the door. {They}'ll call you. |
+| NO_ANSWER | {Member} hasn't answered yet. You can talk through the door. A real bank, government office, or tech company will never send someone to collect cash or gold. |
+
+**Phone calls** use the same words: `Hello {Parent}, this is DoorCheck. {message} Once more: {message}`
+
+**Alexa routine phrases** are static, so setup generates them once per household. One family member: the messages above with that person's name. Two or more:
+
+| Key | Text |
+| --- | --- |
+| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to your family. Please wait for their answer before you open the door. |
+| OK | Your family says it's fine to open the door. |
+| DONT_OPEN | Your family says please don't open the door. Someone will call you. |
+| NO_ANSWER | Your family hasn't answered yet. You can talk through the door. A real bank, government office, or tech company will never send someone to collect cash or gold. |
+
+**To the family:**
+
+| Key | Channel | Text |
+| --- | --- | --- |
+| FAMILY_ALERT | Text + push | Someone rang {Parent}'s doorbell at {time}. Nobody's expected. See who's there: {link} |
+| FAMILY_LATE | Text + push | Late ring at {Parent}'s door, {time}. Nobody's expected. See who's there: {link} |
+| FAMILY_EXPECTED | Push (text optional) | Doorbell at {time}, during {window label}'s window. {link} |
+| FAMILY_ANSWERED | Push | {Member} answered: {OK to open / Don't open}. |
+| FAMILY_NO_ANSWER | Text + push | Nobody has answered for {Parent} yet. {link} |
+
+`{time}` is home time, like "9:42 AM".
+
+### 4.6 Expected visitor windows
+
+- Fields: label ("Home aide", up to 40 characters), type (weekly or one-time), days of week or a date, start time, end time, optional note.
+- Up to 20 windows per household. Times use the home's time zone. The end time isn't included (9:30 to 10:30 doesn't cover 10:30). Windows can cross midnight. Daylight saving never shifts a window.
+- Edits apply immediately.
+
+### 4.7 Family app screens
+
+1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link), and a timeline of what happened.
+2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
+3. **Visitors:** list of windows, add and edit.
+4. **Family:** members, escalation order, channels per member, invite.
+5. **Parent setup:** name, nickname, phone, Echo yes/no, Alexa setup guide, door card download.
+6. **Settings:** quiet hours, snooze, alert everyone at once, snapshot retention (7 or 30 days), delete all data, sign out.
+7. **Weekly report** (also emailed).
+
+### 4.8 Onboarding (target: under 10 minutes to the first test ring)
+
+1. Before the Ring redirect, explain in one screen what linking does.
+2. Ring Appstore: the user picks the doorbell and confirms.
+3. Account link page: "Create account" with the email prefilled from Ring's Users API. Verify later; never block.
+4. Confirmation: linked doorbell by its Ring name, online status, what happens next.
+5. Parent: name, nickname, phone, time zone (prefilled from the device's state), Echo yes/no.
+6. Family: invite members, set the order.
+7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
+8. Test: "Ring the doorbell now." A TEST alert arrives; no parent announcement unless they choose to hear it.
+9. Alexa setup (optional, can do later).
+10. Door card download.
+
+### 4.9 Weekly summary (Sunday 6:00 pm home time, email)
+
+Subject: `{Parent}'s door this week: {n} rings, {u} unexpected`
+
+Body: rings, expected vs unexpected, decisions, median answer time, any unanswered visits, doorbell offline time, next week's expected visitors. One short line on the courier scam pattern, with rotating tips.
+
+### 4.10 Door card (PDF, letter size, 28pt text or larger)
+
+- "Not expecting anyone? Wait for Alexa or a call from {Member}."
+- "A real bank, government office, or tech company will never send someone to collect cash or gold."
+- Family names and phone numbers.
+- "If you feel unsafe, call 911."
+
+### 4.11 Subscription states
+
+Source of truth: `subscription_activated` / `subscription_deactivated` webhooks plus `GET /v1/accounts/me/subscriptions`.
+
+| State | Behavior |
+| --- | --- |
+| Active paid or active trial | Full service |
+| Trial cancelled but not over | Full service, banner with the end date |
+| No plan or inactive | Alerts paused. Banner: "DoorCheck is paused. Subscribe in the Ring app under My Apps." No parent announcements. |
+| Ring plan cancelled | Same as inactive; banner explains a Ring plan is required |
+
+Never build subscription management in the app. Link to Ring's My Apps.
+
+### 4.12 Privacy
+
+- Stored: household details, family names and contact info, visitor windows, visit log, snapshots (30 days by default, 7-day option), Ring and Alexa tokens (encrypted with KMS).
+- Never stored: video, face data, anything identifying a visitor.
+- Delete everything (including backups) on `app_integration_removed` or the in-app delete request.
+- Visitor photos are never used for marketing.
+- Public privacy policy, data deletion policy, abuse report link, and support contact.
+
+### 4.13 Accessibility
+
+WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible focus, respects reduced motion, plain language, captions on the setup video.
+
+### 4.14 Metrics we log (no personal data in metrics)
+
+- `webhook_to_family_alert_ms`, `webhook_to_parent_message_ms`
+- `visits_total`, `visits_unexpected`, `decisions_ok`, `decisions_dont_open`, `no_answer_total`
+- `answer_time_ms` (median and p90)
+- `setup_completed`, `alexa_setup_completed`, `first_test_ring`
+- Funnel: linked, setup done, first test ring, trial, paid (follow Ring's Customer Lifecycle Analytics guide)
+
+### 4.15 Not in v1
+
+Contact sensor features, AI visit notes, chime tones, motion-started visits, native iOS/Android apps.

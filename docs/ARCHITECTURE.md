@@ -1,0 +1,126 @@
+# DoorCheck architecture
+
+## Where things stand (v0.1.0)
+
+| Piece | State |
+| --- | --- |
+| Ring account linking, sign-in, devices, live view | Working (adapted from Ring's Watchtower sample) |
+| Webhook receiver: signature check, dedupe, data deletion on unlink | Working; events are handled inline for now |
+| Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
+| Queue, visit timers, notifier, Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
+| Infra | One stack per stage: HTTP API, Lambda, DynamoDB, log group |
+
+## Target design
+
+```mermaid
+flowchart LR
+  subgraph Ring
+    RA[Ring Appstore and account linking]
+    WH[Webhooks: button_press, motion, lifecycle, subscription]
+    API[Partner API: devices, snapshots, live view]
+  end
+  subgraph AWS[DoorCheck on AWS]
+    GW[API Gateway]
+    WL[Webhook handler: verify, dedupe, enqueue]
+    Q[(SQS FIFO + DLQ)]
+    VD[Visit decider]
+    SF[Step Functions: visit timers]
+    DB[(DynamoDB)]
+    S3[(S3 snapshots, 30-day expiry)]
+    NT[Notifier]
+    APP[Family web app on CloudFront]
+    AX[Alexa skill, us-east-1]
+    RJ[Daily token refresh, EventBridge]
+  end
+  RA --> GW
+  WH --> GW --> WL --> Q --> VD
+  VD --> DB
+  VD --> SF --> NT
+  VD --> API --> S3
+  NT --> TW[Twilio: texts and calls]
+  NT --> PUSH[Web push]
+  NT --> SES[SES email]
+  NT --> AX --> EG[Alexa Event Gateway] --> ECHO[Parent's Echo routine]
+  APP --> GW
+  RJ --> API
+```
+
+## Components
+
+| Component | Job | State |
+| --- | --- | --- |
+| Account linking (`routes/accountLinking.js`) | Token exchange URL, account link URL, nonce check, claim + PATCH completed | Working |
+| Token refresh (`ringClient.js`) | On-demand refresh with a per-account DynamoDB lock and conditional writes | Working |
+| Daily token refresh job | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | DC-006 |
+| Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, dedupe on `meta.request_id`, then hand off. Moves to an SQS FIFO queue (`MessageGroupId = device_id`) with a DLQ in DC-004 | Partly working |
+| Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Logic built (`doorcheck/schedule.js`, `doorcheck/visits.js`) |
+| Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Logic built |
+| Notifier | Channel adapters: `sms`, `voice`, `push`, `email`, `alexa`. Logs each send on the visit timeline with latency | Copy built (`doorcheck/messages.js`) |
+| Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | DC-014 |
+| Live view proxy (`routes/devices.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server | Working |
+| Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
+| Family web app | React PWA. Replaces today's developer dashboard | DC-015 |
+| Weekly summary | EventBridge Scheduler per household, Sunday 6:00 pm home time | DC-024 |
+| Alexa skill | Smart home skill exposing four virtual contact sensors per household; sends ChangeReports | DC-021 |
+
+## Unexpected visit timing budget
+
+| Step | Target |
+| --- | --- |
+| Ring webhook to our 200 | under 1s |
+| Webhook to visit classified | under 2s |
+| Webhook to parent message sent (Alexa ChangeReport or call placed) | under 5s |
+| Webhook to first family text sent | under 5s |
+| Snapshot visible on the visit page | under 30s |
+
+## Data model (DynamoDB single table)
+
+Existing items (from the Watchtower foundation):
+
+| PK | SK | Item |
+| --- | --- | --- |
+| `UNCLAIMED#<accountId>` | `TOKEN` | Token waiting for the account link, 15-minute TTL |
+| `USER#<userId>` | `TOKEN` | Claimed Ring token pair, `status = CLAIMED` |
+| `EMAIL#<email>` | `USER` | App user |
+| `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
+| `WEBHOOK#<requestId>` | `SEEN` | Dedupe marker, 24-hour TTL |
+| `REFRESHLOCK#<userId>` | `LOCK` | 10-second lease while a token refreshes |
+
+GSI `StatusIndex` (partition key `status`) lists unclaimed tokens and finds claimed tokens by Ring account.
+
+Items DoorCheck adds:
+
+| PK | SK | Item |
+| --- | --- | --- |
+| `HH#<householdId>` | `META` | Ring account ID, owner user ID, time zone, parent name/nickname/phone, parent channel, settings, plan state, snooze |
+| `HH#<householdId>` | `MEMBER#<memberId>` | Name, pronoun, phone, email, order, channels, push subscription |
+| `HH#<householdId>` | `WINDOW#<windowId>` | Label, type, days or date, start, end, note |
+| `HH#<householdId>` | `VISIT#<isoTime>#<visitId>` | The visit object from `doorcheck/visits.js`, plus snapshot key and timeline |
+| `HH#<householdId>` | `DEVICE#<deviceId>` | Ring name, capabilities, E2EE flag, online status |
+| `ALEXA#<alexaUserId>` | `LINK` | Household ID, encrypted Alexa event gateway tokens |
+
+Add a GSI on `deviceId` for webhook routing when visits are wired in.
+
+## Alexa skill
+
+- Smart home skill, Lambda in us-east-1 (the North America smart home endpoint region).
+- Account linking: OAuth 2.0 authorization code flow into DoorCheck. Pick Amazon Cognito or a minimal authorize/token endpoint in DC-021 and log the choice.
+- `Alexa.Authorization` AcceptGrant: store the grant's tokens to call the Alexa Event Gateway.
+- Discovery returns four endpoints per household, each `Alexa.ContactSensor` + `Alexa.EndpointHealth`, display category `CONTACT_SENSOR`: "DoorCheck Visitor", "DoorCheck OK", "DoorCheck Don't Open", "DoorCheck No Answer".
+- To speak: send a ChangeReport setting `detectionState` to `DETECTED`, then back to `NOT_DETECTED` after about 10 seconds so the next event can fire.
+- The family creates four routines (When: that sensor opens. Then: Alexa says the phrase from `alexaPhrases()`, on the parent's Echo). The setup page shows each phrase with a copy button and a "Send test" button.
+- Later: Alexa's Custom Triggers for Routines preview could make these one-tap, prebuilt routines.
+
+## Security
+
+- Tokens never reach the browser or the logs. Encrypt them with KMS when DC-003 moves secrets to Secrets Manager.
+- Visit links: HMAC-signed, one visit and one member, 30-minute expiry. First answer wins in storage.
+- Least-privilege IAM per Lambda. Scope the SES policy to the verified identity.
+- Static egress IP through a NAT only if Ring returns 406 for Lambda IPs (ask Ring support first).
+
+## Environments and delivery
+
+- `DOORCHECK_STAGE` picks the stack: `DoorCheck-staging` or `DoorCheck-prod`, each with its own table, Lambda, logs, and URLs. Prod keeps its table and logs if the stack is deleted.
+- Each stage needs its own Ring endpoint settings (staging vs production in the Ring Developer Console) and its own Alexa skill stage.
+- CI (GitHub Actions) runs install, syntax check, unit tests, dashboard build, and infra type check on every push and PR. Deploying staging from CI with AWS OIDC is DC-002. Prod deploys stay manual.
+- CloudWatch alarms to add: DLQ depth above 0, webhook 5xx, p95 webhook-to-alert above 10s, Twilio send failures, token refresh failures.

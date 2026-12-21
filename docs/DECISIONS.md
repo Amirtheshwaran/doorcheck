@@ -1,0 +1,25 @@
+# Decisions
+
+Settled choices. Don't reopen them without a new entry that says why. Add new ones at the bottom.
+
+| ID | Date | Decision | Why |
+| --- | --- | --- | --- |
+| D-001 | 2026-12-10 | Visits start on `button_press` only | Motion would fire every time the parent leaves their own home |
+| D-002 | 2026-12-10 | No "say yes" step for the parent; Alexa announces and checks with family automatically | One less thing for a senior to do under pressure |
+| D-003 | 2026-12-10 | Family gets two choices (OK to open, Don't open) plus a call link | Keeps Alexa setup to four routines |
+| D-004 | 2026-12-10 | $7.99/month per location, 7-day free trial | $4.99 x 100 accounts = $499, short of the $500 MRR minimum. Price changes take 45+ days, so lock it before submitting |
+| D-005 | 2026-12-10 | Start from Ring's Watchtower sample (MIT-0) | Linking, signed webhooks, and live view already work and pass most of Ring's preflight checklist |
+| D-006 | 2026-12-10 | Alexa through a self-hosted smart home skill with four virtual contact sensors that trigger family-made routines | Third-party skills can't speak on demand. Proactive Events only make notifications, and ProactiveNotificationSource only has fixed templates |
+| D-007 | 2026-12-10 | Twilio toll-free number for texts and calls in v1 | Fastest setup. Toll-free verification is needed for texts, so start it early January |
+| D-008 | 2026-12-10 | Contact sensor features stay behind a flag until Ring's Sensors scope is generally available. The scope choice at app creation waits for office hours answers | Apps with Early Access scopes can't publish before general availability |
+| D-009 | 2026-12-10 | No facial recognition or visitor identification, ever | Ring's content policy, privacy, and trust |
+| D-010 | 2026-12-10 | Snapshots only, 30-day default retention (7-day option). No stored video | Keep as little data as possible |
+| D-011 | 2026-12-10 | The visit page opens from a signed link (30 minutes, one visit, one member) | Family must be able to answer in seconds without logging in |
+| D-012 | 2026-12-10 | The family app is a React + TypeScript PWA. No native apps in v1 | Ring recommends web first; time budget |
+| D-013 | 2026-12-10 | Alexa phrases use the member's name for one-member households and "your family" otherwise; phone calls always use names | Routine phrases can't change per visit |
+| D-014 | 2026-12-21 | A visitor window beats quiet hours. Quiet hours only mark a ring as late | Families need to be able to expect a night aide |
+| D-015 | 2026-12-21 | Unit tests use `node:test`, built into Node 22 | No test framework to install or maintain |
+| D-016 | 2026-12-21 | Keep the Watchtower developer dashboard until the React family app replaces it (DC-015) | Linking and live view work end to end from day one |
+| D-017 | 2026-12-21 | One CDK stack per stage, picked by `DOORCHECK_STAGE`. Staging deletes its data on teardown; prod keeps it | Testing never touches real families' data |
+| D-018 | 2026-12-21 | Phone calls say: "Hello {Parent}, this is DoorCheck." then the message, then "Once more:" and the message again | Older adults often miss the first few seconds of a call |
+| D-019 | 2026-12-21 | Answers count on expected visits too | If the snapshot doesn't look like the aide, the family can still say "Don't open" |
