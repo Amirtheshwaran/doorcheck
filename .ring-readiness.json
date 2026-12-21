@@ -1,0 +1,9 @@
+{
+  "acknowledged": [
+    {
+      "id": "TOK-02",
+      "reason": "Access tokens refresh on demand today. A daily refresh job for every linked household is planned before certification.",
+      "reference": "docs/BACKLOG.md (DC-006 Daily token refresh job)"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "doorcheck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DoorCheck: a Ring Appstore app that lets families check on unexpected visitors at an older parent's front door.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "infra"
+  ],
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "test": "npm test --workspace backend",
+    "build": "npm run build --workspace frontend",
+    "typecheck:infra": "npm run build --workspace infra",
+    "bootstrap": "npm run bootstrap --workspace infra",
+    "deploy": "npm run build && npm run deploy --workspace infra",
+    "destroy": "npm run destroy --workspace infra"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

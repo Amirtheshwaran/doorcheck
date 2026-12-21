@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DoorCheck</title>
+  <rect width="64" height="64" rx="14" fill="#155e57"/>
+  <path d="M19 52V15a4 4 0 0 1 4-4h17a4 4 0 0 1 4 4v37" fill="none" stroke="#f6f1e7" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="37" cy="31" r="2.8" fill="#f6f1e7"/>
+  <circle cx="46" cy="46" r="12.5" fill="#f2b544" stroke="#155e57" stroke-width="3"/>
+  <path d="M40.3 46.2l4 4 7.4-7.8" fill="none" stroke="#155e57" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

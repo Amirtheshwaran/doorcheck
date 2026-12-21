@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.csv
+
+# build output
+dist/
+frontend/dist/
+backend/dist/
+coverage/
+
+# CDK
+infra/cdk.out/
+cdk.out/
+*.d.ts
+*.js.map
+infra/lib/*.js
+infra/bin/*.js
+
+# local scratch files
+local/
+
+# logs / os
+*.log
+.DS_Store
+npm-debug.log*

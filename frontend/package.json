@@ -1,0 +1,16 @@
+{
+  "name": "doorcheck-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DoorCheck developer dashboard: account link confirmation, connected devices, and live view.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.4.5"
+  }
+}
