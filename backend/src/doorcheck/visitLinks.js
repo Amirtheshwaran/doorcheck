@@ -1,0 +1,80 @@
+import crypto from "crypto";
+
+/**
+ * Signed links for family alerts.
+ *
+ * An alert text links to a visit page that has to work without signing in,
+ * because the family needs to answer in seconds. The link carries a token
+ * that names one visit and one family member and expires after 30 minutes:
+ *
+ *   base64url(JSON { v: visitId, m: memberId, e: expiresAt }) + "." + base64url(HMAC-SHA256)
+ *
+ * The token proves who is answering. "First answer wins" is enforced where
+ * the decision is stored (see visits.js recordDecision), not here.
+ */
+
+export const VISIT_LINK_TTL_MS = 30 * 60 * 1000;
+
+const MIN_KEY_BYTES = 32;
+const DERIVED_KEY_LABEL = "doorcheck-visit-link-key-v1";
+
+function toKey(key) {
+  const buf = Buffer.isBuffer(key) ? key : Buffer.from(String(key ?? ""), "utf-8");
+  if (buf.length < MIN_KEY_BYTES) {
+    throw new Error(`visit link key must be at least ${MIN_KEY_BYTES} bytes`);
+  }
+  return buf;
+}
+
+function sign(payload, key) {
+  return crypto.createHmac("sha256", key).update(payload).digest("base64url");
+}
+
+/** Create a token for one member to answer one visit. */
+export function createVisitToken({ visitId, memberId, expiresAt }, key) {
+  if (!visitId || !memberId) throw new Error("visitId and memberId are required");
+  if (!Number.isFinite(expiresAt)) throw new Error("expiresAt must be epoch milliseconds");
+  const payload = Buffer.from(
+    JSON.stringify({ v: String(visitId), m: String(memberId), e: expiresAt }),
+    "utf-8"
+  ).toString("base64url");
+  return `${payload}.${sign(payload, toKey(key))}`;
+}
+
+/**
+ * Check a token. Returns { visitId, memberId, expiresAt } when the signature
+ * matches and it hasn't expired, otherwise null. Never throws on bad input.
+ */
+export function readVisitToken(token, key, now = Date.now()) {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [payload, signature] = parts;
+
+  const expected = Buffer.from(sign(payload, toKey(key)), "utf-8");
+  const given = Buffer.from(signature, "utf-8");
+  if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
+
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8"));
+  } catch {
+    return null;
+  }
+  if (!data || typeof data.v !== "string" || typeof data.m !== "string") return null;
+  if (!Number.isFinite(data.e) || now >= data.e) return null;
+  return { visitId: data.v, memberId: data.m, expiresAt: data.e };
+}
+
+/**
+ * The signing key: VISIT_LINK_SIGNING_KEY if set (32+ characters), otherwise
+ * derived from RING_CLIENT_SECRET with a fixed label, the same way the session
+ * key is. Setting your own key lets you invalidate every open link by changing it.
+ */
+export function visitLinkKey(env = process.env) {
+  if (env.VISIT_LINK_SIGNING_KEY) return toKey(env.VISIT_LINK_SIGNING_KEY);
+  if (!env.RING_CLIENT_SECRET) {
+    throw new Error("Set VISIT_LINK_SIGNING_KEY, or RING_CLIENT_SECRET so a key can be derived.");
+  }
+  return crypto.createHmac("sha256", env.RING_CLIENT_SECRET).update(DERIVED_KEY_LABEL).digest();
+}
