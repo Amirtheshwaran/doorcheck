@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   DeleteCommand,
   GetCommand,
@@ -12,7 +13,7 @@ import { docClient, TABLE } from "./table.js";
  *
  *   Household  PK = HH#<householdId>  SK = META
  *   Visit      PK = HH#<householdId>  SK = VISIT#<firstRingAt>#<event hash>
- *
+ *   Push       PK = HH#<householdId>  SK = PUSH#<memberId>#<endpoint hash>   (one browser)
  *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit)
  *
  * v1 has one household per linked user, so the household ID is the user ID.
@@ -185,6 +186,71 @@ export async function updateVisit(id, change) {
   throw new Error("Visit kept changing; try again");
 }
 
+const pushKey = (householdId, memberId, endpoint) => ({
+  PK: `HH#${householdId}`,
+  SK: `PUSH#${memberId}#${crypto.createHash("sha256").update(endpoint).digest("hex").slice(0, 32)}`,
+});
+
+/** Remember a member's browser. Returns false if the household is gone. */
+export async function putPushSubscription(householdId, memberId, { endpoint, keys }) {
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: householdKey(householdId),
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: {
+                ...pushKey(householdId, memberId, endpoint),
+                memberId,
+                endpoint,
+                keys,
+                createdAt: Date.now(),
+              },
+            },
+          },
+        ],
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed") return false;
+    throw err;
+  }
+}
+
+/** The browsers where a member turned notifications on: [{ memberId, endpoint, keys }]. */
+export async function listPushSubscriptions(householdId, memberId) {
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
+      ExpressionAttributeValues: { ":pk": `HH#${householdId}`, ":sk": `PUSH#${memberId}#` },
+    })
+  );
+  return (res.Items || []).map(withoutKeys);
+}
+
+export async function hasPushSubscription(householdId, memberId, endpoint) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: pushKey(householdId, memberId, endpoint), ConsistentRead: true })
+  );
+  return Boolean(res.Item);
+}
+
+export async function deletePushSubscription(householdId, memberId, endpoint) {
+  await docClient.send(
+    new DeleteCommand({ TableName: TABLE, Key: pushKey(householdId, memberId, endpoint) })
+  );
+}
+
 /** Block new households for this user until db.js deleteLink removes the block, or for a minute. */
 export async function blockHousehold(userId) {
   const blockedUntil = Date.now() + DELETION_BLOCK_MS;
@@ -197,7 +263,7 @@ export async function blockHousehold(userId) {
 }
 
 /**
- * Delete a household and all its visits. The household goes first: nothing can
+ * Delete a household with its visits and push subscriptions. The household goes first: nothing can
  * add a visit after that, and a running visit timer stops at its next step.
  */
 export async function deleteHousehold(householdId) {

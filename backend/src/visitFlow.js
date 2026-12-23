@@ -3,6 +3,7 @@ import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { classifyRing } from "./doorcheck/schedule.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
+import { RETRY_AFTER_MS, deliver, hasUnsent, messageFields } from "./notifier.js";
 import {
   addRing,
   canMergeRing,
@@ -29,11 +30,11 @@ const log = createLogger("visits");
 /**
  * Runs visits: doorbell presses, timer steps, and family answers.
  *
- * Messages aren't sent anywhere yet. Each one is added to the visit's timeline
- * in the same write that records it, so a retry never repeats it. Push, email,
- * and Alexa (DC-015, DC-021) will send from there.
+ * Each message is added to the visit's timeline in the same write as the step
+ * that caused it, so a retry never repeats it. notifier.js sends the family's
+ * messages from there. The parent's wait for Alexa (DC-021).
  *
- *   timeline entry: { at, to: "parent" | memberId | null, key }
+ *   timeline entry: { at, to: "parent" | memberId | null, key, ...see notifier.js }
  *   keys: the ones in messages.js, plus MOTION (nobody is told)
  */
 
@@ -127,9 +128,16 @@ export async function handlePress(householdId, payload, now = Date.now()) {
   visit ??= await createVisit(newVisit({ household, deviceId, eventHash, ringAt, now }));
   if (!visit) return; // household deleted a moment ago
 
+  try {
+    visit = await deliver(visit, household, now);
+  } catch (err) {
+    log.error("alerts not sent yet", { error: err.name }); // the timer tries again
+  }
+  if (!visit) return;
+
   // Every press makes sure the timer is running, in case an earlier one failed
   // before it could start it.
-  if (visit.closedAt == null) await startTimer(visit, household);
+  if (visit.closedAt == null) await startTimer(visit, household, now);
   log.info("press handled", { status: visit.status, rings: visit.rings, arrivedLate: visit.arrivedLate });
 }
 
@@ -147,17 +155,21 @@ export async function handleMotion(householdId, payload, now = Date.now()) {
   );
 }
 
-// Step Functions waits whole seconds, so round up to never wake early.
-const wakeAt = (visit, household) =>
-  new Date(Math.ceil(nextDueAt(visit, household.members, household) / 1000) * 1000).toISOString();
+// The next step, or sooner if a message still has to go out. Step Functions
+// waits whole seconds, so round up to never wake early.
+function wakeAt(visit, household, now) {
+  const due = nextDueAt(visit, household.members, household);
+  const next = hasUnsent(visit, now) ? Math.min(due, now + RETRY_AFTER_MS) : due;
+  return new Date(Math.ceil(next / 1000) * 1000).toISOString();
+}
 
-async function startTimer(visit, household) {
+async function startTimer(visit, household, now) {
   try {
     await sfn.send(
       new StartExecutionCommand({
         stateMachineArn: process.env.VISIT_TIMER_ARN,
         name: visit.timerId, // one timer per visit, however often this runs
-        input: JSON.stringify({ timerId: visit.timerId, nextAt: wakeAt(visit, household) }),
+        input: JSON.stringify({ timerId: visit.timerId, nextAt: wakeAt(visit, household, now) }),
       })
     );
   } catch (err) {
@@ -173,9 +185,10 @@ async function startTimer(visit, household) {
 export async function tick({ timerId }, now = Date.now()) {
   const id = await findVisitByTimer(timerId);
   const household = id && (await getHousehold(id.split("/")[0]));
-  const visit = household && (await updateVisit(id, (v) => runDue(v, household, now)));
+  let visit = household && (await updateVisit(id, (v) => runDue(v, household, now)));
+  if (visit) visit = await deliver(visit, household, now);
   if (!visit || visit.closedAt != null) return { timerId, done: true };
-  return { timerId, done: false, nextAt: wakeAt(visit, household) };
+  return { timerId, done: false, nextAt: wakeAt(visit, household, now) };
 }
 
 /**
@@ -204,6 +217,10 @@ export async function answerVisit({ visitId: id, memberId, value }, now = Date.n
   });
   if (!visit) return null;
   if (result.accepted) log.info("visit answered", { value, afterMs: now - visit.firstRingAt });
+  if (result.accepted) {
+    // The answer is saved either way, so a problem here can't undo it.
+    await deliver(visit, household, now).catch((err) => log.error("answer not passed on", { error: err.name }));
+  }
   return { visit, household, accepted: result.accepted, reason: result.reason };
 }
 
@@ -211,13 +228,7 @@ export async function answerVisit({ visitId: id, memberId, value }, now = Date.n
 export function messageText(entry, visit, household, linkFor) {
   if (entry.to === "parent") return alexaPhrases(household.members)[entry.key];
   return familyMessage(entry.key, {
-    parent: household.parent.name,
-    parentNotTold: !household.hasEcho,
-    at: visit.firstRingAt,
-    timeZone: household.timeZone,
-    windowLabel: visit.windowLabel,
-    member: household.members.find((m) => m.id === visit.decision?.memberId)?.name ?? "Someone",
-    decision: visit.decision?.value,
+    ...messageFields(visit, household),
     link: linkFor(entry.to, entry.at + VISIT_LINK_TTL_MS),
   });
 }

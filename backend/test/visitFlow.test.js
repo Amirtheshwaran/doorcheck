@@ -1,17 +1,20 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { SESClient } from "@aws-sdk/client-ses";
 import { SFNClient } from "@aws-sdk/client-sfn";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
 import { signSession } from "../src/crypto.js";
 import { deleteAccountData, putClaimedToken } from "../src/db.js";
-import { createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
+import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
+import { pushService } from "../src/push.js";
 import { SESSION_COOKIE } from "../src/session.js";
 import { answerVisit, handleMotion, handlePress, tick } from "../src/visitFlow.js";
-import { getHousehold, putHousehold, recentVisits } from "../src/visitStore.js";
+import { getHousehold, listPushSubscriptions, putHousehold, putPushSubscription, recentVisits } from "../src/visitStore.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -21,10 +24,14 @@ const ACCOUNT_ID = "acct-private-42";
 const NOON = Date.parse("2027-01-12T17:00:00Z"); // a Tuesday, 12:00 in New York
 
 // Stand in for DynamoDB (including the conditions visits rely on), Step
-// Functions, and SQS.
+// Functions, SQS, SES, and the push services.
 let items;
 let timers;
 let queued;
+let pushes; // { to: endpoint, title, body, tag, url }
+let emails; // { to, subject, text }
+let pushError; // status code the push service answers with
+let emailDown;
 let failTimer;
 let beforePut;
 let loseReply; // the next write is saved, but its retry sees a conflict
@@ -150,6 +157,8 @@ before(async () => {
     VISIT_LINK_SIGNING_KEY: "test-visit-link-key-0123456789abcdef",
     EVENT_QUEUE_URL: "https://sqs.test/events.fifo",
     VISIT_TIMER_ARN: "arn:test",
+    VAPID_PRIVATE_KEY: generateVAPIDKeys().privateKey,
+    PUBLIC_URL: "https://doorcheck.test",
     DOORCHECK_STAGE: "staging",
   });
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
@@ -157,6 +166,15 @@ before(async () => {
   mock.method(SQSClient.prototype, "send", async ({ input }) => {
     queued.push(JSON.parse(input.MessageBody));
     return {};
+  });
+  mock.method(pushService, "send", async ({ endpoint }, payload) => {
+    if (pushError) throw Object.assign(new Error(endpoint), { statusCode: pushError });
+    pushes.push({ to: endpoint, ...JSON.parse(payload) });
+  });
+  mock.method(SESClient.prototype, "send", async ({ input }) => {
+    if (emailDown) throw new Error("throttled");
+    const { Subject, Body } = input.Message;
+    emails.push({ to: input.Destination.ToAddresses[0], subject: Subject.Data, text: Body.Text.Data });
   });
   for (const method of ["log", "warn", "error"]) {
     mock.method(console, method, (line) => logs.push(String(line)));
@@ -174,6 +192,10 @@ beforeEach(async () => {
   items = new Map();
   timers = new Map();
   queued = [];
+  pushes = [];
+  emails = [];
+  pushError = null;
+  emailDown = false;
   logs = [];
   failTimer = false;
   beforePut = null;
@@ -339,6 +361,7 @@ test("the worker starts visits, and does nothing for a home that isn't set up", 
 });
 
 test("deleting an account removes the household and visits and stops the timer", async () => {
+  await turnOn("maya", MAYA_PHONE);
   await press();
   await press(NOON + 5 * MINUTE, "press-2");
   const visit = await latest();
@@ -373,6 +396,239 @@ test("logs never contain Ring IDs, visit IDs, or names", async () => {
   assert.ok(logs.length >= 3);
   for (const line of logs) {
     for (const secret of [DOORBELL, ACCOUNT_ID, HOME, "Maya", "maya", "Rose"]) assert.ok(!line.includes(secret), line);
+  }
+});
+
+// ── Sending ───────────────────────────────────────────────────────────────
+
+const MAYA_PHONE = "https://fcm.googleapis.com/fcm/send/maya-phone";
+const LEO_PHONE = "https://web.push.apple.com/leo-phone";
+const KEYS = {
+  p256dh: Buffer.alloc(65, 4).toString("base64url"),
+  auth: Buffer.alloc(16, 7).toString("base64url"),
+};
+const turnOn = (memberId, endpoint) => putPushSubscription(HOME, memberId, { endpoint, keys: KEYS });
+const withEmails = () =>
+  family({
+    members: [
+      { id: "maya", name: "Maya", pronoun: "she", order: 1, expectedAlerts: true, email: "maya@example.com" },
+      { id: "leo", name: "Leo", pronoun: "he", order: 2, expectedAlerts: false, email: "leo@example.com" },
+    ],
+  });
+
+test("alerts go to the right phone and inbox, once each", async () => {
+  await withEmails();
+  await turnOn("maya", MAYA_PHONE);
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  await press(); // the queue delivers it again
+  assert.deepEqual(pushes.map((p) => [p.to, p.title]), [[MAYA_PHONE, "Someone's at Rose's door"]]);
+  assert.match(pushes[0].url, /^\/#\/visit\?t=/);
+  assert.deepEqual(emails.map((e) => e.to), ["maya@example.com"]);
+  assert.match(emails[0].text, /See who's there: https:\/\/doorcheck\.test\/#\/visit\?t=/);
+
+  await runTimer(NOON + 60 * SECOND);
+  await answer(await latest(), "maya", "OK_TO_OPEN", NOON + 90 * SECOND);
+  await runTimer();
+  assert.deepEqual(pushes.slice(1).map((p) => [p.to, p.body]), [
+    [LEO_PHONE, "Someone rang Rose's doorbell at 12:00 PM. Nobody's expected. See who's there."],
+    [LEO_PHONE, "Maya answered: OK to open."],
+  ]);
+  assert.deepEqual(emails.map((e) => e.to), ["maya@example.com", "leo@example.com"]); // answers aren't emailed
+});
+
+test("expected visits send a push but no email", async () => {
+  await withEmails();
+  await family({
+    ...(await getHousehold(HOME)),
+    windows: [{ id: "w", label: "Nurse", type: "weekly", days: [2], start: "11:00", end: "13:00" }],
+  });
+  await turnOn("maya", MAYA_PHONE);
+  await press();
+  assert.deepEqual([pushes.length, pushes[0].body, emails.length], [1, "Doorbell at 12:00 PM, during Nurse's window.", 0]);
+});
+
+test("a push that fails is tried again soon, for up to 5 minutes", async () => {
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 503;
+  await press();
+  assert.equal(Date.parse([...timers.values()][0].nextAt), NOON + 15 * SECOND);
+  const state = await tick([...timers.values()][0], NOON + 15 * SECOND);
+  assert.equal(Date.parse(state.nextAt), NOON + 30 * SECOND);
+  pushError = null;
+  await tick(state, NOON + 30 * SECOND);
+  await tick(state, NOON + 45 * SECOND);
+  assert.equal(pushes.length, 1);
+
+  pushError = 503;
+  await press(NOON + 10 * MINUTE, "press-2");
+  await runTimer(NOON + 11 * MINUTE);
+  pushError = null;
+  await runTimer(NOON + 11 * MINUTE + 15 * SECOND);
+  assert.equal(pushes.length, 2);
+
+  pushError = 503;
+  await press(NOON + 30 * MINUTE, "press-3");
+  await runTimer(NOON + 37 * MINUTE + 30 * SECOND);
+  pushError = null;
+  await runTimer();
+  assert.equal(pushes.length, 2);
+});
+
+test("an answer sends only the answer, and stops alerts that ask for one", async () => {
+  await withEmails();
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  pushError = 503;
+  emailDown = true;
+  await runTimer(NOON + 60 * SECOND); // Leo's alert fails
+  pushError = null;
+  emailDown = false;
+  emails = [];
+  await answer(await latest(), "maya", "DONT_OPEN", NOON + 65 * SECOND);
+  await runTimer();
+  assert.deepEqual(pushes.map((p) => p.body), ["Maya answered: Don't open."]);
+  assert.deepEqual(emails, []);
+});
+
+test("an answer is never covered up by an older alert", async () => {
+  // Expected visit: Maya's notice fails, Leo answers, then the retry is due.
+  await family({
+    windows: [{ id: "w", label: "Nurse", type: "weekly", days: [2], start: "11:00", end: "13:00" }],
+  });
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 503;
+  await press();
+  pushError = null;
+  await answer(await latest(), "leo", "DONT_OPEN", NOON + 10 * SECOND);
+  await runTimer();
+  assert.deepEqual(pushes.map((p) => p.body), ["Leo answered: Don't open."]);
+
+  // Unexpected visit: Leo's alert is still being sent when Maya answers.
+  await family();
+  await turnOn("leo", LEO_PHONE);
+  await press(NOON + 30 * MINUTE, "press-2");
+  const visit = await latest();
+  pushes = [];
+  const send = pushService.send;
+  const spy = mock.method(pushService, "send", async (subscription, payload) => {
+    spy.mock.restore();
+    await answer(visit, "maya", "DONT_OPEN", NOON + 31 * MINUTE + SECOND);
+    return send(subscription, payload);
+  });
+  await runTimer();
+  const toLeo = pushes.filter((p) => p.to === LEO_PHONE).map((p) => p.title + " " + p.body);
+  assert.equal(toLeo.length, 3);
+  assert.match(toLeo[1], /^Someone's at/);
+  assert.equal(toLeo[2], "Rose's door Maya answered: Don't open.");
+});
+
+test("a database error for one member doesn't repeat another's messages or stop the timer", async () => {
+  await withEmails();
+  await family({ ...(await getHousehold(HOME)), alertEveryone: true });
+  await turnOn("maya", MAYA_PHONE);
+  await turnOn("leo", LEO_PHONE);
+  const send = DynamoDBDocumentClient.prototype.send;
+  const spy = mock.method(DynamoDBDocumentClient.prototype, "send", async function (command) {
+    if (command.input.ExpressionAttributeValues?.[":sk"] === "PUSH#leo#") throw new Error("throttled");
+    return send.call(this, command);
+  });
+  emailDown = true;
+  await press();
+  emailDown = false;
+  spy.mock.restore();
+  assert.equal(timers.size, 1);
+  await runTimer(NOON + 45 * SECOND);
+  assert.deepEqual(pushes.map((p) => p.to), [MAYA_PHONE, LEO_PHONE]);
+});
+
+test("the timer starts even if sending breaks completely", async () => {
+  await turnOn("maya", MAYA_PHONE);
+  const send = DynamoDBDocumentClient.prototype.send;
+  const spy = mock.method(DynamoDBDocumentClient.prototype, "send", async function (command) {
+    if (command.input.Item?.timeline?.some((t) => t.claim)) throw new Error("throttled");
+    return send.call(this, command);
+  });
+  await press();
+  spy.mock.restore();
+  assert.equal(pushes.length, 0);
+  await runTimer(NOON + 30 * SECOND);
+  assert.equal(pushes.length, 1);
+});
+
+test("pressing again and again doesn't use up the retries", async () => {
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 503;
+  for (const s of [0, 3, 6, 9]) await press(NOON + s * SECOND, `press-${s}`);
+  pushError = null;
+  await runTimer(NOON + 30 * SECOND);
+  assert.deepEqual(pushes.map((p) => p.title), ["Someone's at Rose's door"]);
+});
+
+test("email still goes out when push fails, and that counts as sent", async () => {
+  await withEmails();
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 500;
+  await press();
+  assert.equal(emails.length, 1);
+  assert.deepEqual((await latest()).timeline[1].sent.by, ["email"]);
+});
+
+test("a message is sent once when the timer and an answer run at the same moment", async () => {
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  const visit = await latest();
+  const [state] = timers.values();
+  await Promise.all([
+    tick(state, NOON + 60 * SECOND),
+    tick(state, NOON + 60 * SECOND),
+    answer(visit, "maya", "DONT_OPEN", NOON + 60 * SECOND),
+  ]);
+  const bodies = pushes.map((p) => p.body);
+  assert.equal(new Set(bodies).size, bodies.length);
+  assert.ok(bodies.includes("Maya answered: Don't open."));
+});
+
+test("a message being sent when its Lambda died goes out later", async () => {
+  await turnOn("maya", MAYA_PHONE);
+  await press();
+  const [key] = [...items.keys()].filter((k) => k.includes("VISIT#"));
+  delete items.get(key).timeline[1].sent;
+  items.get(key).timeline[1].claim = { id: "gone", at: NOON };
+  const [state] = timers.values();
+  const next = await tick(state, NOON + 5 * SECOND);
+  assert.equal(pushes.length, 1); // could still be on its way
+  await tick(next, NOON + 20 * SECOND);
+  assert.equal(pushes.length, 2);
+});
+
+test("a browser that unsubscribed is forgotten, and old alerts aren't sent", async () => {
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 410;
+  await press();
+  assert.deepEqual(await listPushSubscriptions(HOME, "maya"), []);
+  assert.deepEqual((await latest()).timeline[1].sent.by, []);
+
+  await turnOn("maya", MAYA_PHONE);
+  pushError = 503;
+  await press(NOON + 5 * MINUTE, "press-2");
+  pushError = null;
+  await tick([...timers.values()][1], NOON + 11 * MINUTE);
+  assert.ok(!pushes.some((p) => p.title === "Someone's at Rose's door"));
+});
+
+test("sending logs no names, addresses, or links", async () => {
+  await withEmails();
+  await turnOn("maya", MAYA_PHONE);
+  await press();
+  pushError = 500;
+  emailDown = true;
+  await press(NOON + 5 * MINUTE, "press-2");
+  assert.ok(logs.some((l) => l.includes("message sent")) && logs.some((l) => l.includes("message not sent")));
+  for (const line of logs) {
+    for (const secret of ["maya", "Maya", "Rose", "example.com", "googleapis", "visit?t", HOME]) {
+      assert.ok(!line.includes(secret), line);
+    }
   }
 });
 
@@ -431,12 +687,87 @@ test("the visit page refuses bad links and bad answers", async () => {
   assert.equal((await latest()).decision, null);
 });
 
+const setUp = (method, { token: t, body, endpoint } = {}) =>
+  fetch(`${url}/api/notifications`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(t && { "X-Member-Token": t }), ...(endpoint && { "X-Push-Endpoint": endpoint }) },
+    body: body && JSON.stringify(body),
+  });
+const memberToken = (memberId, expiresAt = Date.now() + MINUTE) =>
+  createMemberToken({ householdId: HOME, memberId, expiresAt }, visitLinkKey());
+
+test("a setup link turns notifications on, sends a test, and turns them off", async () => {
+  const t = memberToken("leo");
+  const info = await (await setUp("GET", { token: t })).json();
+  assert.deepEqual([info.member, info.parent], ["Leo", "Rose"]);
+  assert.equal(Buffer.from(info.publicKey, "base64url").length, 65);
+
+  const subscription = { endpoint: LEO_PHONE, keys: KEYS, expirationTime: null };
+  assert.deepEqual(await (await setUp("POST", { token: t, body: { subscription } })).json(), { test: "sent" });
+  await setUp("POST", { token: t, body: { subscription } });
+  assert.deepEqual(pushes.map((p) => p.title), Array(2).fill("DoorCheck notifications are on"));
+  assert.equal((await listPushSubscriptions(HOME, "leo")).length, 1);
+  assert.equal((await listPushSubscriptions(HOME, "maya")).length, 0);
+
+  assert.equal((await setUp("DELETE", { token: t, body: { endpoint: LEO_PHONE } })).status, 200);
+  assert.equal((await listPushSubscriptions(HOME, "leo")).length, 0);
+});
+
+test("two people can share a browser, and each turns off only their own", async () => {
+  const subscription = { endpoint: MAYA_PHONE, keys: KEYS };
+  const isOn = async (id) => (await (await setUp("GET", { token: memberToken(id), endpoint: MAYA_PHONE })).json()).on;
+  await setUp("POST", { token: memberToken("maya"), body: { subscription } });
+  assert.deepEqual([await isOn("maya"), await isOn("leo")], [true, false]);
+  await setUp("POST", { token: memberToken("leo"), body: { subscription } });
+  await setUp("DELETE", { token: memberToken("leo"), body: { endpoint: MAYA_PHONE } });
+  assert.deepEqual([await isOn("maya"), await isOn("leo")], [true, false]);
+});
+
+test("notification setup refuses bad links and addresses that aren't push services", async () => {
+  await press(Date.now());
+  const visitToken = token(await latest(), "maya");
+  for (const t of [undefined, "forged.token", visitToken, memberToken("maya", Date.now() - 1)]) {
+    assert.equal((await setUp("GET", { token: t })).status, 401);
+  }
+  assert.equal((await setUp("GET", { token: memberToken("stranger") })).status, 404);
+
+  const t = memberToken("maya");
+  for (const endpoint of [
+    "http://fcm.googleapis.com/x",
+    "https://169.254.169.254/latest/meta-data",
+    "https://fcm.googleapis.com.evil.example/x",
+    "https://fcm.googleapis.com:8443/x",
+    "https://user@fcm.googleapis.com/x",
+    "https://evil.example/fcm.googleapis.com",
+    "not a url",
+    42,
+  ]) {
+    const res = await setUp("POST", { token: t, body: { subscription: { endpoint, keys: KEYS } } });
+    assert.equal(res.status, 400, String(endpoint));
+  }
+  const badKeys = { endpoint: MAYA_PHONE, keys: { ...KEYS, auth: "short" } };
+  assert.equal((await setUp("POST", { token: t, body: { subscription: badKeys } })).status, 400);
+  assert.deepEqual([pushes.length, (await listPushSubscriptions(HOME, "maya")).length], [0, 0]);
+});
+
 test("the pretend Echo page: made-up family, a press, and the exact words", async () => {
   const cookie = `${SESSION_COOKIE}=${signSession(HOME)}`;
   items.delete(`HH#${HOME} META`);
   assert.equal((await call("/api/test/echo")).status, 401);
   assert.equal((await call("/api/test/household", { cookie, body: { scenario: "nope" } })).status, 400);
   assert.equal((await call("/api/test/household", { cookie, body: { scenario: "unexpected" } })).status, 200);
+  assert.equal((await call("/api/test/setup-link", { cookie, body: {} })).status, 404);
+  const email = "maya@example.com";
+  assert.equal((await call("/api/test/household", { cookie, body: { scenario: "unexpected", email: "a@b,c@d" } })).status, 400);
+  assert.equal((await call("/api/test/household", { cookie, body: { scenario: "unexpected", email } })).status, 200);
+  assert.equal((await call("/api/test/setup-link", { cookie, body: {} })).status, 200);
+  const savedEmail = async () => (await getHousehold(HOME)).members[0].email;
+  await call("/api/test/household", { cookie, body: { scenario: "unexpected" } });
+  assert.equal(await savedEmail(), email);
+  await call("/api/test/household", { cookie, body: { scenario: "unexpected", email: null } });
+  assert.equal(await savedEmail(), undefined);
+  const setupToken = emails[0].text.match(/#\/notify\?t=(\S+)/)[1];
+  assert.equal((await setUp("GET", { token: setupToken })).status, 200);
   assert.equal((await call("/api/test/press", { cookie, body: {} })).status, 200);
   await handleQueuedEvent(queued[0], {});
 

@@ -45,11 +45,19 @@ for (const name of [...REQUIRED, ...OPTIONAL]) {
   console.log(`${stage}: saved ${name}`);
 }
 
-// Created once and never replaced: stored Ring tokens can't be read without it.
-try {
-  await put("TOKEN_ENCRYPTION_KEY", crypto.randomBytes(32).toString("base64"), false);
-  console.log(`${stage}: created TOKEN_ENCRYPTION_KEY`);
-} catch (err) {
-  if (err.name !== "ParameterAlreadyExists") throw err;
-  console.log(`${stage}: kept the existing TOKEN_ENCRYPTION_KEY`);
+// Created once and never replaced. Without the first, stored Ring tokens can't
+// be read. Without the second, everyone has to turn notifications on again.
+const generated = {
+  TOKEN_ENCRYPTION_KEY: () => crypto.randomBytes(32).toString("base64"),
+  VAPID_PRIVATE_KEY: () =>
+    crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" }).d,
+};
+for (const [name, create] of Object.entries(generated)) {
+  try {
+    await put(name, create(), false);
+    console.log(`${stage}: created ${name}`);
+  } catch (err) {
+    if (err.name !== "ParameterAlreadyExists") throw err;
+    console.log(`${stage}: kept the existing ${name}`);
+  }
 }

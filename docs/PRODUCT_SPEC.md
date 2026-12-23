@@ -106,6 +106,17 @@ Decision rules:
 
 `{time}` is home time, like "9:42 AM".
 
+Notifications leave out `{link}`, because tapping them opens it. Titles, also used as email subjects:
+
+| Key | Title |
+| --- | --- |
+| FAMILY_ALERT | Someone's at {Parent}'s door |
+| FAMILY_LATE | Late ring at {Parent}'s door |
+| FAMILY_EXPECTED, FAMILY_ANSWERED | {Parent}'s door |
+| FAMILY_NO_ANSWER | {Parent} is still waiting |
+
+An alert that can't be delivered within 5 minutes is dropped. Once someone answers, alerts that haven't gone out are dropped too, so the answer is always the last thing on the phone.
+
 ### 4.6 Expected visitor windows
 
 - Fields: label ("Home aide", up to 40 characters), type (weekly or one-time), days of week or a date, start time, end time, optional note.

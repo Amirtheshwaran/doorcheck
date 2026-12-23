@@ -183,15 +183,14 @@ export class DoorCheckStack extends Stack {
     fn.addToRolePolicy(readSecrets);
     events.grantSendMessages(fn);
 
-    // Allow the Lambda to send sign-in code emails via SES. The SES_FROM_EMAIL
+    // Sign-in codes and family alerts go out through SES. The SES_FROM_EMAIL
     // identity must be verified in SES (and, while the account is in the SES
     // sandbox, recipient addresses must be verified too).
-    fn.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ["ses:SendEmail", "ses:SendRawEmail"],
-        resources: ["*"],
-      })
-    );
+    const sendEmail = new iam.PolicyStatement({
+      actions: ["ses:SendEmail", "ses:SendRawEmail"],
+      resources: ["*"],
+    });
+    fn.addToRolePolicy(sendEmail);
 
     // ── Lambda (Ring event worker) ───────────────────────────────────────────
     const worker = new NodejsFunction(this, "WorkerFunction", {
@@ -210,11 +209,13 @@ export class DoorCheckStack extends Stack {
         DYNAMODB_TABLE: table.tableName,
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
+        SES_FROM_EMAIL: props.sesFromEmail,
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
     table.grantReadWriteData(worker);
     worker.addToRolePolicy(readSecrets);
+    worker.addToRolePolicy(sendEmail);
     // One event at a time, and at most two workers: new AWS accounts can only
     // run 10 Lambdas at once, and the API needs most of those.
     worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 2 }));
@@ -233,11 +234,17 @@ export class DoorCheckStack extends Stack {
       entry: path.join(backendDir, "timer.js"),
       handler: "handler",
       memorySize: 512,
-      timeout: Duration.seconds(10),
-      environment: { DYNAMODB_TABLE: table.tableName },
+      timeout: Duration.seconds(20),
+      environment: {
+        DYNAMODB_TABLE: table.tableName,
+        SECRETS_PATH: secretsPath,
+        SES_FROM_EMAIL: props.sesFromEmail,
+      },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
     table.grantReadWriteData(timer);
+    timer.addToRolePolicy(readSecrets);
+    timer.addToRolePolicy(sendEmail);
 
     const wait = new sfn.Wait(this, "WaitForNextStep", {
       time: sfn.WaitTime.timestampPath("$.nextAt"),
@@ -276,6 +283,9 @@ export class DoorCheckStack extends Stack {
       apiName: name,
       defaultIntegration: integration,
     });
+
+    // Family emails link to the visit page, so the senders need the full address.
+    for (const sender of [worker, timer]) sender.addEnvironment("PUBLIC_URL", api.apiEndpoint);
 
     // ── Outputs ──────────────────────────────────────────────────────────────
     // These map one-to-one to the four fields on the Ring Developer Portal

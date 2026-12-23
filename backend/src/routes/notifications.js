@@ -1,0 +1,92 @@
+import express from "express";
+import { readMemberToken, visitLinkKey } from "../doorcheck/visitLinks.js";
+import { cleanSubscription, sendPush, vapidPublicKey } from "../push.js";
+import {
+  deletePushSubscription,
+  getHousehold,
+  hasPushSubscription,
+  putPushSubscription,
+} from "../visitStore.js";
+import { createLogger } from "../logger.js";
+
+const log = createLogger("api/notifications");
+
+/**
+ * The notification setup page's API. It works without signing in: the signed
+ * token from a family member's setup link says who they are.
+ *
+ *   GET    /api/notifications       - who this link is for, the key browsers need, and whether
+ *                                     the browser in X-Push-Endpoint is on for this member
+ *   POST   /api/notifications       - { subscription } turns this browser on and sends a test
+ *   DELETE /api/notifications       - { endpoint } turns this browser off
+ */
+export function notificationsRouter() {
+  const router = express.Router();
+
+  router.use("/api/notifications", express.json({ limit: "10kb" }), async (req, res, next) => {
+    const token = readMemberToken(req.get("X-Member-Token"), visitLinkKey());
+    if (!token) return res.status(401).json({ error: "link_expired" });
+    try {
+      req.household = await getHousehold(token.householdId);
+      req.member = req.household?.members.find((m) => m.id === token.memberId);
+    } catch (err) {
+      return fail(res, "could not load household", err);
+    }
+    if (!req.member) return res.status(404).json({ error: "not_found" });
+    return next();
+  });
+
+  router.get("/api/notifications", async (req, res) => {
+    const endpoint = req.get("X-Push-Endpoint");
+    try {
+      return res.json({
+        member: req.member.name,
+        parent: req.household.parent.name,
+        publicKey: vapidPublicKey(),
+        on: Boolean(endpoint) && (await hasPushSubscription(req.household.id, req.member.id, endpoint)),
+      });
+    } catch (err) {
+      return fail(res, "could not check notifications", err);
+    }
+  });
+
+  router.post("/api/notifications", async (req, res) => {
+    const subscription = cleanSubscription(req.body?.subscription);
+    if (!subscription) return res.status(400).json({ error: "invalid_subscription" });
+    try {
+      const saved = await putPushSubscription(req.household.id, req.member.id, subscription);
+      if (!saved) return res.status(404).json({ error: "not_found" });
+      const test = await sendPush(subscription, {
+        title: "DoorCheck notifications are on",
+        body: `You'll hear from us when someone rings ${req.household.parent.name}'s doorbell.`,
+        tag: "doorcheck-test",
+        url: null,
+      });
+      if (test === "gone") {
+        await deletePushSubscription(req.household.id, req.member.id, subscription.endpoint);
+        return res.status(400).json({ error: "invalid_subscription" });
+      }
+      log.info("notifications turned on", { test });
+      return res.json({ test });
+    } catch (err) {
+      return fail(res, "could not turn on notifications", err);
+    }
+  });
+
+  router.delete("/api/notifications", async (req, res) => {
+    if (typeof req.body?.endpoint !== "string") return res.status(400).json({ error: "invalid_subscription" });
+    try {
+      await deletePushSubscription(req.household.id, req.member.id, req.body.endpoint);
+      return res.json({ status: "off" });
+    } catch (err) {
+      return fail(res, "could not turn off notifications", err);
+    }
+  });
+
+  return router;
+}
+
+function fail(res, message, err) {
+  log.error(message, { error: err.name });
+  return res.status(500).json({ error: "server_error" });
+}

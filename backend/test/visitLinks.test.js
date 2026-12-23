@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createVisitToken, readVisitToken, visitLinkKey, VISIT_LINK_TTL_MS } from "../src/doorcheck/visitLinks.js";
+import {
+  createMemberToken,
+  createVisitToken,
+  readMemberToken,
+  readVisitToken,
+  visitLinkKey,
+  VISIT_LINK_TTL_MS,
+} from "../src/doorcheck/visitLinks.js";
 
 const KEY = "k".repeat(40);
 const NOW = 1799775720000;
@@ -28,6 +35,15 @@ test("edited or foreign tokens are rejected", () => {
   for (const junk of ["", "abc", "a.b.c", ".", `${payload}.`, null, 42]) {
     assert.equal(readVisitToken(junk, KEY, NOW), null);
   }
+});
+
+test("a setup link can't open a visit, and an alert link can't set up notifications", () => {
+  const setup = { householdId: "home-1", memberId: "member-7", expiresAt: NOW + 1000 };
+  const token = createMemberToken(setup, KEY);
+  assert.deepEqual(readMemberToken(token, KEY, NOW), setup);
+  assert.equal(readMemberToken(token, KEY, NOW + 1000), null);
+  assert.equal(readVisitToken(token, KEY, NOW), null);
+  assert.equal(readMemberToken(createVisitToken(claim, KEY), KEY, NOW), null);
 });
 
 test("creating a token needs real inputs and a long key", () => {

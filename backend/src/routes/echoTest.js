@@ -2,7 +2,13 @@ import crypto from "crypto";
 import express from "express";
 import { verifySession } from "../crypto.js";
 import { getClaimedToken } from "../db.js";
-import { createVisitToken, visitLinkKey } from "../doorcheck/visitLinks.js";
+import {
+  MEMBER_LINK_TTL_MS,
+  createMemberToken,
+  createVisitToken,
+  visitLinkKey,
+} from "../doorcheck/visitLinks.js";
+import { sendEmail } from "../email.js";
 import { enqueueEvent } from "../eventQueue.js";
 import { SESSION_COOKIE } from "../session.js";
 import { messageText } from "../visitFlow.js";
@@ -16,7 +22,10 @@ const log = createLogger("api/test");
  * app.js doesn't add these routes on any other stage.
  *
  *   GET  /api/test/echo       - recent messages to the parent and the family
- *   POST /api/test/household  - { scenario } gives the signed-in account a made-up family
+ *   POST /api/test/household  - { scenario, email } gives the signed-in account a made-up
+ *                               family. The email address is Maya's: null removes it, and
+ *                               leaving it out keeps the current one.
+ *   POST /api/test/setup-link - email Maya her notification setup link
  *   POST /api/test/press      - queue a doorbell press, as if Ring had sent it
  */
 
@@ -41,6 +50,11 @@ const SCENARIOS = {
     snoozeUntil: null,
   }),
   paused: () => ({ windows: [], snoozeUntil: Date.now() + 60 * 60 * 1000 }),
+};
+
+const setupLink = (householdId, memberId) => {
+  const expiresAt = Date.now() + MEMBER_LINK_TTL_MS;
+  return `/#/notify?t=${createMemberToken({ householdId, memberId, expiresAt }, visitLinkKey())}`;
 };
 
 export function echoTestRouter() {
@@ -72,7 +86,13 @@ export function echoTestRouter() {
           });
         });
       }
-      return res.json({ scenario: household.scenario, parent: household.parent.name, messages });
+      return res.json({
+        scenario: household.scenario,
+        parent: household.parent.name,
+        messages,
+        phones: household.members.map(({ id, name }) => ({ name, link: setupLink(household.id, id) })),
+        email: household.members[0].email,
+      });
     } catch (err) {
       log.error("could not load messages", { error: err.message });
       return res.status(500).json({ error: "load_failed" });
@@ -80,14 +100,19 @@ export function echoTestRouter() {
   });
 
   router.post("/api/test/household", express.json(), async (req, res) => {
-    const { scenario } = req.body || {};
+    const { scenario, email } = req.body || {};
     if (!Object.hasOwn(SCENARIOS, scenario)) return res.status(400).json({ error: "invalid_scenario" });
+    if (email != null && !/^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}$/.test(email)) {
+      return res.status(400).json({ error: "invalid_email" });
+    }
     try {
       const current = await getHousehold(req.userId);
       if (current && !current.test) return res.status(409).json({ error: "real_household" });
+      const mayasEmail = email === undefined ? current?.members[0].email : (email ?? undefined);
       const saved = await putHousehold({
         ...TEST_FAMILY,
         ...SCENARIOS[scenario](),
+        members: TEST_FAMILY.members.map((m) => (m.id === "maya" ? { ...m, email: mayasEmail } : m)),
         id: req.userId,
         scenario,
       });
@@ -95,6 +120,25 @@ export function echoTestRouter() {
     } catch (err) {
       log.error("could not save test family", { error: err.message });
       return res.status(500).json({ error: "save_failed" });
+    }
+  });
+
+  router.post("/api/test/setup-link", async (req, res) => {
+    try {
+      const household = await getHousehold(req.userId);
+      const [maya] = household?.test ? household.members : [];
+      if (!maya?.email) return res.status(404).json({ error: "no_email" });
+      const sent = await sendEmail({
+        to: maya.email,
+        subject: "Turn on DoorCheck notifications",
+        text:
+          `Open this link on the phone that should get alerts about ${household.parent.name}'s door:\n\n` +
+          `https://${req.get("host")}${setupLink(household.id, maya.id)}\n\nThe link works for 7 days.`,
+      });
+      return sent ? res.json({ status: "sent" }) : res.status(502).json({ error: "send_failed" });
+    } catch (err) {
+      log.error("could not send setup link", { error: err.message });
+      return res.status(500).json({ error: "send_failed" });
     }
   });
 
