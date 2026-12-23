@@ -226,6 +226,73 @@ describe("where the keyboard focus goes", AT_ONCE, () => {
   });
 });
 
+test("devices that Ring lists late still show up after linking", () =>
+  open(screen("linked, no devices yet"), PHONE, async (page) => {
+    await page.route("**/api/devices", (route) => route.fulfill({ json: defaults["GET /api/devices"] }));
+    await page.locator("#linkedDevices").getByText("Front Door").waitFor();
+    assert.equal(await page.getByText("Looking for your devices").count(), 0);
+  }));
+
+for (const [next, heading] of [["Set up DoorCheck", "Household details"], ["Go to Home", "Home"]]) {
+  test(`the introduction shows once after linking: ${next}`, () =>
+    open({ ...screen("linked"), firstTime: true }, PHONE, async (page) => {
+      await page.getByRole("button", { name: next }).click();
+      await page.locator("#tutorialTitle").waitFor();
+      await page.getByRole("heading", { name: heading, includeHidden: true }).waitFor({ state: "attached" });
+      await page.getByRole("button", { name: "Skip" }).click();
+      assert.equal(await page.locator("dialog").count(), 0);
+      assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "BODY");
+      await page.reload();
+      await page.getByRole("heading", { name: heading }).waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator("dialog").count(), 0);
+    }));
+}
+
+test("alert choices made before setup are saved with it", () => {
+  const { household } = defaults["GET /api/household"];
+  const start = { ...screen("settings, not set up"), api: {
+    "GET /api/settings": { settings: null },
+    "GET /api/household": { household: null },
+    "PUT /api/household": { household },
+  } };
+  return open(start, PHONE, async (page) => {
+    const sent = [];
+    page.on("request", (r) => r.url().endsWith("/api/member/settings") && sent.push([r.postDataJSON(), r.headers()["x-member-token"]]));
+    await page.getByLabel("Summary email").selectOption("monthly");
+    await page.getByText("Quiet notification when").click();
+    await page.getByText("Saved in this browser").waitFor();
+    await page.reload();
+    assert.equal(await page.getByLabel("Summary email").inputValue(), "monthly");
+    await page.getByRole("link", { name: "Set up DoorCheck" }).click();
+    await page.locator("#setupForm button[type=submit]").click();
+    await page.getByText("Your details are saved").waitFor();
+    assert.deepEqual(sent, [[{ weeklySummary: "monthly", expectedAlerts: true }, "owner"]]);
+    assert.equal(await page.evaluate(() => localStorage.getItem("doorcheck.alertChoices")), null);
+  });
+});
+
+test("alert choices don't pass to the next person who uses the browser", async () => {
+  const keep = (page) => page.addInitScript(() => sessionStorage.getItem("kept") || (localStorage.setItem("doorcheck.alertChoices", '{"emailAlerts":false}'), sessionStorage.setItem("kept", "1")));
+  for (const name of ["linked", "sign in"]) {
+    await open({ ...screen(name), before: keep }, PHONE, async (page) =>
+      assert.equal(await page.evaluate(() => localStorage.getItem("doorcheck.alertChoices")), null, name));
+  }
+});
+
+test("alert choices that couldn't be saved are mentioned", () =>
+  open({ ...screen("setup, saved"), before: (page) => page.addInitScript(() => localStorage.setItem("doorcheck.alertChoices", '{"emailAlerts":false}')), api: { "PUT /api/member/settings": { status: 500, body: {} } } }, PHONE, (page) =>
+    page.getByText("We couldn't save the alert choices").waitFor()));
+
+test("no video players on the page until one is started", () =>
+  open(screen("dashboard"), DESKTOP, async (page) => {
+    assert.equal(await page.locator("video").count(), 0);
+    await page.getByRole("button", { name: "Start Front Door" }).click();
+    await page.locator("video").waitFor({ state: "attached" });
+    assert.equal(await page.locator("video").count(), 1);
+    assert.equal(await page.locator("video").evaluate((v) => v.muted && v.autoplay && v.playsInline), true);
+  }));
+
 test("video starts only when asked, and all of it can be stopped", () =>
   open(screen("dashboard"), DESKTOP, async (page) => {
     let asked = 0;

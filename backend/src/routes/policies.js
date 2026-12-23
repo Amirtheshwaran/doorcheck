@@ -68,7 +68,7 @@ const privacy = (contact) => `
 <li><strong>If you join the waitlist:</strong> your email address and when you joined.</li>
 <li><strong>Technical logs:</strong> what the service did and any errors. They can include random IDs, but we keep names, email addresses, phone numbers, and photos out of them.</li>
 </ul>
-<p>We use one cookie, to keep you signed in until you haven't opened DoorCheck for 7 days. Your browser also remembers that you've seen the introduction. We don't use tracking or advertising cookies.</p>
+<p>We use one cookie, to keep you signed in until you haven't opened DoorCheck for 7 days. Your browser also remembers that you've seen the introduction, and any alert choices you make before setup is finished. We don't use tracking or advertising cookies.</p>
 
 <h2>What we don't do</h2>
 <ul>

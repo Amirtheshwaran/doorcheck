@@ -469,6 +469,7 @@ button.ghost {
   background: rgba(34, 197, 94, 0.15);
   color: var(--on);
 }
+.confirm-next { display: flex; flex-wrap: wrap; gap: 12px; }
 .confirm-device-list {
   list-style: none;
   margin: 16px 0;

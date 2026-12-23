@@ -40,8 +40,7 @@ const STALE_MS = 60_000;
 
 /**
  * The top of the Home page: what needs attention, the steps left after setup,
- * and today's visits. `onFirst` gets what loaded first: the home, or null if it
- * isn't set up. `onReturn` is called when they come back to this page, maybe from
+ * and today's visits. `onFirst` is called once it has loaded. `onReturn` is called when they come back to this page, maybe from
  * the Ring app, and once a minute while it's open, to check the devices again.
  * `onSignedOut` is called if their session has ended. Call `showDevices` once Ring's list of devices has loaded, `showUnlinked` if the link to Ring has
  * ended, and `redraw` when what `isPaused` returns may have changed.
@@ -73,7 +72,7 @@ export function setUpHome({ notices, info, isPaused, onFirst, onReturn, onSigned
     const first = home === undefined && latest !== undefined;
     if (latest !== undefined) home = latest;
     draw();
-    if (first) onFirst(home);
+    if (first) onFirst();
   }
 
   // Leave the page alone when nothing changed, so screen readers stay quiet.

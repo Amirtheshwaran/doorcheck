@@ -1,3 +1,5 @@
+import { settingValue, summaryChoice } from "./alertSettings.js";
+import { forgetChoices, keepChoice, readChoices } from "./alertChoices.js";
 import { deleteAccount, fetchSettings, keepPhotosFor } from "./api.js";
 import { escapeHtml } from "./html.js";
 
@@ -14,7 +16,7 @@ const problem = (err) =>
   PROBLEMS[err.code] ?? (err.status === 401 ? SIGNED_OUT : "That didn't work. Check your internet connection and try again.");
 
 /**
- * How long photos are kept, signing out, and deleting the account. `onSignOut`
+ * Alert choices, how long photos are kept, signing out, and deleting the account. `onSignOut`
  * signs out and leaves the page. `onDeleted` clears what this browser remembers,
  * and `goHome` draws the Home page again.
  */
@@ -69,7 +71,8 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
       `<label class="choice"><input type="radio" name="days" value="${value}" ${days === value ? "checked" : ""} /><span>${text}</span></label>`;
     page(
       "Settings",
-      `${
+      `${alertsHtml()}
+      ${
         settings
           ? `<section>
               <h3>Photos</h3>
@@ -90,7 +93,6 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
         <h3>More</h3>
         <ul class="links">
           ${settings ? `<li><a href="#/past-visits">Past visits</a></li>` : `<li><a href="#/setup">Set up DoorCheck</a></li>`}
-          ${settings?.notifyLink ? `<li><a href="${escapeHtml(settings.notifyLink)}&back">Your alerts and emails</a></li>` : ""}
           <li><a href="/privacy">What we store and for how long</a></li>
         </ul>
         <p>To change your plan or the devices you share, open the Ring app and go to My Apps.</p>
@@ -102,6 +104,14 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
       </section>`
     );
     if (news) announce(news);
+    app.querySelectorAll("[data-setting]").forEach((el) =>
+      el.addEventListener("change", () => {
+        const kept = keepChoice(el.dataset.setting, settingValue(el));
+        $("choiceStatus").textContent = kept
+          ? "Saved in this browser. It applies once you finish setup here."
+          : "This browser can't save that. You can choose again after setup.";
+      })
+    );
     $("photoForm")?.addEventListener("submit", (event) => {
       event.preventDefault();
       if (working) return undefined;
@@ -115,6 +125,31 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
     });
     on("signOut", () => busy(onSignOut, "Signing out…"));
     on("delete", confirmDelete);
+  }
+
+  /** Before setup, the choices are made here. After it, on the owner's own alert page. */
+  function alertsHtml() {
+    if (settings) {
+      return settings.notifyLink
+        ? `<section>
+            <h3>Alerts and emails</h3>
+            <p>Choose notifications, email alerts, quiet notifications for expected visitors, and how often you get the summary email.</p>
+            <a class="button ghost" href="${escapeHtml(settings.notifyLink)}&back">Your alerts and emails</a>
+          </section>`
+        : "";
+    }
+    const { emailAlerts = true, expectedAlerts = false, weeklySummary = true } = readChoices();
+    const choice = (setting, on, text, note = "") =>
+      `<label class="choice"><input type="checkbox" data-setting="${setting}" ${on ? "checked" : ""} />
+        <span>${text}${note ? ` <small>${note}</small>` : ""}</span></label>`;
+    return `<section>
+      <h3>Alerts and emails</h3>
+      <p>Choose what you want to get once DoorCheck is set up. You can change it later.</p>
+      ${choice("emailAlerts", emailAlerts, "Email alerts when someone rings and nobody's expected")}
+      ${choice("expectedAlerts", expectedAlerts, "Quiet notification when an expected visitor rings", "Needs notifications turned on")}
+      ${summaryChoice("summaryEmail", weeklySummary)}
+      <p id="choiceStatus" role="status"></p>
+    </section>`;
   }
 
   async function save(days) {
@@ -192,6 +227,7 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
     page("Settings", `<p role="status">Loading…</p>`);
     try {
       settings = await fetchSettings();
+      if (settings) forgetChoices(); // from now on they're on the owner's alert page
       if (!stopped) showSettings();
     } catch (err) {
       if (stopped) return;

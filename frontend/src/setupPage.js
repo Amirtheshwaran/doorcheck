@@ -1,4 +1,5 @@
-import { fetchHousehold, fetchSetupDevices, saveHousehold } from "./api.js";
+import { fetchHousehold, fetchSetupDevices, saveHousehold, saveMySettings } from "./api.js";
+import { forgetChoices, readChoices } from "./alertChoices.js";
 import { forgetSteps } from "./homePage.js";
 import { escapeHtml } from "./html.js";
 
@@ -264,7 +265,8 @@ export function renderSetupPage(app, { isPaused }) {
           you: { name: value("yourName"), pronoun: value("pronoun") },
         });
         if (!household) forgetSteps();
-        if (!stopped) showDone(saved);
+        const choicesSaved = await saveChoices(saved);
+        if (!stopped) showDone(saved, choicesSaved);
       } catch (err) {
         if (stopped) return;
         button.disabled = false;
@@ -281,7 +283,21 @@ export function renderSetupPage(app, { isPaused }) {
     });
   }
 
-  function showDone({ parent, doorbells, you, notifyLink }) {
+  /** Alert choices made in Settings before there was a home to save them for. */
+  async function saveChoices({ you, notifyLink }) {
+    const choices = readChoices();
+    if (!Object.keys(choices).length) return true;
+    try {
+      const token = new URLSearchParams(notifyLink.split("?")[1]).get("t");
+      you.emailAlerts = (await saveMySettings(token, choices)).emailAlerts;
+      forgetChoices();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function showDone({ parent, doorbells, you, notifyLink }, choicesSaved) {
     const name = parent.nickname || parent.name;
     const paused = isPaused();
     const steps = [
@@ -292,6 +308,7 @@ export function renderSetupPage(app, { isPaused }) {
         ? `${paused ? "After that, when" : "When"} someone rings, we'll email you at ${you.email}. Turn on notifications to hear about it sooner.`
         : "Alert emails are off, so make sure notifications are on. Otherwise DoorCheck can't reach you.",
       `DoorCheck doesn't talk to ${name}. When you get an alert, call them.`,
+      ...(choicesSaved ? [] : ["We couldn't save the alert choices you made in Settings. Turn on notifications opens the page where you can make them again."]),
     ];
     show(`
       ${message("Your details are saved")}

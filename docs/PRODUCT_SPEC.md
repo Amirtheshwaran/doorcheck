@@ -169,14 +169,14 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 1. Before the Ring redirect, explain in one screen what linking does. The signed-out page does this.
 2. Ring Appstore: the user picks the doorbell and confirms.
 3. Account link page: creates the account by itself with the email from Ring's Users API. No form, no password, and nothing to verify.
-4. Confirmation: linked doorbell by its Ring name, online status, what happens next.
+4. Confirmation: linked devices by their Ring names, online status, what happens next. If no devices are listed yet, the page keeps looking for a few seconds.
 5. Parent: name, nickname, phone, time zone (prefilled from the device's state).
 6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
 8. Test: "Ring the doorbell now." A TEST alert arrives.
 9. Print the door card.
 
-After step 5, Home lists the steps that are left and ticks them off. The owner can do them in any order or hide them. The first visit to Home also shows a short tutorial, which can be skipped.
+After step 5, Home lists the steps that are left and ticks them off. The owner can do them in any order or hide them. A short tutorial, which can be skipped, shows once: on the page after the confirmation, or on the first visit to Home. Settings offers the owner's alert choices before setup too. The browser keeps them until setup is saved.
 
 **The test ring.** The owner starts it, and the first ring in the next 5 minutes is the test. It works like an unexpected ring, even while a visitor is expected or alerts are paused, and it goes to the family in the usual order. DoorCheck can't tell who rang, so if it's a stranger, the family still hears about it. A second press within 30 seconds joins the test. After that, a ring starts its own visit. The weekly summary leaves tests out.
 

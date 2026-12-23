@@ -9,6 +9,7 @@ import { renderSetupPage } from "./setupPage.js";
 import { renderFamilyPage } from "./familyPage.js";
 import { renderDoorCardPage } from "./doorCardPage.js";
 import { TUTORIAL_SEEN_KEY, forgetEverything, remember, remembered, setUpHome } from "./homePage.js";
+import { forgetChoices } from "./alertChoices.js";
 import { renderPastVisitsPage } from "./pastVisitsPage.js";
 import { renderSettingsPage } from "./settingsPage.js";
 import { renderTestRingPage } from "./testRingPage.js";
@@ -25,6 +26,7 @@ const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
 let latestRender = 0;
+let justLinked = false; // they came from the linking confirmation
 
 window.addEventListener("hashchange", () => render({ moved: true }));
 window.addEventListener("load", () => render());
@@ -93,11 +95,14 @@ async function render({ moved = false, sessionEnded = false } = {}) {
   if (!session?.authenticated) {
     showPlanBanner();
     lastPlan = null; // the next person to sign in may have one
+    forgetChoices(); // and makes their own
   }
   // renderGrid does this for the dashboard.
   else if (["/setup", "/family", "/door-card", "/visitors", "/test-ring", "/past-visits", "/settings"].includes(path)) loadPlan();
   if (session?.authenticated && path === "/setup") {
     leavePage = renderSetupPage(app, { isPaused: () => Boolean(lastPlan?.paused) });
+    if (justLinked) maybeShowTutorial();
+    justLinked = false;
     return;
   }
   if (session?.authenticated && path === "/family") {
@@ -145,6 +150,7 @@ async function signOut() {
 /** After the account is deleted. The session is no use anymore, so it's fine if this can't end it. */
 async function forgetAccount() {
   forgetEverything();
+  forgetChoices();
   showPlanBanner();
   lastPlan = null;
   await logout().catch(() => {});
@@ -360,6 +366,7 @@ async function renderLink(params) {
     }
     try {
       const result = await linkAccount(nonce, time);
+      forgetChoices(); // someone else may have used this browser before
       // The backend set the session cookie; no client-side token to store.
       // Per the Ring UX guide: don't drop the customer into the app - show a
       // confirmation that lists their connected devices, sets expectations, and
@@ -417,32 +424,23 @@ function linkErrorMessage(err) {
 const onlineLabel = ({ online }) => (online === true ? "Online" : online === false ? "Offline" : "Status unknown");
 const dotClass = ({ online }) => `dot ${online === true ? "on" : "off"}`;
 
+// In case Ring doesn't list the devices of an account that was just linked right away.
+const DEVICE_TRIES = 8;
+const DEVICE_WAIT_MS = 1500;
+
 // Account-linking confirmation screen (Ring UX guide: "Account linking
 // confirmation"). Lists connected devices + status, says what happens next, and
 // leads on to setup.
 async function renderLinkConfirmation(email) {
   const run = latestRender;
+  const loadDevices = () => fetchDevices().catch(() => null);
   // Show the confirmation even if these aren't ready yet.
-  const [devices, home, plan] = await Promise.all([
-    fetchDevices().catch(() => null),
+  let [devices, home, plan] = await Promise.all([
+    Promise.race([loadDevices(), new Promise((resolve) => setTimeout(resolve, DEVICE_WAIT_MS))]),
     fetchHome().catch(() => undefined), // already set up, if they're linking again
     fetchSubscription(),
   ]);
   if (run !== latestRender) return;
-
-  const deviceRows = devices?.length
-    ? devices
-        .map((d) => {
-          return `<li class="confirm-device">
-            <span class="confirm-device-name">${escapeHtml(d.name)}</span>
-            <span class="device-status">
-              <span class="${dotClass(d)}"></span>
-              <span class="device-state">${onlineLabel(d)}</span>
-            </span>
-          </li>`;
-        })
-        .join("")
-    : `<li class="confirm-device"><span class="confirm-device-name">${devices ? "No devices are shared yet." : "Your devices are still loading. You'll see them in the next step."}</span></li>`;
 
   app.innerHTML = `
     <header class="topbar"><h1>DoorCheck</h1></header>
@@ -452,30 +450,62 @@ async function renderLinkConfirmation(email) {
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
         <h2 tabindex="-1">Account linked</h2>
-        <p>Your DoorCheck account is ready. It uses your Ring email, <strong>${escapeHtml(email)}</strong>.
-           These devices are shared with DoorCheck:</p>
-        <ul class="confirm-device-list">${deviceRows}</ul>
-        ${devices?.length > 1 ? "<p>Ring charges for each doorbell and camera you share with DoorCheck. To pay for one, share only the doorbell. You can change this in the Ring app, under My Apps.</p>" : ""}
-        ${
-          home
-            ? `<p>${escapeHtml(relinkedText(home, devices, plan))}</p>`
-            : home === undefined
-            ? "<p>Next, go to Home to check that everything is set up.</p>"
-            : `<p>Alerts aren't on yet. Next, tell us whose door it is and pick the doorbell. It takes about two minutes${
-                plan?.paused
-                  ? ". There's no active DoorCheck plan for this home, so you'll also need to subscribe in the Ring Appstore, in the Ring app."
-                  : ", and alerts start as soon as you save."
-              }</p>`
-        }
+        <p>Your Ring account is now connected to DoorCheck. Your DoorCheck account uses your Ring email, <strong>${escapeHtml(email)}</strong>.</p>
+        <h3>Connected devices</h3>
+        <div id="linkedDevices" aria-live="polite"></div>
+        <h3>What happens next</h3>
+        <div id="linkedNext" aria-live="polite"></div>
         <p>DoorCheck isn't an emergency service. If you feel unsafe, call 911.</p>
-        <button id="nextStep" type="button">${home === null ? "Set up DoorCheck" : "Go to Home"}</button>
+        <div class="confirm-next">
+          ${home === null ? `<button id="setUp" type="button">Set up DoorCheck</button>` : ""}
+          <button id="toHome" type="button" ${home === null ? `class="ghost"` : ""}>Go to Home</button>
+        </div>
       </div>
     </main>`;
 
+  const goTo = (path) => () => {
+    justLinked = true;
+    window.location.hash = path;
+  };
+  document.getElementById("setUp")?.addEventListener("click", goTo("/setup"));
+  document.getElementById("toHome").addEventListener("click", goTo("/"));
+
+  function draw(searching) {
+    document.getElementById("linkedDevices").innerHTML = linkedDevicesHtml(devices, searching);
+    document.getElementById("linkedNext").innerHTML = home
+      ? `<p>${escapeHtml(searching ? "Your details are still saved." : relinkedText(home, devices, plan))}</p>`
+      : home === undefined
+        ? "<p>Go to Home to check that everything is set up.</p>"
+        : `<ol class="plain-list">
+            <li>Tell us whose door it is and pick the doorbell. It takes about two minutes.</li>
+            <li>${plan?.paused ? "Subscribe to DoorCheck in the Ring Appstore, in the Ring app. Alerts start once your plan is active." : "Alerts start as soon as you save."}</li>
+          </ol>`;
+  }
+  draw(!devices?.length);
   focusHeading();
-  document.getElementById("nextStep").addEventListener("click", () => {
-    window.location.hash = home === null ? "/setup" : "/";
-  });
+
+  for (let i = 1; !devices?.length && i <= DEVICE_TRIES; i++) {
+    await new Promise((resolve) => setTimeout(resolve, DEVICE_WAIT_MS));
+    if (run !== latestRender) return;
+    devices = await loadDevices();
+    if (run !== latestRender) return;
+    if (devices?.length || i === DEVICE_TRIES) draw(false);
+  }
+}
+
+function linkedDevicesHtml(devices, searching) {
+  if (searching) return "<p>Looking for your devices…</p>";
+  if (!devices) return "<p>We couldn't load your devices. They're listed on Home once Ring answers.</p>";
+  if (!devices.length) return "<p>No devices are shared yet. To share your doorbell, open the Ring app, go to My Apps, and select DoorCheck.</p>";
+  const rows = devices.map((d) => `<li class="confirm-device">
+      <span class="confirm-device-name">${escapeHtml(d.name)}</span>
+      <span class="device-status">
+        <span class="${dotClass(d)}"></span>
+        <span class="device-state">${onlineLabel(d)}</span>
+      </span>
+    </li>`);
+  return `<ul class="confirm-device-list">${rows.join("")}</ul>
+    ${devices.length > 1 ? "<p>Ring charges for each doorbell and camera you share with DoorCheck. To pay for one, share only the doorbell. You can change this in the Ring app, under My Apps.</p>" : ""}`;
 }
 
 // What to expect after linking again. Only promise alerts if they can work.
@@ -545,11 +575,11 @@ async function renderGrid() {
 
   wireMenu();
   loadPlan();
-  // Setup comes first. After that, the tutorial shows once (replay via the menu).
+  // The tutorial shows once, on the first visit (replay via the menu).
   const home = setUpHome({
     notices: document.getElementById("notices"),
     info: document.getElementById("info"),
-    onFirst: (saved) => saved && maybeShowTutorial(),
+    onFirst: maybeShowTutorial,
     isPaused: () => Boolean(lastPlan?.paused),
     onSignedOut: () => render({ moved: true, sessionEnded: true }),
     onReturn: async () => {
@@ -751,7 +781,6 @@ function addTile(grid, device, label, componentId, onChange) {
   tile.tabIndex = -1; // the menu's device list moves the focus here
   tile.dataset.key = key;
   tile.innerHTML = `
-    <video playsinline autoplay muted></video>
     <img class="still" alt="" hidden />
     <span class="live-badge" hidden><span class="live-dot"></span>LIVE</span>
     <span class="still-badge" hidden>STILL</span>
@@ -775,7 +804,10 @@ function addTile(grid, device, label, componentId, onChange) {
   tile.setAttribute("aria-label", `${label} - ${onlineLabel(device).toLowerCase()}`);
   grid.appendChild(tile);
 
-  const video = tile.querySelector("video");
+  // Added to the page when the video is first started. It has no sound: it's
+  // always muted.
+  const video = document.createElement("video");
+  video.autoplay = video.muted = video.playsInline = true;
   const still = tile.querySelector(".still");
   const msg = tile.querySelector(".tile-msg");
   const liveBadge = tile.querySelector(".live-badge");
@@ -869,6 +901,7 @@ function addTile(grid, device, label, componentId, onChange) {
     // The customer may have moved on. The tile stays a moment while the next page loads.
     const isWanted = () => tile.isConnected && drawnFor === latestRender && run === attempt;
     if (!isWanted()) return;
+    if (!video.isConnected) tile.prepend(video);
     setState("connecting");
     // Tear down any previous handle for this tile first.
     const prev = active.get(key);
@@ -945,7 +978,8 @@ function toggleFullscreen(el) {
 }
 
 // ── First-visit tutorial (Ring UX guide) ────────────────────────────────────
-// A short, skippable walkthrough shown once on the first dashboard visit, and
+// A short, skippable walkthrough shown once, on the first page after linking or
+// the first visit to Home, and
 // replayable any time via the "How this works" menu item. "Seen" is tracked in
 // localStorage so it doesn't nag on every load.
 
@@ -964,11 +998,11 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "Your doorbell and the Ring app",
-    body: "DoorCheck needs your doorbell online, and this page tells you if it isn't. Change the doorbell's own settings, the devices you share, and your plan in the Ring app.",
+    body: "DoorCheck needs your doorbell online, and the Home page tells you if it isn't. Change the doorbell's own settings, the devices you share, and your plan in the Ring app.",
   },
   {
     title: "You're ready to start",
-    body: "Finish setup with a test ring. You can run one at any time from the menu (⋮). DoorCheck isn't an emergency service. If you feel unsafe, call 911.",
+    body: "Once DoorCheck is set up, try a test ring. You can run one at any time from the menu (⋮) on the Home page. DoorCheck isn't an emergency service. If you feel unsafe, call 911.",
   },
 ];
 
@@ -994,6 +1028,8 @@ function showTutorial() {
     closeTutorial = null;
     dialog.close();
     dialog.remove();
+    // The page behind may have been drawn after this opened, with nothing to go back to.
+    if (document.activeElement === document.body) app.querySelector("h2")?.focus();
   };
   const close = () => {
     remember(TUTORIAL_SEEN_KEY);
