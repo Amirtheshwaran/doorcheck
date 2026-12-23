@@ -56,9 +56,11 @@ export async function getHousehold(householdId) {
 /**
  * Save a household. Written only while the owner's Ring link exists and
  * isn't being deleted, so it can't reappear after they delete their data.
- * Returns false if it wasn't saved.
+ * `condition` holds DynamoDB condition fields for the household itself.
+ * Returns the saved household, "not_linked", or "changed" if the condition failed.
  */
-export async function putHousehold(household) {
+async function writeHousehold(household, condition) {
+  const item = { ...household, version: crypto.randomUUID() };
   try {
     await docClient.send(
       new TransactWriteCommand({
@@ -78,15 +80,47 @@ export async function putHousehold(household) {
               ExpressionAttributeValues: { ":now": Date.now() },
             },
           },
-          { Put: { TableName: TABLE, Item: { ...householdKey(household.id), ...household } } },
+          { Put: { TableName: TABLE, Item: { ...householdKey(household.id), ...item }, ...condition } },
         ],
       })
     );
-    return true;
+    return item;
   } catch (err) {
-    if (err.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed")) return false;
+    const [link, deletion, saved] = (err.CancellationReasons || []).map((r) => r.Code);
+    if ([link, deletion].includes("ConditionalCheckFailed")) return "not_linked";
+    if (saved === "ConditionalCheckFailed" || saved === "TransactionConflict") return "changed";
     throw err;
   }
+}
+
+/** Replace a household, whatever was saved before. Returns false if the account isn't linked. */
+export async function putHousehold(household) {
+  const saved = await writeHousehold(household);
+  if (saved === "changed") throw new Error("Household is being changed; try again");
+  return saved !== "not_linked";
+}
+
+/**
+ * Change a household with a pure function, which gets the saved one or null.
+ * It runs again if someone else saved in between, so two people editing
+ * different things don't undo each other. Returns the saved household, or null
+ * if the account isn't linked.
+ */
+export async function updateHousehold(householdId, change) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    const current = await getHousehold(householdId);
+    const saved = await writeHousehold(change(current), unchangedSince(current));
+    if (saved === "not_linked") return null;
+    if (saved !== "changed") return saved;
+  }
+  throw new Error("Household kept changing; try again");
+}
+
+function unchangedSince(household) {
+  if (!household) return { ConditionExpression: "attribute_not_exists(PK)" };
+  // Saved before households had versions.
+  if (!household.version) return { ConditionExpression: "attribute_exists(PK) AND attribute_not_exists(version)" };
+  return { ConditionExpression: "version = :read", ExpressionAttributeValues: { ":read": household.version } };
 }
 
 export async function getVisit(id) {

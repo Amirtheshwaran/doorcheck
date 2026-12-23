@@ -356,10 +356,12 @@ export async function getRingUser(accessTokenOrAuth, clientId) {
 
 /**
  * GET /v1/devices?include=status,capabilities and flatten the JSON:API
- * compound document into a simple array the frontend can render.
+ * compound document into a simple array the frontend can render. With `setup`,
+ * it also asks for what household setup needs: encryption and the location.
  */
-export async function listDevices(auth) {
-  const res = await fetch(`${AVA_BASE_URL}/v1/devices?include=status,capabilities`, {
+export async function listDevices(auth, { setup = false } = {}) {
+  const include = `status,capabilities${setup ? ",configurations,location" : ""}`;
+  const res = await fetch(`${AVA_BASE_URL}/v1/devices?include=${include}`, {
     headers: ringHeaders(auth),
   });
   if (!res.ok) throw await ringError("devices", res);
@@ -371,12 +373,12 @@ export async function listDevices(auth) {
     included[`${item.type}:${item.id}`] = item.attributes || {};
   }
 
+  const related = (rel) => (rel?.data ? included[`${rel.data.type}:${rel.data.id}`] : undefined);
+
   return (body.data || []).map((device) => {
     const rels = device.relationships || {};
-    const statusRef = rels.status?.data;
-    const capsRef = rels.capabilities?.data;
-    const status = statusRef ? included[`${statusRef.type}:${statusRef.id}`] : {};
-    const caps = capsRef ? included[`${capsRef.type}:${capsRef.id}`] : {};
+    const status = related(rels.status);
+    const caps = related(rels.capabilities);
     const codecs = caps?.video?.codecs || [];
 
     // Ring Elite / Elite 360 cameras expose multiple lenses as "components".
@@ -401,6 +403,13 @@ export async function listDevices(auth) {
       // Multi-lens only when there is genuinely more than one lens.
       components: components && components.length > 1 ? components : null,
       isMultiCamera: !!(components && components.length > 1),
+      // Ring says to test for exactly true: other devices leave button_press out.
+      isDoorbell: caps?.button_press?.supported === true,
+      ...(setup && {
+        encrypted: related(rels.configurations)?.e2e_encryption?.enabled === true,
+        state: related(rels.location)?.state ?? null,
+        locationId: rels.location?.data?.id ?? null,
+      }),
     };
   });
 }

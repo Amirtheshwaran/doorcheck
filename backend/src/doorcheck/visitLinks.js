@@ -83,6 +83,12 @@ export function createMemberToken({ householdId, memberId, expiresAt }, key) {
   return seal({ h: String(householdId), m: String(memberId), e: expiresAt }, key);
 }
 
+/** The page where a member turns on their notifications, as a signed path. */
+export function memberSetupPath(householdId, memberId) {
+  const expiresAt = Date.now() + MEMBER_LINK_TTL_MS;
+  return `/#/notify?t=${createMemberToken({ householdId, memberId, expiresAt }, visitLinkKey())}`;
+}
+
 /** Check a member token. Returns { householdId, memberId, expiresAt } or null. */
 export function readMemberToken(token, key, now = Date.now()) {
   const data = open(token, key, now);

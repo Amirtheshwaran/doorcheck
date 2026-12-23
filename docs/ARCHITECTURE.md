@@ -7,6 +7,7 @@
 | Ring account linking, sign-in, devices, live view | Working (adapted from Ring's Watchtower sample) |
 | Webhook receiver, event queue, and worker | Working. Subscription events update the saved plan; other events are only logged for now |
 | Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
+| Household setup: doorbells, parent details, owner as first member | Built (`backend/src/doorcheck/household.js`, `routes/household.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
 | Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
@@ -95,7 +96,7 @@ Items DoorCheck adds:
 
 | PK | SK | Item |
 | --- | --- | --- |
-| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, whether they have an Echo, settings, snooze, members and windows. DC-010 to DC-012 may split members and windows into the items below |
+| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, windows, and a version for safe edits. DC-011 and DC-012 may split members and windows into the items below |
 | `HH#<householdId>` | `MEMBER#<memberId>` | Name, pronoun, phone, email, order, channels |
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
 | `HH#<householdId>` | `WINDOW#<windowId>` | Label, type, days or date, start, end, note |

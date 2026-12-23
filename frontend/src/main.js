@@ -1,15 +1,16 @@
 // Copyright (c) 2026 Amazon
 // SPDX-License-Identifier: MIT-0
 
-import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount, openStream, closeStream } from "./api.js";
+import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount, fetchHousehold, openStream, closeStream } from "./api.js";
 import { startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
+import { renderSetupPage } from "./setupPage.js";
 import { renderNotifyPage } from "./notifyPage.js";
 import { renderEchoTestPage } from "./echoTestPage.js";
 
 // Minimal hash router: #/ (grid), #/link, #/link-expired, #/visit (family
-// alert links), #/notify (notification setup links), #/test/echo (staging only).
+// alert links), #/setup (household details), #/notify (notification setup links), #/test/echo (staging only).
 const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
@@ -29,6 +30,7 @@ async function render() {
   const run = ++latestRender;
   leavePage?.();
   leavePage = null;
+  closeTutorial?.();
   await stopAllStreams();
   if (run !== latestRender) return;
   const { path, params } = parseHash();
@@ -40,7 +42,7 @@ async function render() {
     return;
   }
   if (path === "/notify") {
-    leavePage = renderNotifyPage(app, params.get("t") || "");
+    leavePage = renderNotifyPage(app, params.get("t") || "", { back: params.has("back") });
     return;
   }
   if (path === "/test/echo") {
@@ -50,6 +52,10 @@ async function render() {
   // Auth state lives in an httpOnly cookie we can't read, so ask the server.
   const session = await fetchSession();
   if (run !== latestRender) return;
+  if (session?.authenticated && path === "/setup") {
+    leavePage = renderSetupPage(app);
+    return;
+  }
   if (session?.authenticated) return renderGrid();
   return renderWelcome();
 }
@@ -113,7 +119,7 @@ function renderWelcome() {
     btn.textContent = "Verifying…";
     try {
       await verifyCode(email, code);
-      window.location.hash = "/";
+      if (parseHash().path !== "/setup") window.location.hash = "/";
       render();
     } catch (err) {
       errorEl.textContent = signInErrorMessage(err);
@@ -341,6 +347,7 @@ async function renderGrid() {
           <div class="menu-head">Connected devices</div>
           <ul id="deviceList" class="device-list"></ul>
           <div class="menu-sep"></div>
+          <button id="household" class="menu-item" role="menuitem">Household details</button>
           <button id="showTutorial" class="menu-item" role="menuitem">How this works</button>
           <button id="signout" class="menu-item" role="menuitem">Sign out</button>
           <button id="deleteAccount" class="menu-item danger" role="menuitem">Delete my account &amp; data</button>
@@ -348,13 +355,25 @@ async function renderGrid() {
       </div>
     </header>
     <main>
+      <div id="notice" class="notice" role="status" hidden></div>
       <div id="status" class="status">Loading cameras…</div>
       <div id="grid" class="grid"></div>
     </main>`;
 
+  const notice = document.getElementById("notice");
   wireMenu();
   loadSubscription();
-  maybeShowTutorial(); // first visit only (skippable); replay via the menu
+  // Setup comes first. After that, the tutorial shows once (replay via the menu).
+  const household = fetchHousehold().catch(() => undefined);
+  const run = latestRender;
+  household.then((saved) => {
+    if (run !== latestRender || !notice.isConnected) return;
+    if (saved === null) {
+      showNotice(notice, "DoorCheck isn't watching a doorbell yet.", "Finish setup");
+    } else {
+      maybeShowTutorial();
+    }
+  });
 
   const statusEl = document.getElementById("status");
   const grid = document.getElementById("grid");
@@ -395,6 +414,15 @@ async function renderGrid() {
     document.getElementById("retryDevices")?.addEventListener("click", renderGrid);
     return;
   }
+
+  // A doorbell the customer picked may have been removed or encrypted since.
+  // DoorCheck gets no presses from it, so say so.
+  household.then((saved) => {
+    const lost = saved?.doorbells.filter((d) => !devices.some(({ id }) => id === d.id)) ?? [];
+    if (lost.length && notice.isConnected) {
+      showNotice(notice, `DoorCheck can't see ${lost.map((d) => d.name).join(" or ")} anymore, so it won't send alerts for it. It may not be shared, or it may use end-to-end encryption.`, "Check setup");
+    }
+  });
 
   if (!devices.length) {
     // NO DEVICES - the load succeeded, the account simply has no shared cameras.
@@ -442,6 +470,11 @@ async function renderGrid() {
       addTile(grid, device, device.name, undefined, i++);
     }
   }
+}
+
+function showNotice(el, text, action) {
+  el.innerHTML = `<span>${escapeHtml(text)}</span><a class="button" href="#/setup">${escapeHtml(action)}</a>`;
+  el.hidden = false;
 }
 
 // Create a single video tile and start its stream. `componentId` selects a
@@ -569,6 +602,7 @@ function addTile(grid, device, label, componentId, index = 0) {
         audio: true,
         open: (offer) => openStream(device.id, offer, componentId),
         close: closeStream,
+        isWanted: () => tile.isConnected,
         onState: (s) => {
           if (s === "live") setState("live");
           else if (s === "disconnected" && tile.dataset.state === "live") {
@@ -577,6 +611,11 @@ function addTile(grid, device, label, componentId, index = 0) {
           }
         },
       });
+      if (!tile.isConnected) {
+        // The customer left this page while the video was connecting.
+        await handle.stop().catch(() => {});
+        return;
+      }
       active.set(key, handle);
       rateLimitRetries = 0;
       video.addEventListener("playing", () => {
@@ -587,7 +626,7 @@ function addTile(grid, device, label, componentId, index = 0) {
         const waitSeconds = Math.min(err.retryAfter ?? 2 ** rateLimitRetries, 60);
         rateLimitRetries++;
         setState("connecting", `Ring is busy. Retrying in ${Math.ceil(waitSeconds)}s…`);
-        setTimeout(connect, waitSeconds * 1000);
+        setTimeout(() => tile.isConnected && connect(), waitSeconds * 1000);
         return;
       }
       setState("unavailable");
@@ -643,6 +682,8 @@ const TUTORIAL_STEPS = [
   },
 ];
 
+let closeTutorial = null; // takes an open tutorial off the page
+
 function maybeShowTutorial() {
   let seen = false;
   try {
@@ -663,7 +704,7 @@ function markTutorialSeen() {
 
 function showTutorial() {
   // Remove any existing instance first (e.g. replay while one is open).
-  document.getElementById("tutorial")?.remove();
+  closeTutorial?.();
 
   let step = 0;
   const overlay = document.createElement("div");
@@ -674,11 +715,16 @@ function showTutorial() {
   overlay.setAttribute("aria-labelledby", "tutorialTitle");
   document.body.appendChild(overlay);
 
-  const close = () => {
-    markTutorialSeen();
+  const remove = () => {
     document.removeEventListener("keydown", onKey);
     overlay.remove();
+    closeTutorial = null;
   };
+  const close = () => {
+    markTutorialSeen();
+    remove();
+  };
+  closeTutorial = remove;
 
   const onKey = (e) => {
     if (e.key === "Escape") close();
@@ -750,6 +796,10 @@ function wireMenu() {
     if (e.key === "Escape" && !panel.hidden) { close(); btn.focus(); }
   });
 
+  document.getElementById("household").addEventListener("click", () => {
+    window.location.hash = "/setup";
+  });
+
   // Replayable Help (Ring UX guide): re-open the tutorial on demand.
   document.getElementById("showTutorial").addEventListener("click", () => {
     close();
@@ -770,7 +820,7 @@ function wireMenu() {
     const ok = window.confirm(
       "Delete your DoorCheck account?\n\n" +
       "This permanently deletes everything DoorCheck stores about you: your Ring sign-in " +
-      "tokens, your DoorCheck account, and any pending sign-in code. Your Ring account, " +
+      "tokens, your DoorCheck account, your household details, visits and photos, and any pending sign-in code. Your Ring account, " +
       "devices, and recordings aren't affected. This can't be undone.\n\n" +
       "To also end DoorCheck's access to your cameras, remove DoorCheck in Ring My Apps " +
       "in the Ring app."

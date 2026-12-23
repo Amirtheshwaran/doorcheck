@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { parentName } from "./doorcheck/household.js";
 import { alertTitle, familyMessage, pushBody } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS, createVisitToken, visitLinkKey } from "./doorcheck/visitLinks.js";
 import { sendEmail } from "./email.js";
@@ -156,7 +157,7 @@ async function pushTo(householdId, subscription, notification) {
 /** What the family messages need to know about a visit. */
 export function messageFields(visit, household) {
   return {
-    parent: household.parent.name,
+    parent: parentName(household),
     parentNotTold: !household.hasEcho,
     at: visit.firstRingAt,
     timeZone: household.timeZone,

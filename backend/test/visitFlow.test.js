@@ -18,7 +18,7 @@ import { savePhoto } from "../src/snapshot.js";
 import { pushService } from "../src/push.js";
 import { SESSION_COOKIE } from "../src/session.js";
 import { answerVisit, handleMotion, handlePress, tick } from "../src/visitFlow.js";
-import { getHousehold, listPushSubscriptions, putHousehold, putPushSubscription, recentVisits } from "../src/visitStore.js";
+import { getHousehold, listPushSubscriptions, putHousehold, putPushSubscription, recentVisits, updateHousehold } from "../src/visitStore.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -45,6 +45,9 @@ let ring; // what Ring answers, one entry per photo request; the last one repeat
 let ringAsked;
 let liveCalls; // requests to Ring's live video sessions
 let liveError;
+let ringDevices; // what Ring lists for the account
+let devicesError;
+let deviceCalls;
 let beforePut;
 let loseReply; // the next write is saved, but its retry sees a conflict
 let logs;
@@ -60,6 +63,7 @@ function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeV
   if (condition === "attribute_exists(PK)") return Boolean(stored);
   if (condition === "attribute_not_exists(PK)") return !stored;
   if (condition.endsWith("blockedUntil < :now")) return !stored || stored.blockedUntil < values[":now"];
+  if (condition === "attribute_exists(PK) AND attribute_not_exists(version)") return stored && !stored.version;
   if (condition === "version = :read") return stored?.version === values[":read"];
   throw new Error(`Unexpected condition ${condition}`);
 }
@@ -161,7 +165,11 @@ async function fakeFetch(address, options) {
       if (options.method === "DELETE") return new Response(null, { status: 200 });
       return new Response("v=0 answer", { status: 201, headers: { Location: `${address}/s-1?location=us-east-1` } });
     }
-    if (address.includes("/devices?")) return new Response(JSON.stringify({ data: [{ id: DOORBELL }] }));
+    if (address.includes("/devices?")) {
+      deviceCalls.push(address);
+      if (devicesError) return new Response("{}", { status: devicesError });
+      return new Response(JSON.stringify(ringDevices));
+    }
     ringAsked.push(JSON.parse(options.body).timestamp);
     const next = ring.length > 1 ? ring.shift() : ring[0];
     if (next instanceof Error) throw next;
@@ -281,6 +289,9 @@ beforeEach(async () => {
   ringAsked = [];
   liveCalls = [];
   liveError = null;
+  ringDevices = { data: [{ id: DOORBELL }] };
+  devicesError = null;
+  deviceCalls = [];
   loseReply = false;
   await putClaimedToken(HOME, {
     accountId: ACCOUNT_ID,
@@ -1168,4 +1179,186 @@ test("the pretend Echo can't replace a real household and only exists on staging
   const res = await fetch(`http://127.0.0.1:${prod.address().port}/api/test/echo`, { headers: { Cookie: cookie } });
   prod.close();
   assert.equal(res.status, 404);
+});
+
+// A Ring device the way GET /v1/devices describes it.
+function ringDevice(id, name, { button = true, encrypted = false, state = "AZ", home = "home-1" } = {}) {
+  const parts = {
+    status: ["device-status", { online: true }],
+    capabilities: ["device-capabilities", button ? { button_press: { supported: true } } : { button_press: null }],
+    configurations: ["device-configurations", { e2e_encryption: { enabled: encrypted } }],
+    location: ["locations", { country: "US", state }],
+  };
+  const idOf = (rel) => (rel === "location" ? home : `${rel}-${id}`);
+  return {
+    device: {
+      id,
+      attributes: { name },
+      relationships: Object.fromEntries(
+        Object.entries(parts).map(([rel, [type]]) => [rel, { data: { type, id: idOf(rel) } }])
+      ),
+    },
+    included: Object.entries(parts).map(([rel, [type, attributes]]) => ({ type, id: idOf(rel), attributes })),
+  };
+}
+const shareDevices = (...devices) => {
+  ringDevices = { data: devices.map((d) => d.device), included: devices.flatMap((d) => d.included) };
+};
+const household = (method = "GET", body, path = "/api/household") =>
+  fetch(url + path, {
+    method,
+    headers: { "Content-Type": "application/json", Cookie: `${SESSION_COOKIE}=${signSession(HOME)}` },
+    body: body && JSON.stringify(body),
+  });
+const SETUP = {
+  doorbells: [DOORBELL],
+  parent: { name: " Rose ", nickname: "Mom", phone: "(202) 555-0143", channel: "alexa" },
+  timeZone: "America/Phoenix",
+  you: { name: "Priya", pronoun: "she" },
+};
+
+test("setup offers doorbells and says why other devices can't be used", async () => {
+  shareDevices(
+    ringDevice(DOORBELL, "Front Door"),
+    ringDevice("d-2", "Side Door", { encrypted: true }),
+    ringDevice("d-3", "Living Room", { button: false }),
+    ringDevice("d-4", "Back Door", { state: "ZZ", home: "home-2" })
+  );
+  const res = await household("GET", undefined, "/api/household/devices");
+  assert.deepEqual(await res.json(), {
+    doorbells: [
+      { id: DOORBELL, name: "Front Door", online: true, timeZone: "America/Phoenix" },
+      { id: "d-4", name: "Back Door", online: true, timeZone: null },
+    ],
+    others: [
+      { id: "d-2", name: "Side Door", reason: "encrypted" },
+      { id: "d-3", name: "Living Room", reason: "no_button" },
+    ],
+  });
+  assert.match(deviceCalls[0], /include=status,capabilities,configurations,location$/);
+});
+
+test("a new account sets up a household, and the next press alerts its owner", async () => {
+  items.delete(`HH#${HOME} META`);
+  shareDevices(ringDevice(DOORBELL, "Front Door"), ringDevice("d-2", "Back Door"));
+  await putClaimedToken(HOME, {
+    accountId: ACCOUNT_ID,
+    accessToken: "access",
+    refreshToken: "refresh",
+    expiresAt: Date.now() + 60 * MINUTE,
+    ringEmail: "priya@example.com",
+  });
+  assert.deepEqual(await (await household()).json(), { household: null });
+  assert.equal((await household("PUT", SETUP)).status, 200);
+
+  const { household: saved } = await (await household()).json();
+  assert.deepEqual(saved.parent, { name: "Rose", nickname: "Mom", phone: "+12025550143", channel: "alexa" });
+  assert.deepEqual(saved.doorbells, [{ id: DOORBELL, name: "Front Door" }]);
+  assert.deepEqual(saved.you, { name: "Priya", pronoun: "she", email: "priya@example.com" });
+  assert.equal((await setUp("GET", { token: saved.notifyLink.match(/t=(\S+)/)[1] })).status, 200);
+
+  await press();
+  // An Echo that can't speak yet must not count: nobody told the parent to wait.
+  assert.deepEqual(story(await latest()), ["0 owner FAMILY_ALERT"]);
+  assert.equal(emails[0].to, "priya@example.com");
+  assert.match(emails[0].text, /^Someone rang Mom's doorbell at 10:00 AM\. .*Mom hasn't been told to wait\. Call them now\./);
+
+  // The doorbell they didn't pick stays quiet.
+  const other = event("button_press", "press-2", NOON + 20 * MINUTE);
+  other.data.attributes.source = "d-2";
+  await handlePress(HOME, other, NOON + 20 * MINUTE);
+  assert.equal((await visits()).length, 1);
+});
+
+test("editing setup keeps windows, other members, and a working Echo", async () => {
+  const windows = [{ id: "w", label: "Nurse", type: "weekly", days: [2], start: "11:00", end: "13:00" }];
+  shareDevices(ringDevice(DOORBELL, "Front Door"));
+  await family({ windows, alertEveryone: true });
+  await household("PUT", SETUP);
+  let saved = await getHousehold(HOME);
+  assert.deepEqual([saved.windows, saved.alertEveryone, saved.hasEcho], [windows, true, true]);
+  assert.deepEqual(saved.members.map((m) => m.id), ["owner", "maya", "leo"]);
+
+  // Doorbells follow their names in the Ring app, and stop counting once encrypted.
+  shareDevices(ringDevice(DOORBELL, "Mom's Door"));
+  await household("PUT", SETUP);
+  assert.equal((await getHousehold(HOME)).doorbells[0].name, "Mom's Door");
+  shareDevices(ringDevice(DOORBELL, "Mom's Door", { encrypted: true }));
+  assert.deepEqual((await (await household("PUT", SETUP)).json()).fields, { doorbells: "unavailable" });
+
+  // Details can change while Ring is down, but a new doorbell can't be checked.
+  devicesError = 503;
+  const noEcho = { ...SETUP, parent: { name: "Rose", channel: "none" }, you: { name: "Pri", pronoun: "they" } };
+  assert.equal((await household("PUT", noEcho)).status, 200);
+  saved = await getHousehold(HOME);
+  assert.deepEqual([saved.hasEcho, saved.parent.phone, saved.members.length, saved.members[0].name], [false, null, 3, "Pri"]);
+  assert.equal((await household("PUT", { ...SETUP, doorbells: [DOORBELL, "d-2"] })).status, 503);
+  assert.deepEqual((await getHousehold(HOME)).parent.nickname, null);
+});
+
+test("two saves at once keep both changes", async () => {
+  await updateHousehold(HOME, (h) => ({ ...h, alertEveryone: false }));
+  let runs = 0;
+  const first = updateHousehold(HOME, (h) => {
+    runs += 1;
+    // Someone else saves between this read and its write.
+    if (runs === 1) {
+      const key = `HH#${HOME} META`;
+      items.set(key, { ...items.get(key), alertEveryone: true, version: "other" });
+    }
+    return { ...h, snoozeUntil: 5 };
+  });
+  const saved = await first;
+  assert.deepEqual([runs, saved.alertEveryone, saved.snoozeUntil], [2, true, 5]);
+});
+
+test("setup refuses missing details and doorbells it can't use", async () => {
+  const fields = async (changes) => {
+    const res = await household("PUT", { ...SETUP, ...changes });
+    assert.equal(res.status, 400);
+    return (await res.json()).fields;
+  };
+  items.delete(`HH#${HOME} META`);
+  shareDevices(
+    ringDevice(DOORBELL, "Front Door"),
+    ringDevice("d-2", "Side Door", { encrypted: true }),
+    ringDevice("d-3", "Living Room", { button: false }),
+    ringDevice("d-4", "My Door", { home: "home-2" })
+  );
+  assert.deepEqual(await fields({ doorbells: [], parent: {}, timeZone: "", you: null }), {
+    doorbells: "required",
+    parentName: "required",
+    channel: "required",
+    timeZone: "required",
+    yourName: "required",
+    pronoun: "required",
+  });
+  assert.deepEqual(await fields({ timeZone: "Mars/Base" }), { timeZone: "invalid" });
+  assert.deepEqual(await fields({ parent: { ...SETUP.parent, phone: "911", nickname: "x".repeat(41) } }), {
+    phone: "invalid",
+    nickname: "too_long",
+  });
+  for (const phone of [{ toString: 1 }, 2025550143, []]) {
+    assert.deepEqual(await fields({ parent: { ...SETUP.parent, phone } }), { phone: "invalid" });
+  }
+  for (const id of ["d-2", "d-3", "someone-elses"]) {
+    assert.deepEqual(await fields({ doorbells: [id] }), { doorbells: "unavailable" });
+  }
+  assert.deepEqual(await fields({ doorbells: [DOORBELL, "d-4"] }), { doorbells: "different_homes" });
+  assert.equal(await getHousehold(HOME), null);
+
+  assert.equal((await fetch(`${url}/api/household`)).status, 401);
+  assert.equal((await fetch(`${url}/api/household/devices`)).status, 401);
+  items.delete(`USER#${HOME} TOKEN`);
+  assert.equal((await household("PUT", SETUP)).status, 403);
+  for (const line of logs) assert.ok(!line.includes(DOORBELL) && !line.includes("Rose"), line);
+});
+
+test("setup replaces the made-up family", async () => {
+  shareDevices(ringDevice(DOORBELL, "Front Door"));
+  await family({ test: true, scenario: "unexpected" });
+  assert.deepEqual(await (await household()).json(), { household: null });
+  await household("PUT", SETUP);
+  const saved = await getHousehold(HOME);
+  assert.deepEqual([saved.test, saved.hasEcho, saved.members.map((m) => m.id)], [undefined, false, ["owner"]]);
 });

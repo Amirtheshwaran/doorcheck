@@ -1,4 +1,5 @@
 import express from "express";
+import { parentName } from "../doorcheck/household.js";
 import { readMemberToken, visitLinkKey } from "../doorcheck/visitLinks.js";
 import { cleanSubscription, sendPush, vapidPublicKey } from "../push.js";
 import {
@@ -41,7 +42,7 @@ export function notificationsRouter() {
     try {
       return res.json({
         member: req.member.name,
-        parent: req.household.parent.name,
+        parent: parentName(req.household),
         publicKey: vapidPublicKey(),
         on: Boolean(endpoint) && (await hasPushSubscription(req.household.id, req.member.id, endpoint)),
       });
@@ -58,7 +59,7 @@ export function notificationsRouter() {
       if (!saved) return res.status(404).json({ error: "not_found" });
       const test = await sendPush(subscription, {
         title: "DoorCheck notifications are on",
-        body: `You'll hear from us when someone rings ${req.household.parent.name}'s doorbell.`,
+        body: `You'll hear from us when someone rings ${parentName(req.household)}'s doorbell.`,
         tag: "doorcheck-test",
         url: null,
       });

@@ -21,6 +21,7 @@ async function apiError(res, fallback) {
   const err = new Error(body.error || fallback);
   err.status = res.status;
   err.code = body.error || null;
+  if (body.fields) err.fields = body.fields;
   const retryAfter = Number(res.headers.get("Retry-After"));
   if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfter = retryAfter;
   return err;
@@ -216,4 +217,30 @@ export async function closeVisitStream(token, session) {
     body: JSON.stringify({ session }),
     keepalive: true,
   });
+}
+
+// The account's household, or null if it hasn't been set up.
+export async function fetchHousehold() {
+  const res = await fetch("/api/household", withCreds);
+  if (!res.ok) throw await apiError(res, "load_failed");
+  return (await res.json()).household;
+}
+
+// { doorbells, others } to choose from during setup.
+export async function fetchSetupDevices() {
+  const res = await fetch("/api/household/devices", withCreds);
+  if (!res.ok) throw await apiError(res, "devices_failed");
+  return res.json();
+}
+
+// Save the household. On invalid details, err.fields maps each field to a code.
+export async function saveHousehold(details) {
+  const res = await fetch("/api/household", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    ...withCreds,
+    body: JSON.stringify(details),
+  });
+  if (!res.ok) throw await apiError(res, "save_failed");
+  return (await res.json()).household;
 }

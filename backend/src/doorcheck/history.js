@@ -1,3 +1,4 @@
+import { parentName } from "./household.js";
 import { DECISION_LABELS } from "./messages.js";
 
 /**
@@ -7,7 +8,7 @@ import { DECISION_LABELS } from "./messages.js";
  * or that couldn't be sent, is left out, so nobody relies on it.
  */
 export function visitHistory(visit, household) {
-  const parent = household.parent.name;
+  const parent = parentName(household);
   const nameOf = (id) => household.members.find((m) => m.id === id)?.name;
   const parentHeard = {
     VISITOR: `${parent} was asked to wait`,
