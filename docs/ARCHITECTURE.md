@@ -11,8 +11,8 @@
 | Family circle: invitations, alert order, member settings | Built, except removing members (`backend/src/doorcheck/family.js`, `routes/family.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
-| Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
-| Infra | One stack per stage: HTTP API, two Lambdas (API and worker), SQS FIFO queue with a DLQ, DynamoDB, log groups |
+| Alexa skill, family app | Not started (see `BACKLOG.md`) |
+| Infra | One stack per stage: HTTP API, five Lambdas (API, worker, visit timer, photos, daily link renewal), Step Functions, SQS FIFO queue with a DLQ, S3, DynamoDB, log groups |
 
 ## Target design
 
@@ -54,7 +54,7 @@ flowchart LR
 | --- | --- | --- |
 | Account linking (`routes/accountLinking.js`) | Token exchange URL, account link URL, nonce check, claim + PATCH completed | Working |
 | Token refresh (`ringClient.js`) | On-demand refresh with a per-account DynamoDB lock and conditional writes | Working |
-| Daily token refresh job | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | DC-006 |
+| Daily token refresh | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | Built (`renewal.js`) |
 | Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
 | Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and saves the plan on `subscription_*`. Four tries, then the DLQ | Working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`) |
@@ -89,7 +89,7 @@ Existing items (from the Watchtower foundation):
 | `EMAIL#<email>` | `USER` | App user |
 | `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
 | `WEBHOOK#<requestId>` | `SEEN` | Dedupe marker, 24-hour TTL |
-| `REFRESHLOCK#<userId>` | `LOCK` | 10-second lease while a token refreshes |
+| `REFRESHLOCK#<userId>` | `LOCK` | 70-second lease while a token refreshes |
 
 GSI `StatusIndex` (partition key `status`) lists unclaimed tokens and finds claimed tokens by Ring account.
 

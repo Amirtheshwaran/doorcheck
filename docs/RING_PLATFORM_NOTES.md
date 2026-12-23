@@ -29,6 +29,8 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Server-to-server only; browsers are blocked by CORS.
 - Cloud datacenter IPs can get 406 (WAF). Ring support can allowlist a static egress IP.
 - Rate limit 100 TPS per `client_id`. On 429 honor `Retry-After`, then exponential backoff from 1s with jitter.
+- Refresh tokens last about 30 days, and each refresh replaces the old one. Ring recommends refreshing every 24 hours in a background job.
+- A refresh with an unknown token gets 401 `invalid_grant`. With an unknown token and a wrong client secret, the answer is the same, so it doesn't prove the customer's link is broken (tried Dec 22, 2026; not in Ring's docs).
 - No official SDK.
 - Client ID, Client Secret, and HMAC signing key are shown once. Save them immediately. If they're lost or leaked, Ring support can reissue them. Staging and production share the same set.
 - Staging and production have separate endpoint settings.

@@ -72,9 +72,11 @@ The page stops by itself after 58 seconds, when it's hidden or closed, or when n
 
 Access tokens last about 4 hours. `getValidToken` refreshes one when it's within 5 minutes of expiry, or right after Ring rejects it. Ring rotates refresh tokens: each refresh returns a new one and invalidates the old one. If several requests refreshed at once, all but one would fail with `invalid_grant`, which looks like a broken link. So refreshes are serialized per customer:
 
-1. One request takes a short lock: a conditional put on `REFRESHLOCK#<userId>` with a 10-second lease.
+1. One request takes a short lock: a conditional put on `REFRESHLOCK#<userId>` with a 70-second lease, a little longer than the 60 seconds a refresh may take.
 2. Inside the lock it re-reads the token, calls Ring, and saves the new pair with a conditional write, so a stale write can never overwrite a newer pair.
 3. Other requests wait for the stored token to change, then use it. After 8 seconds they answer with a temporary 503 instead of a reconnect prompt.
+
+A refresh token lapses after about 30 days without use, and then only the customer can fix it, by adding DoorCheck again in the Ring app. So once a day (09:20 UTC) an EventBridge rule runs `backend/src/renewal.js`, which calls `getValidToken` for every linked customer, oldest first. If any link fails for a passing reason, or time runs out, the run fails and Lambda tries again up to twice. Links Ring rejects are logged and left as they are. If Ring rejects links and renews none, the run fails too, because a wrong client secret looks the same. Logs give the days since the last renewal, never the customer.
 
 ## Webhooks
 
@@ -94,7 +96,7 @@ On `app_integration_removed` (the customer removed DoorCheck in Ring My Apps), R
 | App user | `EMAIL#<email>` | `USER` | DoorCheck's side of the link |
 | Sign-in code | `PASSCODE#<email>` | `CODE` | 6-digit code, 10-minute expiry + TTL |
 | Webhook seen | `WEBHOOK#<request_id>` | `SEEN` | Dedupe record, 24-hour TTL |
-| Refresh lock | `REFRESHLOCK#<userId>` | `LOCK` | 10-second lease while a token refreshes |
+| Refresh lock | `REFRESHLOCK#<userId>` | `LOCK` | 70-second lease while a token refreshes |
 
 The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during linking and finds a customer's claimed token by Ring account ID.
 
@@ -121,10 +123,9 @@ Still to build for DoorCheck: notification preferences, the weekly summary, and 
 - **IAM:** scope the SES policy to the verified identity and review the DynamoDB grant.
 - **Dead-letter queue alarm**, so a failed event gets noticed.
 - **Lambda concurrency:** new AWS accounts can only run 10 at once. Ask AWS for more.
-- **Daily token refresh** for every linked household, through `getValidToken` so it shares the lock (DC-006). Ring requires production apps to refresh proactively.
 - **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.
-- **Alarms:** CloudWatch alarms on `"refresh token rejected"` and `"webhook processing error"` log lines, plus API Gateway throttling.
+- **Alarms:** CloudWatch alarms on `"refresh token rejected"`, `"renewal incomplete"`, and `"webhook processing error"` log lines, plus API Gateway throttling.
 
 ## A note on `npm audit`
 
@@ -132,4 +133,4 @@ Still to build for DoorCheck: notification preferences, the weekly summary, and 
 
 ## Readiness checklist exceptions
 
-[`.ring-readiness.json`](../.ring-readiness.json) lists Ring readiness checks that aren't met yet, with the reason. Right now that's the daily token refresh job (TOK-02), which DC-006 removes.
+[`.ring-readiness.json`](../.ring-readiness.json) lists Ring readiness checks that aren't met yet, with the reason. Right now there aren't any.

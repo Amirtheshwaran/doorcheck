@@ -86,8 +86,10 @@ export class RelinkRequiredError extends Error {
  * back off. The message is for server logs only.
  */
 async function ringError(label, res) {
-  const err = new Error(`${label} failed: ${summarizeRingError(res.status, await res.text())}`);
+  const body = await res.text();
+  const err = new Error(`${label} failed: ${summarizeRingError(res.status, body)}`);
   err.status = res.status;
+  err.reason = errorReason(body);
   const retryAfter = res.headers.get("Retry-After");
   if (retryAfter) err.retryAfter = retryAfter;
   return err;
@@ -99,14 +101,18 @@ async function ringError(label, res) {
  * it can name accounts and devices.
  */
 export function summarizeRingError(status, body) {
-  let reason;
+  const reason = errorReason(body);
+  return reason ? `${status} ${reason}` : String(status);
+}
+
+function errorReason(body) {
   try {
     const parsed = JSON.parse(body);
-    reason = parsed?.errors?.[0]?.title ?? parsed?.error;
+    const reason = parsed?.errors?.[0]?.title ?? parsed?.error;
+    return typeof reason === "string" && reason ? reason : null;
   } catch {
-    // Not JSON (for example, a firewall page). The status is enough.
+    return null; // Not JSON (for example, a firewall page). The status is enough.
   }
-  return typeof reason === "string" && reason ? `${status} ${reason}` : String(status);
 }
 
 /** Exchange an authorization code for an access/refresh token pair. */
@@ -144,19 +150,26 @@ export async function refreshAccessToken(refreshToken, clientId, clientSecret, a
       client_id: clientId,
       client_secret: clientSecret,
     }),
+    signal: AbortSignal.timeout(REFRESH_CALL_MS),
   });
-  if (res.status === 400 || res.status === 401) {
+  if (!res.ok) {
+    const err = await ringError("Token refresh", res);
+    if (err.reason !== "invalid_grant") throw err;
     // Ring rejected the refresh token itself (expired or revoked). Retrying
-    // won't help; the customer has to link again from the Ring app.
+    // won't help; the customer has to link again from the Ring app. Ring can
+    // also answer this when our client secret is wrong (renewal.js checks).
     log.warn("refresh token rejected", { status: res.status });
     throw new RelinkRequiredError(`Token refresh rejected: ${res.status}`);
   }
-  if (!res.ok) throw await ringError("Token refresh", res);
   return res.json();
 }
 
 // Refresh serialization (see "Per-customer refresh lock" in db.js).
-const REFRESH_LEASE_MS = 10_000; // max time one refresh may hold the lock
+// Giving up on a slow answer loses the new refresh token if Ring already
+// replaced the old one, so wait as long as is practical.
+const REFRESH_CALL_MS = 60_000;
+// Longer than the call, so nobody else sends the same refresh token meanwhile.
+const REFRESH_LEASE_MS = 70_000;
 const REFRESH_WAIT_MS = 8_000; // how long other requests wait for it
 const REFRESH_POLL_MS = 250;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -190,9 +203,8 @@ function needsRefresh(record, rejectedAccessToken) {
  * change and use it. The new pair is saved with a conditional write, so a
  * stale write can never overwrite a newer pair.
  *
- * Note: tokens refresh on demand only for now. A scheduled daily refresh for
- * every linked household is backlog ticket DC-006; see "Proactive token
- * refresh" in docs/ring-integration.md.
+ * renewal.js calls this once a day for every linked customer, so a quiet
+ * household's refresh token never lapses.
  */
 export async function getValidToken(userId, clientId, clientSecret, { rejectedAccessToken } = {}) {
   const record = await getClaimedToken(userId);
@@ -240,7 +252,7 @@ async function refreshSerialized(userId, clientId, clientSecret, rejectedAccessT
           createdAt: Date.now(),
         };
         if (await replaceClaimedToken(userId, updated, record.sealedRefreshToken)) {
-          return authFor(updated.accessToken, updated.accountId);
+          return { ...authFor(updated.accessToken, updated.accountId), refreshed: true };
         }
         // Only possible if our lease ran out mid-refresh and another request
         // saved first. Keep the stored pair rather than overwrite it.

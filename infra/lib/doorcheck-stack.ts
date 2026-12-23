@@ -15,6 +15,8 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { Rule, Schedule } from "aws-cdk-lib/aws-events";
+import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
@@ -39,6 +41,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 SQS FIFO queue for Ring events, with a dead-letter queue
  *   - 1 worker Lambda that handles those events
  *   - 1 Step Functions state machine and timer Lambda for visits
+ *   - 1 Lambda that renews every Ring link once a day
  *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
  *
@@ -326,6 +329,35 @@ export class DoorCheckStack extends Stack {
     });
     visitTimer.grantStartExecution(worker);
     worker.addEnvironment("VISIT_TIMER_ARN", visitTimer.stateMachineArn);
+
+    // ── Daily Ring link renewal ──────────────────────────────────────────────
+    const renewal = new NodejsFunction(this, "RenewalFunction", {
+      functionName: `${name}-renewal`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      logGroup: new logs.LogGroup(this, "RenewalLogs", {
+        logGroupName: `/doorcheck/${stage}/renewal`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy,
+      }),
+      entry: path.join(backendDir, "renewal.js"),
+      handler: "handler",
+      memorySize: 256,
+      timeout: Duration.minutes(10),
+      retryAttempts: 2, // a run that leaves links behind fails, and runs again
+      environment: {
+        DYNAMODB_TABLE: table.tableName,
+        RING_CLIENT_ID: props.ringClientId,
+        SECRETS_PATH: secretsPath,
+      },
+      bundling: { format: OutputFormat.ESM, target: "node22", banner },
+    });
+    // It only reads and replaces tokens, and takes the refresh lock.
+    table.grant(renewal, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem");
+    renewal.addToRolePolicy(readSecrets);
+    new Rule(this, "DailyRenewal", {
+      schedule: Schedule.cron({ minute: "20", hour: "9" }), // UTC, early morning in the US
+      targets: [new LambdaFunction(renewal)],
+    });
 
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);

@@ -25,7 +25,7 @@ import { encryptToken, decryptToken } from "./tokenCipher.js";
  *   App user         PK = EMAIL#<email>          SK = USER
  *   Sign-in code     PK = PASSCODE#<email>       SK = CODE                       (11-min TTL)
  *   Webhook seen     PK = WEBHOOK#<request_id>   SK = SEEN                       (24-h TTL)
- *   Refresh lock     PK = REFRESHLOCK#<userId>   SK = LOCK                       (10-s lease + TTL)
+ *   Refresh lock     PK = REFRESHLOCK#<userId>   SK = LOCK                       (70-s lease + TTL)
  *
  * Ring tokens are encrypted before they're written (tokenCipher.js).
  *
@@ -213,11 +213,42 @@ export async function releaseRefreshLock(userId, owner) {
   }
 }
 
+/**
+ * A customer's token pair, or null. The read is consistent because a refresh
+ * starts from it: Ring rejects a refresh token that was just replaced, which
+ * would look like a broken link.
+ */
 export async function getClaimedToken(userId) {
   const res = await docClient.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "TOKEN" } })
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId}`, SK: "TOKEN" },
+      ConsistentRead: true,
+    })
   );
   return res.Item ? openTokens(res.Item) : null;
+}
+
+/** Every linked customer: [{ userId, createdAt }], where createdAt is the last refresh. */
+export async function listClaimedLinks() {
+  const links = [];
+  let ExclusiveStartKey;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE,
+        IndexName: "StatusIndex",
+        KeyConditionExpression: "#s = :s",
+        ProjectionExpression: "userId, createdAt",
+        ExpressionAttributeNames: { "#s": "status" },
+        ExpressionAttributeValues: { ":s": "CLAIMED" },
+        ExclusiveStartKey,
+      })
+    );
+    links.push(...(res.Items || []));
+    ExclusiveStartKey = res.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return links;
 }
 
 /** Delete a customer's Ring token, saved plan, and deletion block together, or none of them. */
