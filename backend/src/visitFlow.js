@@ -3,6 +3,7 @@ import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { classifyRing } from "./doorcheck/schedule.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
+import { claimPhoto, requestPhoto } from "./snapshot.js";
 import { RETRY_AFTER_MS, deliver, hasUnsent, messageFields } from "./notifier.js";
 import {
   addRing,
@@ -119,20 +120,24 @@ export async function handlePress(householdId, payload, now = Date.now()) {
   if (open) {
     visit = await updateVisit(open.id, (v) =>
       !v.events.includes(eventHash) && canMergeRing(v, ringAt)
-        ? { ...addRing(v, ringAt), events: [...v.events, eventHash] }
+        ? claimPhoto({ ...addRing(v, ringAt), events: [...v.events, eventHash] }, ringAt, now)
         : v
     );
     // It may have closed in the meantime. Then this press starts a new visit.
     if (!visit?.events.includes(eventHash)) visit = null;
   }
-  visit ??= await createVisit(newVisit({ household, deviceId, eventHash, ringAt, now }));
+  visit ??= await createVisit(
+    claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, now }), ringAt, now)
+  );
   if (!visit) return; // household deleted a moment ago
 
+  const photoRequested = requestPhoto(visit, ringAt); // alongside the alerts
   try {
     visit = await deliver(visit, household, now);
   } catch (err) {
     log.error("alerts not sent yet", { error: err.name }); // the timer tries again
   }
+  await photoRequested;
   if (!visit) return;
 
   // Every press makes sure the timer is running, in case an earlier one failed

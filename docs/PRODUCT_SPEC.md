@@ -59,7 +59,7 @@ Within 5 seconds of the webhook, in parallel:
 
 - **Parent:** send VISITOR through Alexa. If the household has no Echo, skip this step and the family alert adds "{Parent} hasn't been told to wait. Call them now."
 - **Family:** alert member #1 in the escalation order (push + email). No decision in 60 seconds: alert member #2, and so on. With "alert everyone at once" on, all members get it immediately.
-- **Snapshot:** request it right away. If the media isn't ready, retry with backoff for up to 30 seconds. The visit page shows "Photo loading" until it lands.
+- **Snapshot:** request it right away. If the media isn't ready, retry with backoff for up to 30 seconds. The visit page shows "Photo loading" until it lands. Ring only has pictures the camera recorded, so if there isn't one, the page says so. Photos are only shown on the visit page, never in a notification or email.
 
 Decision rules:
 
@@ -78,7 +78,7 @@ Decision rules:
 
 | Key | Text |
 | --- | --- |
-| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to {Member}. Please wait for {Member}'s answer before you open the door. |
+| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've let {Member} know. Please wait for {Member}'s answer before you open the door. |
 | OK | {Member} says it's fine to open the door. |
 | DONT_OPEN | {Member} says please don't open the door. {They}'ll call you. |
 | NO_ANSWER | {Member} hasn't answered yet. You can talk through the door. A real bank, government office, or tech company will never send someone to collect cash or gold. |
@@ -89,7 +89,7 @@ Decision rules:
 
 | Key | Text |
 | --- | --- |
-| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to your family. Please wait for their answer before you open the door. |
+| VISITOR | Someone's at the door, and I wasn't told anyone was coming. I've let your family know. Please wait for their answer before you open the door. |
 | OK | Your family says it's fine to open the door. |
 | DONT_OPEN | Your family says please don't open the door. Someone will call you. |
 | NO_ANSWER | Your family hasn't answered yet. You can talk through the door. A real bank, government office, or tech company will never send someone to collect cash or gold. |

@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { putClaimedToken, deleteAccountData } from "../src/db.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
@@ -71,6 +72,8 @@ const logged = (msg) => logs.filter((line) => JSON.parse(line).msg === msg).leng
 before(() => {
   process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
+  process.env.PHOTO_BUCKET = "photos-test";
+  mock.method(S3Client.prototype, "send", async () => ({}));
   mock.method(globalThis, "fetch", async () => {
     ringCalls += 1;
     return ring();

@@ -12,6 +12,10 @@ export function renderVisitPage(app, token) {
     <header class="topbar"><h1>DoorCheck</h1></header>
     <main class="center"><div class="card visit">
       <div id="visit" aria-live="polite"><p>Loading…</p></div>
+      <figure id="photo" class="photo" hidden>
+        <img alt="" hidden />
+        <figcaption role="status"></figcaption>
+      </figure>
       <div id="answers" class="answers" hidden>
         <button type="button" class="ok" data-answer="OK_TO_OPEN">OK to open</button>
         <button type="button" class="dont" data-answer="DONT_OPEN">Don't open</button>
@@ -21,6 +25,9 @@ export function renderVisitPage(app, token) {
     </div></main>`;
 
   const details = app.querySelector("#visit");
+  const photo = app.querySelector("#photo");
+  const image = photo.querySelector("img");
+  const caption = photo.querySelector("figcaption");
   const answers = app.querySelector("#answers");
   const answerError = app.querySelector("#answerError");
   const loadError = app.querySelector("#loadError");
@@ -34,17 +41,35 @@ export function renderVisitPage(app, token) {
     const html = visitHtml(visit);
     // Leave the page alone when nothing changed, so screen readers stay quiet.
     if (html !== shown) details.innerHTML = shown = html;
+    showPhoto(visit);
     answers.hidden = Boolean(visit.answer) || visit.closed;
     if (answers.hidden) answerError.textContent = "";
     loadError.textContent = "";
   }
+
+  // The link to the photo changes with every refresh, so load it only once.
+  function showPhoto({ photo: { status, url }, parent, time }) {
+    photo.hidden = false;
+    if (status === "ready") {
+      if (image.src) return;
+      image.alt = `The view from ${parent}'s doorbell camera at ${time}`;
+      image.src = url;
+    }
+    const text = status === "none" ? "There's no photo of this ring." : "Photo loading…";
+    if (caption.textContent !== text) caption.textContent = text;
+  }
+  image.addEventListener("load", () => {
+    image.hidden = false;
+    caption.textContent = "";
+  });
+  image.addEventListener("error", () => image.removeAttribute("src")); // the next refresh tries again
 
   function showEnded(err) {
     details.innerHTML = shown =
       err.status === 401
         ? "<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call them now.</p>"
         : "<h2>Visit not found</h2><p>This visit is no longer available.</p>";
-    answers.hidden = true;
+    answers.hidden = photo.hidden = true;
     answerError.textContent = loadError.textContent = "";
   }
 
@@ -56,7 +81,7 @@ export function renderVisitPage(app, token) {
       const visit = await fetchVisit(token);
       if (outdated()) return;
       show(visit);
-      again = !visit.closed;
+      again = !visit.closed || (visit.photo.status === "ready" && image.hidden);
     } catch (err) {
       if (outdated()) return;
       again = err.status !== 401 && err.status !== 404;

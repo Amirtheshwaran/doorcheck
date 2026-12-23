@@ -3,6 +3,8 @@ import { DECISIONS, isOver } from "../doorcheck/visits.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { formatClockTime } from "../doorcheck/time.js";
 import { readVisitToken, visitLinkKey } from "../doorcheck/visitLinks.js";
+import { photoLink } from "../photoStore.js";
+import { photoStatus } from "../snapshot.js";
 import { answerVisit } from "../visitFlow.js";
 import { getHousehold, getVisit } from "../visitStore.js";
 import { createLogger } from "../logger.js";
@@ -34,7 +36,7 @@ export function visitsRouter() {
       if (!visit || !household?.members.some((m) => m.id === token.memberId)) {
         return res.status(404).json({ error: "not_found" });
       }
-      return res.json(view(visit, household, token.memberId));
+      return res.json(await view(visit, household, token.memberId));
     } catch (err) {
       log.error("could not load visit", { error: err.message });
       return res.status(500).json({ error: "load_failed" });
@@ -50,7 +52,7 @@ export function visitsRouter() {
       const result = await answerVisit({ ...token, value });
       if (!result) return res.status(404).json({ error: "not_found" });
       return res.json({
-        ...view(result.visit, result.household, token.memberId),
+        ...(await view(result.visit, result.household, token.memberId)),
         accepted: result.accepted,
       });
     } catch (err) {
@@ -62,8 +64,9 @@ export function visitsRouter() {
   return router;
 }
 
-function view(visit, household, memberId) {
-  const { decision } = visit;
+async function view(visit, household, memberId) {
+  const { decision, photo } = visit;
+  const status = photoStatus(visit, Date.now());
   return {
     parent: household.parent.name,
     parentHears: household.hasEcho,
@@ -71,6 +74,7 @@ function view(visit, household, memberId) {
     rings: visit.rings,
     late: visit.late,
     windowLabel: visit.windowLabel,
+    photo: status === "ready" ? { status, url: await photoLink(photo.key) } : { status },
     closed: isOver(visit, Date.now()),
     answer: decision && {
       value: decision.value,

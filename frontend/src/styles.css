@@ -523,6 +523,19 @@ button.ghost {
 .answers .ok { background: #15803d; }
 .answers .dont { background: #b91c1c; }
 .visit p, .visit button { font-size: 18px; }
+.photo {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  margin: 18px 0 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.photo[hidden], .photo img[hidden] { display: none; }
+.photo img { width: 100%; height: auto; }
+.photo figcaption { padding: 0 12px; font-size: 16px; text-align: center; }
+.photo figcaption:empty { display: none; }
 .card .answered { color: var(--text); font-size: 18px; }
 
 .echo-test { display: grid; gap: 20px; max-width: 760px; margin: 0 auto; padding: 24px; }

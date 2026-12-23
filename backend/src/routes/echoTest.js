@@ -9,6 +9,7 @@ import {
   visitLinkKey,
 } from "../doorcheck/visitLinks.js";
 import { sendEmail } from "../email.js";
+import { listDevices, withRingToken } from "../ringClient.js";
 import { enqueueEvent } from "../eventQueue.js";
 import { SESSION_COOKIE } from "../session.js";
 import { messageText } from "../visitFlow.js";
@@ -26,7 +27,8 @@ const log = createLogger("api/test");
  *                               family. The email address is Maya's: null removes it, and
  *                               leaving it out keeps the current one.
  *   POST /api/test/setup-link - email Maya her notification setup link
- *   POST /api/test/press      - queue a doorbell press, as if Ring had sent it
+ *   POST /api/test/press      - queue a doorbell press, as if Ring had sent it.
+ *                               It comes from the account's first camera, so the photo is real.
  */
 
 const TEST_FAMILY = {
@@ -57,7 +59,7 @@ const setupLink = (householdId, memberId) => {
   return `/#/notify?t=${createMemberToken({ householdId, memberId, expiresAt }, visitLinkKey())}`;
 };
 
-export function echoTestRouter() {
+export function echoTestRouter({ clientId, clientSecret }) {
   const router = express.Router();
 
   router.use("/api/test", (req, res, next) => {
@@ -146,6 +148,7 @@ export function echoTestRouter() {
     try {
       const link = await getClaimedToken(req.userId);
       if (!link?.accountId) return res.status(404).json({ error: "not_linked" });
+      const [camera] = await withRingToken(req.userId, clientId, clientSecret, listDevices).catch(() => []);
       const now = Date.now();
       await enqueueEvent({
         meta: {
@@ -156,7 +159,7 @@ export function echoTestRouter() {
         },
         data: {
           type: "button_press",
-          attributes: { source: "test-doorbell", source_type: "devices", timestamp: now },
+          attributes: { source: camera?.id ?? "test-doorbell", source_type: "devices", timestamp: now },
         },
       });
       return res.json({ status: "queued" });

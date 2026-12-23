@@ -6,6 +6,7 @@ import {
   QueryCommand,
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { deletePhotos } from "./photoStore.js";
 import { docClient, TABLE } from "./table.js";
 
 /**
@@ -263,8 +264,10 @@ export async function blockHousehold(userId) {
 }
 
 /**
- * Delete a household with its visits and push subscriptions. The household goes first: nothing can
- * add a visit after that, and a running visit timer stops at its next step.
+ * Delete a household with its visits, photos, and push subscriptions. The
+ * household goes first: nothing can add a visit after that, and a running visit
+ * timer stops at its next step. Photos go last: one that's being saved right
+ * now is either listed by then, or removed by snapshot.js, which finds its visit gone.
  */
 export async function deleteHousehold(householdId) {
   const remove = (Key) => docClient.send(new DeleteCommand({ TableName: TABLE, Key }));
@@ -289,4 +292,5 @@ export async function deleteHousehold(householdId) {
     );
     ExclusiveStartKey = res.LastEvaluatedKey;
   } while (ExclusiveStartKey);
+  await deletePhotos(householdId);
 }

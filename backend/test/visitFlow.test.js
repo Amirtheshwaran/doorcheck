@@ -1,6 +1,8 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { LambdaClient } from "@aws-sdk/client-lambda";
+import { S3Client } from "@aws-sdk/client-s3";
 import { SESClient } from "@aws-sdk/client-ses";
 import { SFNClient } from "@aws-sdk/client-sfn";
 import { SQSClient } from "@aws-sdk/client-sqs";
@@ -11,6 +13,7 @@ import { signSession } from "../src/crypto.js";
 import { deleteAccountData, putClaimedToken } from "../src/db.js";
 import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
+import { savePhoto } from "../src/snapshot.js";
 import { pushService } from "../src/push.js";
 import { SESSION_COOKIE } from "../src/session.js";
 import { answerVisit, handleMotion, handlePress, tick } from "../src/visitFlow.js";
@@ -33,6 +36,12 @@ let emails; // { to, subject, text }
 let pushError; // status code the push service answers with
 let emailDown;
 let failTimer;
+let photos; // key -> { type, bytes, tag }
+let photoRequests;
+let failPhotoRequest;
+let afterStore; // runs once, right after a photo is stored
+let ring; // what Ring answers, one entry per photo request; the last one repeats
+let ringAsked;
 let beforePut;
 let loseReply; // the next write is saved, but its retry sees a conflict
 let logs;
@@ -111,6 +120,51 @@ async function fakeSfn({ input }) {
   return {};
 }
 
+async function fakeS3({ constructor: { name }, input }) {
+  assert.equal(input.Bucket, "photos-test");
+  switch (name) {
+    case "PutObjectCommand": {
+      photos.set(input.Key, { type: input.ContentType, bytes: input.Body.length, tag: input.Tagging });
+      const interrupt = afterStore;
+      afterStore = null;
+      await interrupt?.();
+      return {};
+    }
+    case "DeleteObjectCommand":
+      photos.delete(input.Key);
+      return {};
+    case "ListObjectsV2Command": {
+      // One key per page, to check that every page is read.
+      const keys = [...photos.keys()].filter((k) => k.startsWith(input.Prefix));
+      return { Contents: keys.slice(0, 1).map((Key) => ({ Key })), NextContinuationToken: keys[1] && "more" };
+    }
+    case "DeleteObjectsCommand":
+      for (const { Key } of input.Delete.Objects) photos.delete(Key);
+      return {};
+    default:
+      throw new Error(`Unexpected ${name}`);
+  }
+}
+
+const realFetch = globalThis.fetch;
+const JPEG = { status: 200, headers: { "Content-Type": "image/jpeg", "X-Media-Timestamp": String(NOON + 400) } };
+async function fakeFetch(address, options) {
+  const { hostname } = new URL(address);
+  if (hostname === "127.0.0.1") return realFetch(address, options);
+  if (hostname === "api.amazonvision.com") {
+    if (address.includes("/devices?")) return new Response(JSON.stringify({ data: [{ id: DOORBELL }] }));
+    ringAsked.push(JSON.parse(options.body).timestamp);
+    const next = ring.length > 1 ? ring.shift() : ring[0];
+    if (next instanceof Error) throw next;
+    if (next.post) return new Response("{}", { status: next.post });
+    return new Response(null, { status: 303, headers: { Location: `https://media.test/${next.get ?? 200}` } });
+  }
+  assert.equal(hostname, "media.test");
+  assert.equal(options.headers, undefined); // the token stays with Ring's API
+  const status = Number(new URL(address).pathname.slice(1));
+  return status === 200 ? new Response("picture", JPEG) : new Response("{}", { status });
+}
+
 const event = (type, id, at) => ({
   meta: { version: "1.1", request_id: id, account_id: ACCOUNT_ID },
   data: { type, attributes: { source: DOORBELL, source_type: "devices", timestamp: at } },
@@ -159,10 +213,21 @@ before(async () => {
     VISIT_TIMER_ARN: "arn:test",
     VAPID_PRIVATE_KEY: generateVAPIDKeys().privateKey,
     PUBLIC_URL: "https://doorcheck.test",
+    PHOTO_BUCKET: "photos-test",
+    SNAPSHOT_FUNCTION: "snapshot-test",
+    AWS_ACCESS_KEY_ID: "test",
+    AWS_SECRET_ACCESS_KEY: "test",
     DOORCHECK_STAGE: "staging",
   });
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   mock.method(SFNClient.prototype, "send", fakeSfn);
+  mock.method(S3Client.prototype, "send", fakeS3);
+  mock.method(LambdaClient.prototype, "send", async ({ input }) => {
+    if (failPhotoRequest) throw new Error("throttled");
+    assert.equal(input.InvocationType, "Event");
+    photoRequests.push(JSON.parse(input.Payload));
+  });
+  mock.method(globalThis, "fetch", fakeFetch);
   mock.method(SQSClient.prototype, "send", async ({ input }) => {
     queued.push(JSON.parse(input.MessageBody));
     return {};
@@ -199,6 +264,12 @@ beforeEach(async () => {
   logs = [];
   failTimer = false;
   beforePut = null;
+  photos = new Map();
+  photoRequests = [];
+  failPhotoRequest = false;
+  afterStore = null;
+  ring = [{}];
+  ringAsked = [];
   loseReply = false;
   await putClaimedToken(HOME, {
     accountId: ACCOUNT_ID,
@@ -360,10 +431,13 @@ test("the worker starts visits, and does nothing for a home that isn't set up", 
   assert.equal(timers.size, 1);
 });
 
-test("deleting an account removes the household and visits and stops the timer", async () => {
+test("deleting an account removes the household, visits, and photos and stops the timer", async () => {
+  photos.set("someone-else/1/a.jpg", {});
   await turnOn("maya", MAYA_PHONE);
   await press();
   await press(NOON + 5 * MINUTE, "press-2");
+  for (const request of photoRequests) await takePhoto(request);
+  assert.equal(photos.size, 3);
   const visit = await latest();
   const started = [...timers.values()];
   assert.ok(started.every((input) => !JSON.stringify(input).includes(HOME)));
@@ -374,6 +448,8 @@ test("deleting an account removes the household and visits and stops the timer",
   await press(NOON + 7 * MINUTE, "press-3");
   assert.equal(await family(), false);
   assert.deepEqual([...items.keys()], []);
+  await takePhoto(photoRequests[0]); // still in line when the customer left
+  assert.deepEqual([...photos.keys()], ["someone-else/1/a.jpg"]);
 });
 
 test("a household can't be saved while its account is being deleted", async () => {
@@ -396,6 +472,136 @@ test("logs never contain Ring IDs, visit IDs, or names", async () => {
   assert.ok(logs.length >= 3);
   for (const line of logs) {
     for (const secret of [DOORBELL, ACCOUNT_ID, HOME, "Maya", "maya", "Rose"]) assert.ok(!line.includes(secret), line);
+  }
+});
+
+// ── Photos ──────────────────────────────────────────────────────────────
+
+/** Run a photo request with a clock that only moves when it waits. */
+async function takePhoto(request, waits = []) {
+  let now = 0;
+  const wait = async (ms) => {
+    waits.push(ms);
+    now += ms;
+  };
+  await savePhoto(request, { clientId: "id", clientSecret: "secret" }, { wait, clock: () => now });
+}
+
+async function photoOn(visit) {
+  const body = await (await call("/api/visit", { token: token(visit, "maya") })).json();
+  return body.photo;
+}
+
+test("a press gets the picture from that moment, and the visit page links to it", async () => {
+  const at = Date.now();
+  await press(at);
+  assert.deepEqual(await photoOn(await latest()), { status: "loading" });
+  await takePhoto(photoRequests[0]);
+  assert.deepEqual(ringAsked, [at]);
+  const visit = await latest();
+  assert.deepEqual([...photos], [[`${visit.id}.jpg`, { type: "image/jpeg", bytes: 7, tag: undefined }]]);
+  assert.equal(visit.photo.takenAt, NOON + 400);
+  const { status, url: link } = await photoOn(visit);
+  assert.equal(status, "ready");
+  assert.equal(new URL(link).searchParams.get("X-Amz-Expires"), "300");
+
+  await takePhoto(photoRequests[0]); // a repeat
+  await press(at + SECOND, "press-2"); // the visit has its photo
+  assert.deepEqual([ringAsked.length, photoRequests.length], [1, 1]);
+});
+
+test("a photo that isn't ready is tried again for up to 30 seconds", async () => {
+  await press(Date.now());
+  ring = [{ get: 416 }, { get: 425 }, { post: 503 }, new Error("timed out"), {}];
+  const waits = [];
+  await takePhoto(photoRequests[0], waits);
+  assert.deepEqual(waits, [1000, 2000, 3000, 5000]);
+  assert.equal(photos.size, 1);
+});
+
+test("no photo: the page says so, and another ring gets another chance", async () => {
+  const at = Date.now();
+  await press(at - 5 * SECOND);
+  ring = [{ get: 416 }];
+  const waits = [];
+  await takePhoto(photoRequests[0], waits);
+  const total = waits.reduce((a, b) => a + b);
+  assert.ok(total > 20000 && total <= 30000, String(total));
+  assert.deepEqual(await photoOn(await latest()), { status: "none" });
+
+  await press(at, "press-2");
+  assert.deepEqual(await photoOn(await latest()), { status: "loading" });
+  ring = [{}];
+  await takePhoto(photoRequests[1]);
+  assert.equal((await photoOn(await latest())).status, "ready");
+});
+
+test("ringing over and over starts one photo run, which tries the newest ring last", async () => {
+  const at = Date.now();
+  for (let i = 0; i < 9; i += 1) await press(at + i * 3 * SECOND, `press-${i}`);
+  assert.equal(photoRequests.length, 1);
+  assert.deepEqual(await photoOn(await latest()), { status: "loading" });
+  ring = [{ get: 422 }, {}]; // nothing for the first ring, a photo for the last
+  await takePhoto(photoRequests[0]);
+  assert.deepEqual(ringAsked, [at, at + 24 * SECOND]);
+  assert.equal((await photoOn(await latest())).status, "ready");
+});
+
+test("a photo run that never reports back doesn't block the next ring", async () => {
+  await press(NOON);
+  await press(NOON + 74 * SECOND, "press-2");
+  assert.equal(photoRequests.length, 1);
+  await press(NOON + 75 * SECOND, "press-3");
+  assert.equal(photoRequests.length, 2);
+});
+
+test("errors that won't go away aren't retried", async () => {
+  for (const [i, answer] of [{ post: 403 }, { post: 404 }, { get: 422 }].entries()) {
+    await press(NOON + i * 20 * MINUTE, `press-${i}`);
+    ring = [answer];
+    const waits = [];
+    await takePhoto(photoRequests[i], waits);
+    assert.deepEqual(waits, []);
+  }
+  assert.equal(photos.size, 0);
+});
+
+test("alerts still go out when the photo can't be requested", async () => {
+  failPhotoRequest = true;
+  await turnOn("maya", MAYA_PHONE);
+  await press(Date.now() - 76 * SECOND);
+  assert.deepEqual([pushes.length, timers.size], [1, 1]);
+  assert.deepEqual(await photoOn(await latest()), { status: "none" }); // stops saying "loading" after a minute
+});
+
+test("a customer who leaves while a photo is being saved keeps no photo", async () => {
+  await press();
+  afterStore = () => deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  await takePhoto(photoRequests[0]);
+  assert.deepEqual([photos.size, items.size], [0, 0]);
+
+  // The same, but the run dies before it can clean up. Its retry does.
+  photos.set(`${photoRequests[0].visitId}.jpg`, {});
+  await takePhoto(photoRequests[0]);
+  assert.equal(photos.size, 0);
+});
+
+test("the 7-day option tags the photo", async () => {
+  await family({ photoDays: 7 });
+  await press();
+  await takePhoto(photoRequests[0]);
+  assert.equal([...photos.values()][0].tag, "keep=7days");
+});
+
+test("photo logs have no IDs or links", async () => {
+  await press();
+  await takePhoto(photoRequests[0]);
+  await press(NOON + 20 * MINUTE, "press-2");
+  ring = [{ get: 422 }];
+  await takePhoto(photoRequests[1]);
+  assert.ok(logs.some((l) => l.includes("photo saved")) && logs.some((l) => l.includes("no photo")));
+  for (const line of logs) {
+    for (const secret of [DOORBELL, HOME, "media.test", "amazonaws"]) assert.ok(!line.includes(secret), line);
   }
 });
 

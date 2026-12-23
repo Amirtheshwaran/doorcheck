@@ -17,6 +17,7 @@ import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
+import * as s3 from "aws-cdk-lib/aws-s3";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
@@ -38,9 +39,10 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 SQS FIFO queue for Ring events, with a dead-letter queue
  *   - 1 worker Lambda that handles those events
  *   - 1 Step Functions state machine and timer Lambda for visits
+ *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
  *
- * The rest of the visit pipeline (notifications, snapshots, Alexa) gets added
+ * The rest of the visit pipeline (Alexa) gets added
  * here as the backlog lands. See docs/ARCHITECTURE.md.
  */
 export class DoorCheckStack extends Stack {
@@ -129,6 +131,21 @@ export class DoorCheckStack extends Stack {
       removalPolicy,
     });
 
+    // ── Visit photos ─────────────────────────────────────────────────────────
+    // Private, encrypted, and unversioned, so a deleted photo is really gone.
+    // To delete a stage's stack, empty its bucket first.
+    const photos = new s3.Bucket(this, "Photos", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      enforceSSL: true,
+      removalPolicy,
+      lifecycleRules: [
+        { expiration: Duration.days(30), abortIncompleteMultipartUploadAfter: Duration.days(1) },
+        { expiration: Duration.days(7), tagFilters: { keep: "7days" } },
+      ],
+    });
+
     // ── Lambda (Express backend) ─────────────────────────────────────────────
     const fn = new NodejsFunction(this, "ApiFunction", {
       functionName: `${name}-api`,
@@ -144,6 +161,7 @@ export class DoorCheckStack extends Stack {
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
         EVENT_QUEUE_URL: events.queueUrl,
+        PHOTO_BUCKET: photos.bucketName,
         // Verified SES sender for passwordless sign-in code emails.
         SES_FROM_EMAIL: props.sesFromEmail,
         // The Lambda serves the SPA itself, so the frontend origin is "" (same origin).
@@ -177,6 +195,8 @@ export class DoorCheckStack extends Stack {
     });
 
     table.grantReadWriteData(fn);
+    photos.grantRead(fn); // links to photos on the visit page
+    photos.grantDelete(fn); // customers deleting their data
 
     // Read this stage's secrets. Decryption goes through the AWS managed SSM
     // key, which needs no extra permission.
@@ -219,6 +239,36 @@ export class DoorCheckStack extends Stack {
     // One event at a time, and at most two workers: new AWS accounts can only
     // run 10 Lambdas at once, and the API needs most of those.
     worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 2 }));
+
+    // ── Lambda (visit photos) ────────────────────────────────────────────────
+    const snapshot = new NodejsFunction(this, "SnapshotFunction", {
+      functionName: `${name}-snapshot`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      logGroup: new logs.LogGroup(this, "SnapshotLogs", {
+        logGroupName: `/doorcheck/${stage}/snapshot`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy,
+      }),
+      entry: path.join(backendDir, "snapshot.js"),
+      handler: "handler",
+      memorySize: 256,
+      timeout: Duration.seconds(75), // 30 seconds of tries, plus the last downloads (RUN_LIMIT_MS)
+      retryAttempts: 1,
+      maxEventAge: Duration.minutes(2),
+      environment: {
+        DYNAMODB_TABLE: table.tableName,
+        RING_CLIENT_ID: props.ringClientId,
+        SECRETS_PATH: secretsPath,
+        PHOTO_BUCKET: photos.bucketName,
+      },
+      bundling: { format: OutputFormat.ESM, target: "node22", banner },
+    });
+    table.grantReadWriteData(snapshot);
+    photos.grantPut(snapshot);
+    photos.grantDelete(snapshot);
+    snapshot.addToRolePolicy(readSecrets);
+    snapshot.grantInvoke(worker);
+    worker.addEnvironment("SNAPSHOT_FUNCTION", snapshot.functionName);
 
     // ── Visit timer ──────────────────────────────────────────────────────────
     // One run per visit: wait, take the step that's due, repeat until the visit
