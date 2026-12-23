@@ -115,7 +115,12 @@ export function renderEchoTestPage(app) {
   async function saveFamily() {
     familySaved = false;
     const email = $("email").value.trim();
-    await setTestFamily($("scenario").value, email || (emailLoaded ? null : undefined));
+    try {
+      await setTestFamily($("scenario").value, email || (emailLoaded ? null : undefined));
+    } catch (err) {
+      if (err.code !== "real_household") throw err;
+      $("echoStatus").textContent = "Listening. Rings go to this account's own household.";
+    }
     familySaved = true;
   }
 
@@ -162,6 +167,5 @@ function problem(err) {
   if (err.status === 404) return "This page only works on staging, with a linked Ring account.";
   if (err.code === "send_failed") return "The email didn't go out. On staging, the address has to be verified in Amazon SES.";
   if (err.code === "invalid_email") return "Check the email address.";
-  if (err.status === 409) return "This account has a real household, so the test family can't replace it.";
   return "Something went wrong. Try again in a moment.";
 }

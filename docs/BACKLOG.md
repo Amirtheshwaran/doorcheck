@@ -56,9 +56,13 @@ Status: todo
 ## M1 Core alert loop (Dec 21 to Jan 10)
 
 ### DC-010 Household setup
-Status: todo
-- Data model per ARCHITECTURE.md. Parent name, nickname, phone, time zone (validate with `isValidTimeZone`), parent channel.
-- Doorbell selection: only devices with `button_press.supported: true`; detect `e2e_encryption.enabled` and explain.
+Status: done on staging (`doorcheck/household.js`, `routes/household.js`, `setupPage.js`)
+- [x] Parent name, nickname, phone, time zone (suggested from the doorbell's state), and whether there's an Echo. The same page edits them later.
+- [x] Doorbell selection: only devices with `button_press.supported: true`, up to 5 at one home. Other devices are listed with the reason.
+- [x] The account owner is the first person to alert (D-028).
+- [x] Presses on doorbells that weren't picked are ignored.
+- [ ] A doorbell added in the Ring app later isn't watched until it's picked. Suggest it on the dashboard.
+- [ ] Try it with a real encrypted doorbell. Ring says it leaves them out of the device list, so the page explains that too.
 - Acceptance: a new linked account can finish setup; non-doorbell and E2EE devices get clear explanations.
 
 ### DC-011 Family circle

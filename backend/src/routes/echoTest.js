@@ -3,9 +3,8 @@ import express from "express";
 import { verifySession } from "../crypto.js";
 import { getClaimedToken } from "../db.js";
 import {
-  MEMBER_LINK_TTL_MS,
-  createMemberToken,
   createVisitToken,
+  memberSetupPath,
   visitLinkKey,
 } from "../doorcheck/visitLinks.js";
 import { sendEmail } from "../email.js";
@@ -54,11 +53,6 @@ const SCENARIOS = {
   paused: () => ({ windows: [], snoozeUntil: Date.now() + 60 * 60 * 1000 }),
 };
 
-const setupLink = (householdId, memberId) => {
-  const expiresAt = Date.now() + MEMBER_LINK_TTL_MS;
-  return `/#/notify?t=${createMemberToken({ householdId, memberId, expiresAt }, visitLinkKey())}`;
-};
-
 export function echoTestRouter({ clientId, clientSecret }) {
   const router = express.Router();
 
@@ -71,7 +65,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
   router.get("/api/test/echo", async (req, res) => {
     try {
       const household = await getHousehold(req.userId);
-      if (!household?.test) return res.json({ scenario: null, messages: [] });
+      if (!household) return res.json({ scenario: null, messages: [] });
       const key = visitLinkKey();
       const messages = [];
       for (const visit of (await recentVisits(req.userId, 5)).reverse()) {
@@ -79,7 +73,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
           `/#/visit?t=${createVisitToken({ visitId: visit.id, memberId, expiresAt }, key)}`;
         visit.timeline.forEach((entry, i) => {
           if (!entry.to) return;
-          const name = household.members.find((m) => m.id === entry.to)?.name;
+          const name = household.members.find((m) => m.id === entry.to)?.name ?? "Someone who left";
           messages.push({
             id: `${visit.id}#${i}`,
             at: entry.at,
@@ -89,11 +83,11 @@ export function echoTestRouter({ clientId, clientSecret }) {
         });
       }
       return res.json({
-        scenario: household.scenario,
+        scenario: household.scenario ?? null,
         parent: household.parent.name,
         messages,
-        phones: household.members.map(({ id, name }) => ({ name, link: setupLink(household.id, id) })),
-        email: household.members[0].email,
+        phones: household.members.map(({ id, name }) => ({ name, link: memberSetupPath(household.id, id) })),
+        email: household.test ? household.members[0].email : undefined,
       });
     } catch (err) {
       log.error("could not load messages", { error: err.message });
@@ -135,7 +129,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
         subject: "Turn on DoorCheck notifications",
         text:
           `Open this link on the phone that should get alerts about ${household.parent.name}'s door:\n\n` +
-          `https://${req.get("host")}${setupLink(household.id, maya.id)}\n\nThe link works for 7 days.`,
+          `https://${req.get("host")}${memberSetupPath(household.id, maya.id)}\n\nThe link works for 7 days.`,
       });
       return sent ? res.json({ status: "sent" }) : res.status(502).json({ error: "send_failed" });
     } catch (err) {
@@ -148,7 +142,10 @@ export function echoTestRouter({ clientId, clientSecret }) {
     try {
       const link = await getClaimedToken(req.userId);
       if (!link?.accountId) return res.status(404).json({ error: "not_linked" });
-      const [camera] = await withRingToken(req.userId, clientId, clientSecret, listDevices).catch(() => []);
+      const [doorbell] = (await getHousehold(req.userId))?.doorbells ?? [];
+      const [camera] = doorbell
+        ? [doorbell]
+        : await withRingToken(req.userId, clientId, clientSecret, listDevices).catch(() => []);
       const now = Date.now();
       await enqueueEvent({
         meta: {

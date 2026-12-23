@@ -56,7 +56,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 ## Devices
 
 - `GET /v1/devices?include=status,capabilities,location,configurations`
-- `GET /v1/devices/{id}`, `/status`, `/capabilities`, `/location` (coarse country and state), `/configurations` (motion zones, privacy zones, image settings)
+- `GET /v1/devices/{id}`, `/status`, `/capabilities`, `/location` (coarse `country` and `state`, like `US` and `GA`; the location ID tells homes apart), `/configurations` (motion zones, privacy zones, image settings)
 - Doorbells return `capabilities.button_press.supported: true` (since Nov 4, 2026). Other devices omit `button_press`.
 - `configurations.e2e_encryption.enabled === true` (JSON boolean): video requests succeed but return unreadable content (TAKE). E2EE devices aren't returned by any API.
 - Removed devices return 404; `device_removed` may not arrive.

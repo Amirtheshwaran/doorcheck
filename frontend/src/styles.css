@@ -587,3 +587,61 @@ button.ghost {
 .messages li { padding: 10px 0; border-top: 1px solid var(--border); line-height: 1.5; }
 .messages .time { color: var(--muted); font-size: 13px; }
 .messages a { color: #93c5fd; }
+
+/* Household setup */
+.topbar a { color: #93c5fd; padding: 12px 0; }
+.card.setup { max-width: 560px; }
+.setup h2:focus { outline: none; }
+.setup p, .setup label, .setup li, .setup legend, .setup summary, .setup input, .setup select, .setup button, .button { font-size: 18px; }
+.setup form { gap: 26px; }
+.setup fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+.setup legend { padding: 0; margin-bottom: 10px; font-size: 20px; font-weight: 600; }
+.setup .field { margin-top: 16px; }
+.setup .field label { display: block; margin-bottom: 6px; }
+.setup .field input, .setup select {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid #6b7688;
+  background: var(--bg);
+  color: var(--text);
+}
+.setup [aria-invalid="true"] { border-color: var(--error); }
+.setup .error { min-height: 0; margin: 6px 0 0; }
+.setup .error:empty, .setup .field-hint:empty { display: none; }
+.setup .field-hint { margin: 0 0 8px; font-size: 16px; color: #a5aebc; }
+.setup .choice { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.setup .choice input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent); }
+.setup .choice span { overflow-wrap: anywhere; }
+.setup .choice small { color: #a5aebc; font-size: 16px; }
+.setup details { margin-top: 10px; }
+.setup summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: #93c5fd; }
+.setup .others { padding-left: 22px; line-height: 1.5; }
+.setup button { width: 100%; min-height: 48px; background: #2563eb; }
+.setup button:disabled { opacity: 0.6; cursor: default; }
+.button {
+  display: inline-block;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+.setup .button { display: block; margin-top: 12px; }
+.button.ghost { background: transparent; border: 1px solid #6b7688; color: var(--text); }
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 18px;
+}

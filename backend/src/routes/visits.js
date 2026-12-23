@@ -1,6 +1,7 @@
 import express from "express";
 import { DECISIONS, isOver } from "../doorcheck/visits.js";
 import { visitHistory } from "../doorcheck/history.js";
+import { isPhone, parentName } from "../doorcheck/household.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { formatClockTime } from "../doorcheck/time.js";
 import { readVisitToken, visitLinkKey } from "../doorcheck/visitLinks.js";
@@ -123,16 +124,13 @@ export function visitsRouter({ clientId, clientSecret }) {
   return router;
 }
 
-// An international phone number, so a tel: link can only be a phone call.
-const PHONE = /^\+[1-9]\d{6,14}$/;
-
 async function view(visit, household, memberId) {
   const { decision, photo } = visit;
   const status = photoStatus(visit, Date.now());
   return {
-    parent: household.parent.name,
+    parent: parentName(household),
     parentHears: household.hasEcho,
-    phone: PHONE.test(household.parent.phone) ? household.parent.phone : null,
+    phone: isPhone(household.parent.phone) ? household.parent.phone : null,
     time: formatClockTime(visit.firstRingAt, household.timeZone),
     rings: visit.rings,
     late: visit.late,

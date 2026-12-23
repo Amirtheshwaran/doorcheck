@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { classifyRing } from "./doorcheck/schedule.js";
+import { watchesDoorbell } from "./doorcheck/household.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
 import { claimPhoto, requestPhoto } from "./snapshot.js";
@@ -113,6 +114,10 @@ export async function handlePress(householdId, payload, now = Date.now()) {
     return;
   }
   const { deviceId, eventHash, at: ringAt } = readEvent(payload, now);
+  if (!watchesDoorbell(household, deviceId)) {
+    log.info("press ignored, not one of the household's doorbells");
+    return;
+  }
   const visits = await recentVisits(householdId);
   let visit = visits.find((v) => v.events.includes(eventHash));
 
