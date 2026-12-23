@@ -17,8 +17,8 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
   - `accountLinking.js`, linked on staging.
 - [x] PASS: Stale UNCLAIMED tokens cleaned up after 10 to 15 minutes
   - they expire with a DynamoDB TTL, `backend/src/db.js`.
-- [ ] OPEN: "Validate account linking" passes on staging and production; Certify page shows "Production settings validated"
-  - passes on staging. Production is deployed, but its URLs aren't in the console yet (DC-036).
+- [x] PASS: "Validate account linking" passes on staging and production
+  - production validated 2026-12-23 (v1). Changing the Account Link, App Homepage, or Token Exchange URL needs a new run. The findings from its other two parts are in DC-036.
 
 ## Webhooks
 - [x] PASS: 200 within 5 seconds for every event type (load-tested)

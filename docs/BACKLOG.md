@@ -214,7 +214,15 @@ Status: in progress
 Status: in progress
 - Done: `DoorCheck-prod` is deployed with its own keys, table, and URLs. Checked with a made-up signed ring: queued, handled, and nothing saved for an account that isn't linked. Staging logins don't work on prod.
 - Blocked on email: SES is in the sandbox, so sign-in codes and alert emails only reach verified addresses. Needs the domain (DC-000), then SES production access.
-- Left: enter the prod URLs in the Ring Developer Console and validate them; lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
+- Done: the prod URLs are in the Ring Developer Console, and Ring's account linking check passed on 2026-12-23.
+- The same check's report wants these before submitting:
+  - A real name (the console still says "Doorapp") and description, and the Privacy & Legal questionnaire.
+  - The "Account linked" screen. Its tester landed on setup instead, with none of the 2 test cameras listed. Find out why.
+  - A tutorial it can find on the first visit, with a way to skip it.
+  - Notification choices that can be reached from Settings.
+  - Captions on the 2 `<video>` elements, or a reason they don't need them (live video, no recording).
+  - Live video checked with a camera online. Both test cameras were offline, so this one may not be a fault.
+- Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
 
 ## M4 Launch and growth (Jan 15 to May 1)

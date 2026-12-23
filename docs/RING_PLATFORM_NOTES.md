@@ -123,7 +123,8 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Ring Emulator (Test page) creates virtual users, cameras, and doorbells, links them through our staging URLs, and sends signed events on demand, including subscription and trial events. It doesn't create real subscriptions. No Ring account or device needed.
   - Ring support confirmed on 2026-12-23 that the Emulator is fine for testing doorbell presses. Challenge finalists can't get extra devices, exchanges, or loans.
 - Virtual user emails must be unique across all developers. In our first emulator test, one triggered `button_press` came with a `motion_detected` about a second earlier, so visit logic can't treat them as two visitors.
-- The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page. The tab was not showing on 2026-12-22 with only staging URLs saved.
+- The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page. The tab was not showing on 2026-12-22 with only staging URLs saved; it appeared once the production URLs were in.
+- That run also reviews the questionnaire and the app's screens (5 to 10 minutes, seen 2026-12-23). Those two can say "Needs Improvement" while linking passes. The report is under Results. It links an account from `certagent.developer.ring.com`, which stays in our table.
 - Private apps skip certification and listing, allow up to 5 Ring accounts (each with a paid Ring plan or active trial; checked 2026-12-22), and can't be converted to public. A public app is a new app that can reuse the same backend.
 - Rollout options: Beta (up to 10 testers via link), Gradual (10/30/70/100%), Full. US only, nationwide or chosen states.
 - Weekly metrics reports (engagement, trials, subscriptions, revenue, cancellation reasons) are for public apps only.
