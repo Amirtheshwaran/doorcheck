@@ -59,7 +59,7 @@ flowchart LR
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
 | Notifier | Sends the family's messages from the visit timeline by push and email, records each send there, and logs the time since the ring. The visit timer retries what failed | Built (`notifier.js`, `push.js`, `email.js`). Alexa is DC-021 |
 | Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | Built (`snapshot.js`, `photoStore.js`) |
-| Live view proxy (`routes/devices.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server | Working |
+| Live view proxy (`routes/devices.js`, `routes/visits.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server. An alert link only reaches the doorbell of its own visit, while that visit is open | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
 | Family web app | React PWA. Replaces today's developer dashboard | DC-015 |
 | Weekly summary | EventBridge Scheduler per household, Sunday 6:00 pm home time | DC-024 |

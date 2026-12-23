@@ -13,6 +13,7 @@ import { signSession } from "../src/crypto.js";
 import { deleteAccountData, putClaimedToken } from "../src/db.js";
 import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
+import { visitHistory } from "../src/doorcheck/history.js";
 import { savePhoto } from "../src/snapshot.js";
 import { pushService } from "../src/push.js";
 import { SESSION_COOKIE } from "../src/session.js";
@@ -42,6 +43,8 @@ let failPhotoRequest;
 let afterStore; // runs once, right after a photo is stored
 let ring; // what Ring answers, one entry per photo request; the last one repeats
 let ringAsked;
+let liveCalls; // requests to Ring's live video sessions
+let liveError;
 let beforePut;
 let loseReply; // the next write is saved, but its retry sees a conflict
 let logs;
@@ -152,6 +155,12 @@ async function fakeFetch(address, options) {
   const { hostname } = new URL(address);
   if (hostname === "127.0.0.1") return realFetch(address, options);
   if (hostname === "api.amazonvision.com") {
+    if (address.includes("/whep/sessions")) {
+      liveCalls.push({ method: options.method, path: address.split("/v1/devices/")[1], body: options.body });
+      if (liveError) return new Response("{}", { status: liveError, headers: { "Retry-After": "7" } });
+      if (options.method === "DELETE") return new Response(null, { status: 200 });
+      return new Response("v=0 answer", { status: 201, headers: { Location: `${address}/s-1?location=us-east-1` } });
+    }
     if (address.includes("/devices?")) return new Response(JSON.stringify({ data: [{ id: DOORBELL }] }));
     ringAsked.push(JSON.parse(options.body).timestamp);
     const next = ring.length > 1 ? ring.shift() : ring[0];
@@ -270,6 +279,8 @@ beforeEach(async () => {
   afterStore = null;
   ring = [{}];
   ringAsked = [];
+  liveCalls = [];
+  liveError = null;
   loseReply = false;
   await putClaimedToken(HOME, {
     accountId: ACCOUNT_ID,
@@ -867,6 +878,167 @@ test("the visit page shows the visit and takes one answer", async () => {
     await call("/api/visit/answer", { token: token(visit, "leo"), body: { value: "DONT_OPEN" } })
   ).json();
   assert.deepEqual([second.accepted, second.answer.by, second.answer.label], [false, "Maya", "OK to open"]);
+});
+
+const stream = (visit, { method = "POST", body = "v=0 offer", type = "application/sdp", as = "maya", t } = {}) =>
+  fetch(`${url}/api/visit/stream`, {
+    method,
+    headers: { "Content-Type": type, "X-Visit-Token": t ?? token(visit, as) },
+    body,
+  });
+const stopStream = (visit, session) =>
+  stream(visit, { method: "DELETE", type: "application/json", body: JSON.stringify({ session }) });
+
+test("live video goes through the visit's own camera, without showing its ID", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  const res = await stream(visit);
+  assert.equal(res.status, 201);
+  assert.equal(await res.text(), "v=0 answer");
+  const session = res.headers.get("X-Stream-Session");
+  assert.equal(session, "s-1?location=us-east-1");
+  assert.ok(![...res.headers].join().includes(DOORBELL));
+
+  assert.equal((await stopStream(visit, session)).status, 200);
+  const sessions = `${DOORBELL}/media/streaming/whep/sessions`;
+  assert.deepEqual(liveCalls.map((c) => [c.method, c.path]), [
+    ["POST", sessions],
+    ["DELETE", `${sessions}/${session}`],
+  ]);
+});
+
+test("live video needs a good link, a real offer, and an open visit", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  assert.equal((await stream(visit, { t: "forged" })).status, 401);
+  assert.equal((await stream(visit, { t: token(visit, "maya", Date.now() - 1) })).status, 401);
+  assert.equal((await stream(visit, { as: "stranger" })).status, 404);
+  assert.equal((await stream(visit, { body: "hello" })).status, 400);
+  assert.equal((await stream(visit, { type: "text/html" })).status, 400);
+
+  await press(Date.now() - 16 * MINUTE, "old");
+  const old = [...items.values()].find((i) => i.firstRingAt < visit.firstRingAt);
+  assert.equal((await stream(old)).status, 409);
+  assert.deepEqual(liveCalls, []);
+});
+
+test("a live session ID can't point the customer's token anywhere else", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  const elsewhere = [
+    "../../../../../other-device/media/streaming/whep/sessions/x",
+    "..",
+    "a/b",
+    "%2e%2e/%2e%2e/x",
+    "..\\..\\x",
+    "x#y",
+    "",
+    null,
+    { id: "x" },
+  ];
+  for (const session of elsewhere) assert.equal((await stopStream(visit, session)).status, 400, String(session));
+  assert.deepEqual(liveCalls, []);
+});
+
+test("live video can still be stopped just after the link expires", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  const stop = (expiredFor) =>
+    stream(visit, {
+      method: "DELETE",
+      type: "application/json",
+      body: JSON.stringify({ session: "s-1" }),
+      t: token(visit, "maya", Date.now() - expiredFor),
+    });
+  assert.equal((await stop(MINUTE)).status, 200);
+  assert.equal((await stop(3 * MINUTE)).status, 401);
+});
+
+test("live video problems reach the page as codes it can explain", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  for (const [status, expected, error] of [
+    [503, 503, "unavailable"],
+    [429, 429, "rate_limited"],
+    [404, 502, "stream_failed"],
+  ]) {
+    liveError = status;
+    const res = await stream(visit);
+    assert.equal(res.status, expected);
+    assert.equal((await res.json()).error, error);
+    if (status === 429) assert.equal(res.headers.get("Retry-After"), "7");
+  }
+  for (const line of logs) assert.ok(!line.includes(DOORBELL) && !line.includes(HOME), line);
+});
+
+test("the page has the parent's number only if it's a phone number", async () => {
+  const phone = async () =>
+    (await (await call("/api/visit", { token: token(await latest(), "maya") })).json()).phone;
+  await press(Date.now());
+  assert.equal(await phone(), null);
+  for (const [given, shown] of [["+12025550143", "+12025550143"], ["*21*5550143#", null], ["2025550143", null]]) {
+    await family({ parent: { name: "Rose", phone: given } });
+    assert.equal(await phone(), shown);
+  }
+});
+
+test("the page lists what happened, in order", async () => {
+  const history = async () =>
+    (await (await call("/api/visit", { token: token(await latest(), "maya") })).json()).history.map((h) => h.text);
+  await turnOn("maya", MAYA_PHONE);
+  await press();
+  await handleMotion(HOME, event("motion_detected", "m-1", NOON + 5 * SECOND), NOON + 5 * SECOND);
+  await handleMotion(HOME, event("motion_detected", "m-2", NOON + 9 * SECOND), NOON + 9 * SECOND);
+  await press(NOON + 30 * SECOND, "press-2");
+  await runTimer(NOON + 2 * MINUTE + SECOND);
+  await answer(await latest(), "leo", "DONT_OPEN", NOON + 3 * MINUTE);
+  await runTimer();
+  assert.deepEqual(await history(), [
+    "Someone rang",
+    "Maya was alerted",
+    "Motion at the door",
+    "They rang again (2 rings in all)",
+    "Leo couldn't be alerted",
+    "Nobody had answered yet",
+    "Leo answered: Don't open",
+    "The visit ended",
+  ]);
+
+  // The parent's lines appear once Alexa has really said them.
+  const visit = await latest();
+  const key = [...items.keys()].find((k) => items.get(k).id === visit.id);
+  items.get(key).timeline.find((e) => e.key === "VISITOR").sent = { at: NOON + SECOND, by: ["alexa"] };
+  assert.equal((await history())[2], "Rose was asked to wait");
+});
+
+test("what happened stays true when things overlap", async () => {
+  const household = {
+    test: true, // its parent hears everything at once
+    parent: { name: "Rose" },
+    members: [{ id: "maya", name: "Maya" }],
+  };
+  const visit = { firstRingAt: 0, lastRingAt: 0, rings: 1, noAnswerSentAt: null, decision: null, closedAt: null, timeline: [] };
+  const texts = (changes) => visitHistory({ ...visit, ...changes }, household).map((h) => h.text);
+
+  // Causes come before effects.
+  assert.deepEqual(
+    texts({
+      noAnswerSentAt: 120,
+      decision: { value: "OK_TO_OPEN", memberId: "maya", at: 180 },
+      timeline: [{ at: 120, to: "parent", key: "NO_ANSWER" }, { at: 180, to: "parent", key: "OK" }],
+    }),
+    [
+      "Someone rang",
+      "Nobody had answered yet",
+      "Rose was told nobody had answered yet",
+      "Maya answered: OK to open",
+      "Rose was told it's OK to open",
+    ]
+  );
+  // The later press arrived first.
+  assert.deepEqual(texts({ rings: 2 }), ["Someone rang (2 rings in all)"]);
+  // Expected visits don't email, so an unreached member isn't a problem.
+  assert.deepEqual(texts({ timeline: [{ at: 0, to: "maya", key: "FAMILY_EXPECTED", sent: { at: 0, by: [] } }] }), ["Someone rang"]);
 });
 
 test("the visit page shows an overdue visit as ended, even before the timer closes it", async () => {

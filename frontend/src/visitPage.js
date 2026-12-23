@@ -1,11 +1,12 @@
 import { fetchVisit, answerVisit } from "./api.js";
 import { escapeHtml } from "./html.js";
+import { setUpLiveView } from "./liveView.js";
 
 const REFRESH_MS = 5000;
 
 /**
- * The page behind a family member's alert link: who rang, when, and the two
- * answers. Works without signing in. Returns a function that stops refreshing.
+ * The page behind a family member's alert link: who rang, when, a photo, live
+ * video, and the two answers. Works without signing in. Returns a function that stops refreshing.
  */
 export function renderVisitPage(app, token) {
   app.innerHTML = `
@@ -14,13 +15,21 @@ export function renderVisitPage(app, token) {
       <div id="visit" aria-live="polite"><p>Loading…</p></div>
       <figure id="photo" class="photo" hidden>
         <img alt="" hidden />
+        <video aria-label="Live video from the doorbell camera" aria-hidden="true" autoplay muted playsinline></video>
+        <span class="live-badge"><span class="live-dot"></span>LIVE</span>
         <figcaption role="status"></figcaption>
       </figure>
+      <div id="watch" class="watch" hidden>
+        <button type="button" class="ghost">Watch live</button>
+        <p role="status"></p>
+      </div>
       <div id="answers" class="answers" hidden>
         <button type="button" class="ok" data-answer="OK_TO_OPEN">OK to open</button>
         <button type="button" class="dont" data-answer="DONT_OPEN">Don't open</button>
       </div>
       <p id="answerError" class="error" role="alert"></p>
+      <a id="call" class="call" hidden></a>
+      <section id="history" class="history" hidden><h3>What happened</h3><ol></ol></section>
       <p id="loadError" class="error" role="status"></p>
     </div></main>`;
 
@@ -31,6 +40,16 @@ export function renderVisitPage(app, token) {
   const answers = app.querySelector("#answers");
   const answerError = app.querySelector("#answerError");
   const loadError = app.querySelector("#loadError");
+  const watch = app.querySelector("#watch");
+  const call = app.querySelector("#call");
+  const history = app.querySelector("#history");
+  const live = setUpLiveView({
+    token,
+    frame: photo,
+    button: watch.querySelector("button"),
+    status: watch.querySelector("p"),
+  });
+  let shownHistory = "";
   let shown = "";
   let answering = false;
   let changes = 0; // a load that began before or during an answer is out of date
@@ -42,9 +61,23 @@ export function renderVisitPage(app, token) {
     // Leave the page alone when nothing changed, so screen readers stay quiet.
     if (html !== shown) details.innerHTML = shown = html;
     showPhoto(visit);
+    showWatch(!visit.closed);
+    call.hidden = !visit.phone;
+    if (visit.phone) {
+      call.href = `tel:${visit.phone}`;
+      call.textContent = `Call ${visit.parent}`;
+    }
+    const lines = visit.history.map(({ time, text }) => `<li><span>${escapeHtml(time)}</span> ${escapeHtml(text)}</li>`);
+    if (lines.join("") !== shownHistory) history.querySelector("ol").innerHTML = shownHistory = lines.join("");
+    history.hidden = false;
     answers.hidden = Boolean(visit.answer) || visit.closed;
     if (answers.hidden) answerError.textContent = "";
     loadError.textContent = "";
+  }
+
+  function showWatch(on) {
+    if (!on) live.stop();
+    watch.hidden = !on;
   }
 
   // The link to the photo changes with every refresh, so load it only once.
@@ -69,7 +102,8 @@ export function renderVisitPage(app, token) {
       err.status === 401
         ? "<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call them now.</p>"
         : "<h2>Visit not found</h2><p>This visit is no longer available.</p>";
-    answers.hidden = photo.hidden = true;
+    showWatch(false);
+    answers.hidden = photo.hidden = call.hidden = history.hidden = true;
     answerError.textContent = loadError.textContent = "";
   }
 
@@ -116,6 +150,7 @@ export function renderVisitPage(app, token) {
   refresh();
   return () => {
     stopped = true;
+    live.remove();
     clearTimeout(timer);
   };
 }

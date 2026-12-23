@@ -469,6 +469,8 @@ export async function completeAppIntegration(auth, accountIdentifier, nonce) {
   return patchBody ? JSON.parse(patchBody) : {};
 }
 
+const WHEP_TIMEOUT_MS = 12 * 1000;
+
 /**
  * Open a WHEP (WebRTC) streaming session. Sends the browser's SDP offer and
  * returns { answerSdp, sessionUrl }. sessionUrl (from the Location header) is
@@ -485,6 +487,7 @@ export async function startWhepSession(auth, deviceId, offerSdp, componentId) {
     method: "POST",
     headers: ringHeaders(auth, { "Content-Type": "application/sdp" }),
     body: offerSdp,
+    signal: AbortSignal.timeout(WHEP_TIMEOUT_MS),
   });
   if (res.status !== 201) throw await ringError("WHEP session", res);
   return {
@@ -524,6 +527,26 @@ export function isRingWhepSessionUrl(sessionUrl) {
 }
 
 /**
+ * The part of a session URL after ".../sessions/". The visit page gets this
+ * instead of the full URL, which has the device ID in it.
+ */
+export function whepSessionId(sessionUrl) {
+  const { pathname, search } = new URL(sessionUrl);
+  return pathname.split("/").pop() + search;
+}
+
+/**
+ * Put a session URL back together for one device. Returns null if the ID, which
+ * comes back from the browser, would lead anywhere else.
+ */
+export function whepSessionUrl(deviceId, sessionId) {
+  if (typeof sessionId !== "string" || !sessionId) return null;
+  const sessions = `/v1/devices/${encodeURIComponent(deviceId)}/media/streaming/whep/sessions/`;
+  const sessionUrl = AVA_BASE_URL + sessions + sessionId;
+  return isRingWhepSessionUrl(sessionUrl) && new URL(sessionUrl).pathname.startsWith(sessions) ? sessionUrl : null;
+}
+
+/**
  * Describe a session URL for logs without echoing it verbatim: origin, the
  * path with device, session, and other long IDs hidden, and query parameter NAMES only.
  * Used when a URL is rejected, so the log shows its shape.
@@ -559,6 +582,7 @@ export async function closeWhepSession(auth, sessionUrl) {
   const res = await fetch(sessionUrl, {
     method: "DELETE",
     headers: ringHeaders(auth),
+    signal: AbortSignal.timeout(WHEP_TIMEOUT_MS),
   });
   // 404 means the session already ended (timed out or closed): that's fine.
   // Anything else non-2xx means the camera may still be streaming.

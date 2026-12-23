@@ -33,7 +33,7 @@ const log = createLogger("api/test");
 
 const TEST_FAMILY = {
   test: true,
-  parent: { name: "Rose" },
+  parent: { name: "Rose", phone: "+12025550143" }, // a number set aside for fiction
   timeZone: "America/New_York",
   hasEcho: true,
   alertEveryone: false,

@@ -101,7 +101,7 @@ export async function fetchSubscription() {
 
 // Exchange an SDP offer for an answer via the WHEP proxy. For Elite 360
 // multi-lens cameras, pass the lens's componentId (which can be 0).
-// Returns { answerSdp, sessionUrl }.
+// Returns { answerSdp, session }, where session is the URL that closes it.
 export async function openStream(deviceId, offerSdp, componentId) {
   let url = `/api/devices/${encodeURIComponent(deviceId)}/stream`;
   if (componentId !== undefined && componentId !== null && componentId !== "") {
@@ -115,7 +115,7 @@ export async function openStream(deviceId, offerSdp, componentId) {
   });
   // err.status 429 carries err.retryAfter (seconds) when Ring sent one.
   if (res.status !== 201) throw await apiError(res, "stream failed");
-  return { answerSdp: await res.text(), sessionUrl: res.headers.get("X-Session-Url") };
+  return { answerSdp: await res.text(), session: res.headers.get("X-Session-Url") };
 }
 
 // Delete the data DoorCheck stores for the signed-in user.
@@ -195,4 +195,25 @@ async function postTest(path, body) {
   });
   if (!res.ok) throw await apiError(res, "save_failed");
   return res.json();
+}
+
+// Live video for the visit page. Returns { answerSdp, session }.
+export async function openVisitStream(token, offerSdp) {
+  const res = await fetch("/api/visit/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/sdp", "X-Visit-Token": token },
+    body: offerSdp,
+  });
+  if (res.status !== 201) throw await apiError(res, "stream_failed");
+  return { answerSdp: await res.text(), session: res.headers.get("X-Stream-Session") };
+}
+
+// Stop it. keepalive lets the request finish if the page is closing.
+export async function closeVisitStream(token, session) {
+  await fetch("/api/visit/stream", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", "X-Visit-Token": token },
+    body: JSON.stringify({ session }),
+    keepalive: true,
+  });
 }

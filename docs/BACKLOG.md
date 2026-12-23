@@ -95,7 +95,10 @@ Status: in progress
 - Done: message copy (`messages.js`, with the extra "Call them now" line for homes without an Echo), signed visit links (`visitLinks.js`), and a basic visit page with both answers.
 - Done: push and email alerts with retries (`backend/src/notifier.js`), expired subscriptions dropped, and a setup page (`#/notify`) with a test notification and Home Screen steps for iPhone. DC-011 has to send each member their setup link; on staging the pretend Echo page does.
 - Checked on staging: a test ring reached a real Apple device by push, and an inbox by email, each sent within half a second.
-- Left: try it on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); add Watch live (WHEP proxy), Call {Parent}, and timeline to the visit page; start the React family app.
+- Done: Watch live, Call {Parent}, and "What happened" on the visit page (`liveView.js`, `doorcheck/history.js`). Checked on staging with Ring Emulator's doorbell.
+- Later tickets: DC-010 saves the parent's phone number, which the call button needs. DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
+- Not supported: live view from cameras that only send HEVC, and choosing a camera on doorbells with several.
+- Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays

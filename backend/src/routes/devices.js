@@ -16,6 +16,7 @@ import { getClaimedToken, deleteAccountData } from "../db.js";
 import { verifySession } from "../crypto.js";
 import { SESSION_COOKIE } from "../session.js";
 import { createLogger } from "../logger.js";
+import { sendRingError } from "./ringErrors.js";
 
 const log = createLogger("devices");
 
@@ -52,26 +53,6 @@ export function devicesRouter(config) {
   // Run a Ring call for this user, refreshing and retrying once on a 401.
   const ring = (userId, call) => withRingToken(userId, clientId, clientSecret, call);
 
-  // Map a failed Ring call to a response the SPA can act on. Full details go
-  // to the logs only; the browser gets a short, stable error code.
-  //   403 relink_required - the link to Ring is gone; customer must reconnect
-  //   429 rate_limited    - Ring is rate-limiting; Retry-After is passed through
-  //   503 unavailable     - device offline / temporarily unavailable
-  //   502 <fallback>      - anything else
-  function sendRingError(res, err, fallback) {
-    if (err.code === "relink_required") {
-      log.warn("Ring link no longer valid", { error: err.message });
-      return res.status(403).json({ error: "relink_required" });
-    }
-    log.error(fallback, { status: err.status, error: err.message });
-    if (err.status === 429) {
-      if (err.retryAfter) res.set("Retry-After", String(err.retryAfter));
-      return res.status(429).json({ error: "rate_limited" });
-    }
-    if (err.status === 503) return res.status(503).json({ error: "unavailable" });
-    return res.status(502).json({ error: fallback });
-  }
-
   // Lightweight auth check for the SPA. Because the session cookie is httpOnly,
   // the frontend can't read it directly - it calls this to learn whether it's
   // signed in. Returns 401 when there's no valid session. (No personal data is
@@ -91,7 +72,7 @@ export function devicesRouter(config) {
     try {
       res.json(await ring(userId, (auth) => listSubscriptions(auth)));
     } catch (err) {
-      sendRingError(res, err, "could not load subscription status");
+      sendRingError(res, err, "could not load subscription status", log);
     }
   });
 
@@ -102,7 +83,7 @@ export function devicesRouter(config) {
     try {
       res.json({ devices: await ring(userId, (auth) => listDevices(auth)) });
     } catch (err) {
-      sendRingError(res, err, "could not list devices");
+      sendRingError(res, err, "could not list devices", log);
     }
   });
 
@@ -125,7 +106,7 @@ export function devicesRouter(config) {
         log.info("stream started", { lens: componentId ?? null });
         res.status(201).send(answerSdp);
       } catch (err) {
-        sendRingError(res, err, "stream failed");
+        sendRingError(res, err, "stream failed", log);
       }
     }
   );
@@ -149,7 +130,7 @@ export function devicesRouter(config) {
       log.info("stream closed", { ringStatus });
       res.json({ status: "closed" });
     } catch (err) {
-      sendRingError(res, err, "could not close session");
+      sendRingError(res, err, "could not close session", log);
     }
   });
 
