@@ -11,7 +11,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, "../../.env") });
 
 const REQUIRED = ["RING_CLIENT_SECRET", "RING_HMAC_SIGNING_KEY"];
-const OPTIONAL = ["SESSION_SECRET", "VISIT_LINK_SIGNING_KEY"];
 
 const stage = (process.env.DOORCHECK_STAGE || "staging").trim().toLowerCase();
 const ssm = new SSMClient({ region: process.env.AWS_REGION || "us-east-2" });
@@ -38,19 +37,21 @@ if (missing.length) {
   process.exit(1);
 }
 
-for (const name of [...REQUIRED, ...OPTIONAL]) {
-  const value = read(name);
-  if (!value) continue;
-  await put(name, value);
+for (const name of REQUIRED) {
+  await put(name, read(name));
   console.log(`${stage}: saved ${name}`);
 }
 
 // Created once and never replaced. Without the first, stored Ring tokens can't
 // be read. Without the second, everyone has to turn notifications on again.
+// The last two sign logins and alert links. Every stage has the same Ring
+// secret, so keys derived from it would let staging's logins work on prod.
 const generated = {
   TOKEN_ENCRYPTION_KEY: () => crypto.randomBytes(32).toString("base64"),
   VAPID_PRIVATE_KEY: () =>
     crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" }).d,
+  SESSION_SECRET: () => crypto.randomBytes(32).toString("base64url"),
+  VISIT_LINK_SIGNING_KEY: () => crypto.randomBytes(32).toString("base64url"),
 };
 for (const [name, create] of Object.entries(generated)) {
   try {

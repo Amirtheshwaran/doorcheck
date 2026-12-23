@@ -25,7 +25,7 @@ There's no separate sign-up and no password. Adding DoorCheck from the Ring Apps
 
 **Without one.** DoorCheck is paused. Rings aren't saved, and there are no alerts, photos, live video, or weekly emails. Every signed-in page says so and points to the Ring app. Each family member is told once when DoorCheck pauses and once when it's back. Household details, family settings, signing out, and deleting data still work. A visit that was already open can still be answered. A cancelled trial pauses right away. A cancelled paid plan works until the end of the paid month.
 
-The Ring accounts you gave us work without a subscription for 60 days, so you can test everything. To see the paused state, use a different Ring account or ask us to end the free access.
+The Ring accounts you gave us work without a subscription for 60 days, so you can test everything. Their menu says "Free access" instead of a plan. To see the paused state, use a different Ring account or ask us to end the free access.
 
 **Privacy controls.** Open the menu and select "Settings" to choose how long photos are kept (30 or 7 days), sign out, or delete the account and all its data. "Past visits" in the same menu shows the last 30 days to the account owner.
 

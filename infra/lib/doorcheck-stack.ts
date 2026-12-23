@@ -62,8 +62,9 @@ export class DoorCheckStack extends Stack {
     const { stage } = props;
     const name = `doorcheck-${stage}`;
     // Prod keeps its table and logs if the stack is ever deleted; other
-    // stages clean up after themselves.
-    const removalPolicy = stage === "prod" ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY;
+    // stages clean up after themselves. A first deploy that fails cleans up
+    // too, or the names it left behind would block the next try.
+    const removalPolicy = stage === "prod" ? RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE : RemovalPolicy.DESTROY;
 
     // Only prod needs a plan (backend/src/plan.js). Ring gives test accounts none.
     const planRequired = stage === "prod" ? "yes" : "no";

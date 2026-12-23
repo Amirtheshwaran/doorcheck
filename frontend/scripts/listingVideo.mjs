@@ -243,7 +243,7 @@ async function makeVideo() {
   writeFileSync(music, soundtrack(SECONDS, { doorbell: DOORBELL, ping: PING, lift: LIFT }));
   const voices = LINES.map(([from], n) => ({ from, file: at(`${LOCAL}voice/${n + 1}.wav`) })).filter(({ file }) => existsSync(file));
   const mix = voices.map(({ from }, n) => `[${n + 2}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(from * 1000)}:all=1[v${n}]`);
-  const filters = [...mix, `[1:a]volume=${voices.length ? 0.7 : 1.3}[m]`, `[m]${voices.map((_, n) => `[v${n}]`).join("")}amix=inputs=${voices.length + 1}:duration=first:normalize=0,alimiter=limit=0.9[a]`];
+  const filters = [...mix, `[1:a]volume=${voices.length ? 0.7 : 1.3}[m]`, `[m]${voices.map((_, n) => `[v${n}]`).join("")}amix=inputs=${voices.length + 1}:duration=first:normalize=0,volume=${voices.length ? 4.5 : 0}dB,alimiter=limit=0.85:level=0[a]`];
 
   const out = at(`${LOCAL}setup.mp4`);
   const ffmpeg = spawn(

@@ -69,7 +69,7 @@ Use `main.png` as the video thumbnail too.
 
 ## Video
 
-`npm run listing:video` makes `local/setup.mp4`: 30 seconds, 1080p, with captions. The sound is made by the script, so there's no music to license. If `local/voice/1.wav` to `8.wav` exist, it mixes them in, one for each line. The file isn't in the repo, because Ring's PR team has to see it before it's published (10 to 12 business days) and its badge is only true once we're listed.
+`npm run listing:video` makes `local/setup.mp4`: 30 seconds, 1080p, with captions. The sound is made by the script, so there's no music to license. It mixes in the voice from `local/voice/1.wav` to `8.wav`, one for each line. That's a text-to-speech voice whose license (Apache 2.0) allows commercial use. The file isn't in the repo, because Ring's PR team has to see it before it's published (10 to 12 business days) and its badge is only true once we're listed.
 
 What it says:
 

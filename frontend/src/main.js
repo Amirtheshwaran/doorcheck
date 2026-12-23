@@ -97,7 +97,7 @@ async function render({ moved = false, sessionEnded = false } = {}) {
   // renderGrid does this for the dashboard.
   else if (["/setup", "/family", "/door-card", "/visitors", "/test-ring", "/past-visits", "/settings"].includes(path)) loadPlan();
   if (session?.authenticated && path === "/setup") {
-    leavePage = renderSetupPage(app);
+    leavePage = renderSetupPage(app, { isPaused: () => Boolean(lastPlan?.paused) });
     return;
   }
   if (session?.authenticated && path === "/family") {
@@ -461,8 +461,11 @@ async function renderLinkConfirmation(email) {
             ? `<p>${escapeHtml(relinkedText(home, devices, plan))}</p>`
             : home === undefined
             ? "<p>Next, go to Home to check that everything is set up.</p>"
-            : `<p>Alerts aren't on yet. Next, tell us whose door it is and pick the doorbell. It takes about two minutes,
-                 and alerts start as soon as you save.</p>`
+            : `<p>Alerts aren't on yet. Next, tell us whose door it is and pick the doorbell. It takes about two minutes${
+                plan?.paused
+                  ? ". There's no active DoorCheck plan for this home, so you'll also need to subscribe in the Ring Appstore, in the Ring app."
+                  : ", and alerts start as soon as you save."
+              }</p>`
         }
         <p>DoorCheck isn't an emergency service. If you feel unsafe, call 911.</p>
         <button id="nextStep" type="button">${home === null ? "Set up DoorCheck" : "Go to Home"}</button>
@@ -1214,11 +1217,15 @@ document.addEventListener("visibilitychange", () => {
 // say whether a plan has been cancelled, so an active one is "paid through". An
 // ended one can still have a later date, from before it was cut short.
 // Plans are bought, managed, and cancelled in the Ring app, never here.
-function planText({ state, until }) {
+function planText({ state, until, paused }) {
   const date = until && formatDate(until);
   const on = date ? ` on ${date}` : "";
   const ended = until && Date.parse(until) <= Date.now() ? date : "";
   const subscribe = "Subscribe to DoorCheck in the Ring Appstore, in the Ring app.";
+  // Free access, like the accounts Ring's reviewers use.
+  if (!paused && state !== "PAID" && state !== "TRIAL") {
+    return ["on", "Free access", "No plan needed right now", "DoorCheck works on this account without a subscription for now."];
+  }
   switch (state) {
     case "PAID":
       return ["on", "Active", date ? `Paid through ${date}` : "Paid plan",

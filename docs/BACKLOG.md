@@ -211,8 +211,10 @@ Status: in progress
 - Acceptance: everything passes, with evidence.
 
 ### DC-036 Production and submission
-Status: todo
-- Lock price ($7.99/month per device, 7-day trial); finish billing setup; deploy prod; validate production settings; submit the app with reviewer notes.
+Status: in progress
+- Done: `DoorCheck-prod` is deployed with its own keys, table, and URLs. Checked with a made-up signed ring: queued, handled, and nothing saved for an account that isn't linked. Staging logins don't work on prod.
+- Blocked on email: SES is in the sandbox, so sign-in codes and alert emails only reach verified addresses. Needs the domain (DC-000), then SES production access.
+- Left: enter the prod URLs in the Ring Developer Console and validate them; lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
 
 ## M4 Launch and growth (Jan 15 to May 1)

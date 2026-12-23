@@ -209,6 +209,13 @@ export const screens = [
       await page.getByText("Paid through ").first().waitFor();
     },
   },
+  {
+    name: "dashboard, free access", path: "/", heading: "Home", ready: "text=Video is off", api: { "GET /api/subscription": plan("NONE") },
+    async act(page) {
+      await button(page, "Menu").click();
+      await page.getByText("No plan needed right now").waitFor();
+    },
+  },
   ...["TRIAL_ENDED", "PAID_ENDED"].map((state) => ({
     name: `dashboard, ${state === "PAID_ENDED" ? "plan" : "trial"} cut short`, path: "/", heading: "Home", ready: "text=Video is off",
     api: { "GET /api/subscription": plan(state, 5, true), "POST /api/devices/d1/stream": error(402, "plan_required") },
@@ -240,6 +247,7 @@ export const screens = [
   { name: "test ring, not set up", path: "/#/test-ring", heading: "Test ring", ready: "text=Finish setup", api: { "GET /api/home": { home: null } } },
   { name: "introduction", path: "/", firstTime: true, ready: "#tutorialTitle", heading: "Home", dialog: true },
   { name: "linked", path: "/#/link?nonce=n&time=1", ready: "text=Set up DoorCheck", heading: "Account linked", api: { "GET /api/home": { home: null } } },
+  { name: "linked, no plan", path: "/#/link?nonce=n&time=1", ready: "text=you'll also need to subscribe", heading: "Account linked", api: { ...noPlan, "GET /api/home": { home: null } } },
   { name: "linked again", path: "/#/link?nonce=n&time=1", ready: "text=Your details are still saved", heading: "Account linked" },
   { name: "link error", path: "/#/link?nonce=n&time=1", ready: "text=We couldn't finish", heading: "Couldn't link your account", api: { "POST /api/link": error(500, "failed") } },
   { name: "link expired", path: "/#/link-expired", heading: "Link expired", api: signedOut },
@@ -259,6 +267,15 @@ export const screens = [
   {
     name: "setup, saved", path: "/#/setup", heading: "Your details are saved",
     act: (page) => button(page, "Save").click(),
+    ready: "#setupForm",
+  },
+  {
+    name: "setup, saved without a plan", path: "/#/setup", heading: "Your details are saved", api: noPlan,
+    async act(page) {
+      await page.getByText("DoorCheck is paused, so nobody").waitFor();
+      await button(page, "Save").click();
+      await page.getByText("To start alerts, subscribe").waitFor();
+    },
     ready: "#setupForm",
   },
   { name: "setup, no doorbell", path: "/#/setup", heading: "DoorCheck needs a Ring doorbell", api: { "GET /api/household": { household: null }, "GET /api/household/devices": { ...setupDevices, doorbells: [] } } },

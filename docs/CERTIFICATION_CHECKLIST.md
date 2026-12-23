@@ -18,7 +18,7 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
 - [x] PASS: Stale UNCLAIMED tokens cleaned up after 10 to 15 minutes
   - they expire with a DynamoDB TTL, `backend/src/db.js`.
 - [ ] OPEN: "Validate account linking" passes on staging and production; Certify page shows "Production settings validated"
-  - passes on staging. Production comes with DC-036.
+  - passes on staging. Production is deployed, but its URLs aren't in the console yet (DC-036).
 
 ## Webhooks
 - [x] PASS: 200 within 5 seconds for every event type (load-tested)
@@ -76,7 +76,7 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
 - [x] PASS: Never presented as a security, alarm, or emergency service; "If you feel unsafe, call 911" in onboarding and the listing
   - "call 911" is in the welcome page, `/terms`, `/support`, and `/about`. Repeat it in the listing.
 - [x] PASS: Privacy policy and data deletion policy URLs live and match actual behavior
-  - live on staging, `test/policies.test.js`. Production comes with DC-036.
+  - live on staging and production, `test/policies.test.js`.
 - [x] PASS: Abuse report path and support contact live
   - `/support#abuse`.
 - [x] PASS: Name and assets follow Ring's Marketing Guidelines (no "Ring" or "Amazon" in the name)

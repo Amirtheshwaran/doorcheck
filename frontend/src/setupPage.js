@@ -51,8 +51,9 @@ function localPhone(phone) {
 /**
  * Where the account owner enters the parent's details, picks the doorbells,
  * and adds themselves as the first person to alert. Also used to edit them.
+ * `isPaused` says if there's no plan, so the last screen doesn't promise alerts.
  */
-export function renderSetupPage(app) {
+export function renderSetupPage(app, { isPaused }) {
   let stopped = false;
   const $ = (selector) => app.querySelector(selector);
 
@@ -151,7 +152,7 @@ export function renderSetupPage(app) {
     show(`
       ${message(
         household ? "Household details" : "Set up DoorCheck",
-        household ? "Changes apply to the next ring." : "This takes about two minutes. Alerts start as soon as you save."
+        household ? "Changes apply to the next ring." : "This takes about two minutes."
       )}
       ${household?.notifyLink ? `<a class="button ghost" href="${escapeHtml(household.notifyLink)}&back">Notifications on this device</a>` : ""}
       ${ringDown ? `<p role="status">Ring isn't answering right now, so only your saved doorbells are listed.</p>` : ""}
@@ -282,10 +283,13 @@ export function renderSetupPage(app) {
 
   function showDone({ parent, doorbells, you, notifyLink }) {
     const name = parent.nickname || parent.name;
+    const paused = isPaused();
     const steps = [
-      `DoorCheck is watching ${doorbells.map((d) => d.name).join(" and ")}.`,
+      paused
+        ? "DoorCheck is paused because there's no active plan. To start alerts, subscribe in the Ring Appstore, in the Ring app."
+        : `DoorCheck is watching ${doorbells.map((d) => d.name).join(" and ")}.`,
       you.email && you.emailAlerts
-        ? `When someone rings, we'll email you at ${you.email}. Turn on notifications to hear about it sooner.`
+        ? `${paused ? "After that, when" : "When"} someone rings, we'll email you at ${you.email}. Turn on notifications to hear about it sooner.`
         : "Alert emails are off, so make sure notifications are on. Otherwise DoorCheck can't reach you.",
       `DoorCheck doesn't talk to ${name}. When you get an alert, call them.`,
     ];
