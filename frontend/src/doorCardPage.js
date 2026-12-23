@@ -62,7 +62,7 @@ export function renderDoorCardPage(app) {
             <div class="field" id="field${i}">
               <label for="phone${i}">${escapeHtml(name)}'s phone number</label>
               <input id="phone${i}" type="tel" autocomplete="off" aria-describedby="phoneError${i}" />
-              <p id="phoneError${i}" class="error"></p>
+              <p id="phoneError${i}" class="error" role="status"></p>
             </div>`
             )
             .join("")}
@@ -97,7 +97,8 @@ export function renderDoorCardPage(app) {
     const wrong = $(`#on${i}`).checked && cardPhone($(`#phone${i}`).value) === null;
     $(`#field${i}`).hidden = !$(`#on${i}`).checked;
     if (wrong && !report) return;
-    $(`#phoneError${i}`).textContent = wrong ? WRONG_NUMBER : "";
+    const text = wrong ? WRONG_NUMBER : "";
+    if ($(`#phoneError${i}`).textContent !== text) $(`#phoneError${i}`).textContent = text;
     $(`#phone${i}`).toggleAttribute("aria-invalid", wrong);
     if (wrong) $(`#phone${i}`).setAttribute("aria-invalid", "true");
   }

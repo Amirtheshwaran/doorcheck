@@ -13,6 +13,7 @@ export function renderEchoTestPage(app) {
     <header class="topbar"><h1>Test doorbell</h1></header>
     <main class="echo-test">
       <div class="card">
+        <h2>Ring as a visitor</h2>
         <label for="scenario">When someone rings, they are</label>
         <select id="scenario">
           <option value="unexpected">Not expected</option>
@@ -31,7 +32,7 @@ export function renderEchoTestPage(app) {
         <h2>Real alerts</h2>
         <p id="phones">Select Start first.</p>
         <label for="email">Maya's email, for alerts and her setup link</label>
-        <input id="email" type="email" autocomplete="email" placeholder="you@example.com" />
+        <input id="email" type="email" autocomplete="email" />
         <div class="answers">
           <button type="button" id="emailLink" class="ghost" disabled>Save and email Maya's setup link</button>
         </div>
@@ -92,7 +93,7 @@ export function renderEchoTestPage(app) {
       $("echoError").textContent = "";
     } catch (err) {
       if (stopped) return;
-      $("echoError").textContent = problem(err);
+      if ($("echoError").textContent !== problem(err)) $("echoError").textContent = problem(err);
       if (err.status === 401 || err.status === 404) return;
     }
     timer = setTimeout(poll, POLL_MS);
@@ -100,6 +101,7 @@ export function renderEchoTestPage(app) {
 
   // One save or press at a time, so a press always uses the scenario shown.
   async function run(action) {
+    const from = document.activeElement;
     $("start").disabled = $("scenario").disabled = $("ring").disabled = $("emailLink").disabled = true;
     $("actionError").textContent = $("emailStatus").textContent = "";
     try {
@@ -111,6 +113,8 @@ export function renderEchoTestPage(app) {
     $("scenario").disabled = false;
     $("start").disabled = listening && familySaved;
     $("ring").disabled = $("emailLink").disabled = !listening || !familySaved;
+    // Disabling a button drops the focus.
+    if (document.activeElement === document.body) (from.disabled ? $("ring") : from).focus();
   }
 
   async function saveFamily() {

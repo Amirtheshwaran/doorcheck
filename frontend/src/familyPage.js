@@ -1,5 +1,5 @@
 import { cancelInvite, fetchFamily, inviteMember, saveFamily, saveMember } from "./api.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, markWrong } from "./html.js";
 
 const PROBLEMS = {
   invalid_name: "Enter their first name, up to 40 characters.",
@@ -32,12 +32,12 @@ export function renderFamilyPage(app) {
         <form id="inviteForm" novalidate>
           <div class="field">
             <label for="inviteName">Their first name</label>
-            <input id="inviteName" autocomplete="off" aria-describedby="inviteError" />
+            <input id="inviteName" autocomplete="off" />
           </div>
           <div class="field">
             <label for="inviteEmail">Their email (optional)</label>
             <p class="field-hint" id="inviteEmailHint">We'll email them the invitation. Leave it empty to share a link yourself.</p>
-            <input id="inviteEmail" type="email" autocomplete="off" aria-describedby="inviteEmailHint inviteError" />
+            <input id="inviteEmail" type="email" autocomplete="off" aria-describedby="inviteEmailHint" />
           </div>
           <p id="inviteError" class="error" role="alert"></p>
           <button type="submit">Create invitation</button>
@@ -64,6 +64,7 @@ export function renderFamilyPage(app) {
       $("#familyError").textContent = problem(err);
       $("#again").addEventListener("click", () => {
         $("#familyError").textContent = "";
+        $("h2").focus();
         load();
       });
       return;
@@ -245,8 +246,10 @@ export function renderFamilyPage(app) {
     const email = $("#inviteEmail").value.trim();
     const refuse = (field, code) => {
       $("#inviteError").textContent = PROBLEMS[code];
+      markWrong($("#inviteForm"), "inviteError", $(field));
       $(field).focus();
     };
+    markWrong($("#inviteForm"), "inviteError");
     if (!name || name.length > 40) return refuse("#inviteName", "invalid_name");
     if (!$("#inviteEmail").validity.valid) return refuse("#inviteEmail", "invalid_email");
     let invited;

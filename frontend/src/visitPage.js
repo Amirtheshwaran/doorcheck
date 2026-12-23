@@ -1,5 +1,5 @@
 import { fetchVisit, answerVisit } from "./api.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, isShown } from "./html.js";
 import { setUpLiveView } from "./liveView.js";
 
 const REFRESH_MS = 5000;
@@ -12,13 +12,13 @@ export function renderVisitPage(app, token) {
   app.innerHTML = `
     <header class="topbar"><h1>DoorCheck</h1></header>
     <main class="center"><div class="card visit">
-      <div id="visit" aria-live="polite"><p>Loading…</p></div>
-      <figure id="photo" class="photo" hidden>
+      <div id="visit" tabindex="-1" aria-live="polite"><p>Loading…</p></div>
+      <div id="photo" class="photo" hidden>
         <img alt="" hidden />
         <video aria-label="Live video from the doorbell camera" aria-hidden="true" autoplay muted playsinline></video>
         <span class="live-badge"><span class="live-dot"></span>LIVE</span>
-        <figcaption role="status"></figcaption>
-      </figure>
+        <p class="caption" role="status"></p>
+      </div>
       <div id="watch" class="watch" hidden>
         <button type="button" class="ghost">Watch live</button>
         <p role="status"></p>
@@ -36,7 +36,7 @@ export function renderVisitPage(app, token) {
   const details = app.querySelector("#visit");
   const photo = app.querySelector("#photo");
   const image = photo.querySelector("img");
-  const caption = photo.querySelector("figcaption");
+  const caption = photo.querySelector(".caption");
   const answers = app.querySelector("#answers");
   const answerError = app.querySelector("#answerError");
   const loadError = app.querySelector("#loadError");
@@ -56,7 +56,13 @@ export function renderVisitPage(app, token) {
   let stopped = false;
   let timer;
 
+  // When the button someone just used goes away, their place moves to what happened.
+  const keepPlace = (had) => {
+    if (had !== document.body && !isShown(had)) details.focus();
+  };
+
   function show(visit) {
+    const had = document.activeElement;
     const html = visitHtml(visit);
     // Leave the page alone when nothing changed, so screen readers stay quiet.
     if (html !== shown) details.innerHTML = shown = html;
@@ -73,6 +79,7 @@ export function renderVisitPage(app, token) {
     answers.hidden = Boolean(visit.answer) || visit.closed;
     if (answers.hidden) answerError.textContent = "";
     loadError.textContent = "";
+    keepPlace(had);
   }
 
   function showWatch(on) {
@@ -98,6 +105,7 @@ export function renderVisitPage(app, token) {
   image.addEventListener("error", () => image.removeAttribute("src")); // the next refresh tries again
 
   function showEnded(err) {
+    const had = document.activeElement;
     details.innerHTML = shown =
       err.status === 401
         ? "<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call them now.</p>"
@@ -105,6 +113,7 @@ export function renderVisitPage(app, token) {
     showWatch(false);
     answers.hidden = photo.hidden = call.hidden = history.hidden = true;
     answerError.textContent = loadError.textContent = "";
+    keepPlace(had);
   }
 
   async function refresh() {
@@ -119,8 +128,9 @@ export function renderVisitPage(app, token) {
     } catch (err) {
       if (outdated()) return;
       again = err.status !== 401 && err.status !== 404;
-      if (again) loadError.textContent = "We couldn't load this visit. Trying again…";
-      else showEnded(err);
+      const text = "We couldn't load this visit. Trying again…";
+      if (!again) showEnded(err);
+      else if (loadError.textContent !== text) loadError.textContent = text; // read out once, not at every try
     } finally {
       if (!stopped && again) timer = setTimeout(refresh, REFRESH_MS);
     }
@@ -132,7 +142,8 @@ export function renderVisitPage(app, token) {
     answering = true;
     changes += 1;
     answerError.textContent = "";
-    for (const button of answers.children) button.disabled = true;
+    // `disabled` would drop the keyboard focus.
+    for (const button of answers.children) button.setAttribute("aria-disabled", "true");
     try {
       const visit = await answerVisit(token, value);
       if (!stopped) show(visit);
@@ -143,7 +154,7 @@ export function renderVisitPage(app, token) {
     } finally {
       answering = false;
       changes += 1;
-      for (const button of answers.children) button.disabled = false;
+      for (const button of answers.children) button.removeAttribute("aria-disabled");
     }
   });
 

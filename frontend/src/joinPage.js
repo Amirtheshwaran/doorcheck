@@ -1,5 +1,5 @@
 import { confirmEmail, fetchInvite, joinFamily } from "./api.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, markWrong } from "./html.js";
 
 const page = `
   <header class="topbar"><h1>DoorCheck</h1></header>
@@ -57,7 +57,7 @@ export function renderJoinPage(app, token) {
         <form id="joinForm" novalidate>
           <div class="field">
             <label for="joinName">Your first name</label>
-            <input id="joinName" autocomplete="given-name" value="${escapeHtml(invite.name)}" aria-describedby="joinError" />
+            <input id="joinName" autocomplete="given-name" value="${escapeHtml(invite.name)}" />
           </div>
           <div class="field">
             <label for="joinPronoun">How should messages refer to you?</label>
@@ -70,7 +70,7 @@ export function renderJoinPage(app, token) {
           <div class="field">
             <label for="joinEmail">Your email for alerts (optional)</label>
             <p class="field-hint" id="joinEmailHint">A backup in case a notification doesn't reach you.</p>
-            <input id="joinEmail" type="email" autocomplete="email" value="${escapeHtml(invite.email ?? "")}" aria-describedby="joinEmailHint joinError" />
+            <input id="joinEmail" type="email" autocomplete="email" value="${escapeHtml(invite.email ?? "")}" aria-describedby="joinEmailHint" />
           </div>
           <p class="field-hint">DoorCheck keeps your name and email to send you these alerts. ${escapeHtml(invite.invitedBy)} can see them.</p>
           <p id="joinError" class="error" role="alert"></p>
@@ -80,6 +80,7 @@ export function renderJoinPage(app, token) {
       const $ = (id) => card.querySelector(`#${id}`);
       const refuse = (field, text) => {
         $("joinError").textContent = text;
+        markWrong($("joinForm"), "joinError", $(field));
         $(field).focus();
       };
       $("joinForm").addEventListener("submit", async (e) => {
@@ -88,6 +89,7 @@ export function renderJoinPage(app, token) {
         if (button.disabled) return;
         const name = $("joinName").value.trim();
         $("joinError").textContent = "";
+        markWrong($("joinForm"), "joinError");
         if (!name || name.length > 40) return refuse("joinName", "Enter your first name, up to 40 characters.");
         if (!$("joinEmail").validity.valid) return refuse("joinEmail", "Check the email address.");
         button.disabled = true;
@@ -111,6 +113,7 @@ export function renderJoinPage(app, token) {
             err.code === "family_full"
               ? `This family already has 5 people. Ask ${invite.invitedBy} about it.`
               : "That didn't work. Check your internet connection and try again.";
+          button.focus();
         }
       });
     },

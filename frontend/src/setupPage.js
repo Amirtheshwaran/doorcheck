@@ -273,6 +273,7 @@ export function renderSetupPage(app) {
             : err.status === 401
               ? "You've been signed out. Open the dashboard to sign in again."
               : "We couldn't save this. Check your internet connection and try again.";
+        button.focus();
       }
     });
   }

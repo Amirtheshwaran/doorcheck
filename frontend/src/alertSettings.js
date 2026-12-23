@@ -1,3 +1,4 @@
+import { markWrong } from "./html.js";
 import { saveMyEmail, saveMySettings } from "./api.js";
 
 const PROBLEMS = {
@@ -19,7 +20,7 @@ export function renderAlertSettings(section, token, settings) {
       <p id="pendingEmail"></p>
       <div class="field">
         <label for="myEmail"></label>
-        <input id="myEmail" type="email" autocomplete="email" aria-describedby="settingsError" />
+        <input id="myEmail" type="email" autocomplete="email" />
       </div>
       <button type="submit" class="ghost">Send a confirmation link</button>
     </form>
@@ -71,8 +72,10 @@ export function renderAlertSettings(section, token, settings) {
     const email = field.value.trim();
     const button = $("form button");
     if (button.disabled) return;
+    markWrong(e.target, "settingsError");
     if (!email || !field.validity.valid) {
       error.textContent = PROBLEMS.invalid_email;
+      markWrong(e.target, "settingsError", field);
       field.focus();
       return;
     }
@@ -87,6 +90,7 @@ export function renderAlertSettings(section, token, settings) {
             : "The email didn't go out. Try again in a few minutes."
     );
     button.disabled = false;
+    if (document.activeElement === document.body) (error.textContent ? field : button).focus();
   });
 
   field.value = settings.pendingEmail ?? "";

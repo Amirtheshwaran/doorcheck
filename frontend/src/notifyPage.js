@@ -1,6 +1,6 @@
 import { fetchNotificationSetup, turnOffNotifications, turnOnNotifications } from "./api.js";
 import { renderAlertSettings } from "./alertSettings.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, isShown } from "./html.js";
 
 // iPads say they are Macs, but Macs have no touch screen.
 const isApplePhone =
@@ -12,13 +12,13 @@ const isApplePhone =
  * iPhone it only works from the Home Screen. Family members can share a browser,
  * so the server decides who has notifications on, not the browser. The manifest has no start_url on
  * purpose: the saved icon then opens this exact link again. `back` adds a link
- * to the dashboard, for the account owner.
+ * to the dashboard, for the account owner. `moved` is for getting here from another page of the app.
  */
-export function renderNotifyPage(app, token, { back = false } = {}) {
+export function renderNotifyPage(app, token, { back = false, moved = false } = {}) {
   app.innerHTML = `
     <header class="topbar"><h1>DoorCheck</h1>${back ? `<a href="#/">Dashboard</a>` : ""}</header>
     <main class="center stack"><div class="card visit">
-      <div id="setup" aria-live="polite"><p>Loading…</p></div>
+      <div id="setup" tabindex="-1" aria-live="polite"><p>Loading…</p></div>
       <div id="setupButtons" class="answers" hidden>
         <button type="button" id="turnOn">Turn on notifications</button>
         <button type="button" id="turnOff" class="ghost" hidden>Turn off</button>
@@ -113,6 +113,7 @@ export function renderNotifyPage(app, token, { back = false } = {}) {
   }
 
   async function run(action, problem) {
+    const from = document.activeElement;
     for (const button of $("setupButtons").children) button.disabled = true;
     $("setupStatus").textContent = $("setupError").textContent = "";
     try {
@@ -125,6 +126,8 @@ export function renderNotifyPage(app, token, { back = false } = {}) {
     }
     if (stopped) return;
     for (const button of $("setupButtons").children) button.disabled = false;
+    // Disabling a button drops the focus. Put it back, or on the message if the button is gone.
+    if (document.activeElement === document.body) (isShown(from) ? from : $("setup")).focus();
   }
 
   // Also used for "Send a test": saving again repairs a setup the server lost.
@@ -167,6 +170,7 @@ export function renderNotifyPage(app, token, { back = false } = {}) {
   );
   $("turnOff").addEventListener("click", () => run(turnOff, "We couldn't turn off notifications. Try again."));
 
+  if (moved) $("setup").focus();
   load();
   return () => {
     stopped = true;

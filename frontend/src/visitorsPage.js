@@ -1,5 +1,5 @@
 import { fetchVisitors, pauseAlerts, removeWindow, saveQuietHours, saveWindow } from "./api.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, markWrong } from "./html.js";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const PROBLEMS = {
@@ -100,7 +100,7 @@ export function renderVisitorsPage(app) {
             <div class="field">
               <label for="label">Who's coming?</label>
               <p class="field-hint" id="labelHint">Like "Home aide" or "Plumber"</p>
-              <input id="label" name="label" maxlength="40" autocomplete="off" aria-describedby="labelHint windowError" />
+              <input id="label" name="label" maxlength="40" autocomplete="off" aria-describedby="labelHint" />
             </div>
             <fieldset>
               <legend>How often?</legend>
@@ -115,11 +115,11 @@ export function renderVisitorsPage(app) {
             </fieldset>
             <div class="field" id="dateField" hidden>
               <label for="date">Which date?</label>
-              <input id="date" name="date" type="date" aria-describedby="windowError" />
+              <input id="date" name="date" type="date" />
             </div>
             <div class="times">
-              <div class="field"><label for="start">From</label><input id="start" name="start" type="time" aria-describedby="overnight windowError" /></div>
-              <div class="field"><label for="end">To</label><input id="end" name="end" type="time" aria-describedby="overnight windowError" /></div>
+              <div class="field"><label for="start">From</label><input id="start" name="start" type="time" aria-describedby="overnight" /></div>
+              <div class="field"><label for="end">To</label><input id="end" name="end" type="time" aria-describedby="overnight" /></div>
             </div>
             <p class="field-hint" id="overnight" role="status"></p>
             <div class="field">
@@ -142,8 +142,8 @@ export function renderVisitorsPage(app) {
           <form id="quietForm" novalidate>
             <p>An unexpected ring in these hours is marked as a late ring. Expected visits still count as expected.</p>
             <div class="times">
-              <div class="field"><label for="quietStart">From</label><input id="quietStart" type="time" aria-describedby="quietError" /></div>
-              <div class="field"><label for="quietEnd">To</label><input id="quietEnd" type="time" aria-describedby="quietError" /></div>
+              <div class="field"><label for="quietStart">From</label><input id="quietStart" type="time" /></div>
+              <div class="field"><label for="quietEnd">To</label><input id="quietEnd" type="time" /></div>
             </div>
             <p id="quietStatus" role="status"></p>
             <p id="quietError" class="error" role="alert"></p>
@@ -176,6 +176,7 @@ export function renderVisitorsPage(app) {
       $("#visitorError").textContent = problem(err);
       $("#again").addEventListener("click", () => {
         $("#visitorError").textContent = "";
+        $("h2").focus();
         load();
       });
       return;
@@ -303,6 +304,7 @@ export function renderVisitorsPage(app) {
     }
     nameForm(window?.label);
     $("#windowError").textContent = "";
+    markWrong(form, "windowError");
     showType();
     showOvernight();
     opened = typed();
@@ -363,9 +365,12 @@ export function renderVisitorsPage(app) {
       end: $("#end").value,
       note: $("#note").value.trim(),
     };
+    markWrong(form, "windowError");
     const refuse = (field, code) => {
+      const fields = [...app.querySelectorAll(field)];
       $("#windowError").textContent = PROBLEMS[code];
-      $(field).focus();
+      markWrong(form, "windowError", fields);
+      fields[0].focus();
     };
     if (!window.label) return refuse("#label", "label");
     if (type === "weekly" && !days.length) return refuse("#daysField input", "days");
@@ -387,9 +392,12 @@ export function renderVisitorsPage(app) {
   $("#quietForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const hours = { start: $("#quietStart").value, end: $("#quietEnd").value };
+    markWrong(e.target, "quietError");
     if (!hours.start || !hours.end || hours.start === hours.end) {
+      const field = hours.start ? $("#quietEnd") : $("#quietStart");
       $("#quietError").textContent = PROBLEMS.invalid_times;
-      $("#quietStart").focus();
+      markWrong(e.target, "quietError", field);
+      field.focus();
       return;
     }
     run(() => saveQuietHours(hours), () => `Quiet hours are ${formatTimes(hours)}.`, {

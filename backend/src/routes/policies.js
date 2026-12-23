@@ -24,7 +24,7 @@ const page = (title, body) => `<!doctype html>
 body { margin: 0; background: #0e1116; color: #e6e9ef; font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 nav, main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
 nav { display: flex; flex-wrap: wrap; gap: 0 24px; padding-top: 12px; }
-nav a { display: inline-flex; align-items: center; min-height: 44px; }
+nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; }
 main { padding-bottom: 64px; }
 h1 { font-size: 32px; line-height: 1.25; }
 h2 { font-size: 22px; margin: 40px 0 8px; }

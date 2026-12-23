@@ -168,8 +168,9 @@ Status: todo
 - Acceptance: paused mode sends no parent messages; banners link to Ring's My Apps.
 
 ### DC-031 Accessibility pass
-Status: todo
-- axe on every screen, keyboard-only run, VoiceOver and TalkBack spot checks, 200% zoom.
+Status: in progress (only the phone screen reader checks are left)
+- Done: `npm run test:accessibility` opens every screen in Chrome with made-up data, 45 states in all. It checks axe, text and tap target sizes, tab titles, the keyboard (every control reached, focus always visible), and zoom up to 400%. CI runs it on every push. Add new screens to `frontend/test/screens.js`.
+- Left: VoiceOver on an iPhone and TalkBack on an Android phone: sign in, answer a visit, turn on notifications, add a visitor.
 - Acceptance: no serious or critical axe findings; manual checks logged.
 
 ### DC-032 Onboarding polish

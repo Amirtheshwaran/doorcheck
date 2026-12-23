@@ -59,6 +59,7 @@ npm install              # all workspaces
 npm test                 # unit tests (backend, node:test)
 npm run dev              # backend on :3000 + dashboard on :5173 (needs .env and a deployed table)
 npm run build            # build the dashboard
+npm run test:accessibility  # check every screen in Chrome (build first)
 npm run typecheck:infra  # type-check the CDK app
 npm run secrets          # save the stage's secrets from .env to Parameter Store
 npm run deploy           # deploy the stage in DOORCHECK_STAGE (default staging)
@@ -69,7 +70,7 @@ npm run deploy           # deploy the stage in DOORCHECK_STAGE (default staging)
 - Meets every acceptance criterion on the ticket in `docs/BACKLOG.md`.
 - Tests added or updated, all passing. Webhook changes include a signed-payload test.
 - No secrets, tokens, or Ring IDs in browser responses or logs.
-- UI work passes an axe check and works with a keyboard alone.
+- UI work passes `npm run test:accessibility`, with new screens added to `frontend/test/screens.js`, and works with a keyboard alone.
 - `docs/` updated if behavior changed. New choices go in `docs/DECISIONS.md`.
 - The PR says what changed, how to test it on the real doorbell, and the risks.
 - Ticket status updated in `docs/BACKLOG.md`.

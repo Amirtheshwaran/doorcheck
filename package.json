@@ -18,6 +18,7 @@
     "dev:backend": "npm run dev --workspace backend",
     "dev:frontend": "npm run dev --workspace frontend",
     "test": "npm test --workspace backend",
+    "test:accessibility": "npm run test:accessibility --workspace frontend",
     "build": "npm run build --workspace frontend",
     "typecheck:infra": "npm run build --workspace infra",
     "bootstrap": "npm run bootstrap --workspace infra",
