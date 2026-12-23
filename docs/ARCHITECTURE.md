@@ -55,10 +55,10 @@ flowchart LR
 | Daily token refresh job | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | DC-006 |
 | Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
 | Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and saves the plan on `subscription_*`. Four tries, then the DLQ | Working |
-| Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`), without snapshots |
+| Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
 | Notifier | Sends the family's messages from the visit timeline by push and email, records each send there, and logs the time since the ring. The visit timer retries what failed | Built (`notifier.js`, `push.js`, `email.js`). Alexa is DC-021 |
-| Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | DC-014 |
+| Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | Built (`snapshot.js`, `photoStore.js`) |
 | Live view proxy (`routes/devices.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
 | Family web app | React PWA. Replaces today's developer dashboard | DC-015 |

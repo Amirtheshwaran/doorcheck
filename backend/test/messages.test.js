@@ -17,7 +17,7 @@ const words = (text) => text.trim().split(/\s+/).length;
 test("parent messages match the spec word for word", () => {
   assert.equal(
     parentMessage("VISITOR", { member: "Priya" }),
-    "Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to Priya. Please wait for Priya's answer before you open the door."
+    "Someone's at the door, and I wasn't told anyone was coming. I've let Priya know. Please wait for Priya's answer before you open the door."
   );
   assert.equal(parentMessage("OK", { member: "Priya" }), "Priya says it's fine to open the door.");
   assert.equal(
@@ -63,7 +63,7 @@ test("Alexa phrases use the name for one family member and 'your family' for mor
   const many = alexaPhrases([{ name: "Priya" }, { name: "Raj" }]);
   assert.equal(many.OK, "Your family says it's fine to open the door.");
   assert.equal(many.DONT_OPEN, "Your family says please don't open the door. Someone will call you.");
-  assert.match(many.VISITOR, /sent their picture to your family/);
+  assert.match(many.VISITOR, /let your family know/);
   assert.deepEqual(Object.keys(many).sort(), ["DONT_OPEN", "NO_ANSWER", "OK", "VISITOR"]);
 
   assert.throws(() => alexaPhrases([]), /at least one family member/);

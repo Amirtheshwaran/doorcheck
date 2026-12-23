@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { computeWebhookSignature } from "../src/crypto.js";
@@ -61,6 +62,8 @@ function fakeSqs({ input }) {
 before(async () => {
   process.env.EVENT_QUEUE_URL = "https://sqs.test/events.fifo";
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
+  process.env.PHOTO_BUCKET = "photos-test";
+  mock.method(S3Client.prototype, "send", async () => ({}));
   mock.method(SQSClient.prototype, "send", fakeSqs);
   for (const method of ["log", "warn", "error"]) {
     mock.method(console, method, (line) => logs.push(String(line)));

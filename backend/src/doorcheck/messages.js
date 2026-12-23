@@ -41,7 +41,7 @@ export function parentMessage(key, { member, pronoun } = {}) {
   required(member, "member");
   switch (key) {
     case "VISITOR":
-      return `Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to ${member}. Please wait for ${possessive(member)} answer before you open the door.`;
+      return `Someone's at the door, and I wasn't told anyone was coming. I've let ${member} know. Please wait for ${possessive(member)} answer before you open the door.`;
     case "OK":
       return `${member} says it's fine to open the door.`;
     case "DONT_OPEN":
@@ -85,7 +85,7 @@ export function alexaPhrases(members) {
   }
   return {
     VISITOR:
-      "Someone's at the door, and I wasn't told anyone was coming. I've sent their picture to your family. Please wait for their answer before you open the door.",
+      "Someone's at the door, and I wasn't told anyone was coming. I've let your family know. Please wait for their answer before you open the door.",
     OK: "Your family says it's fine to open the door.",
     DONT_OPEN: "Your family says please don't open the door. Someone will call you.",
     NO_ANSWER: `Your family hasn't answered yet. You can talk through the door. ${CASH_RULE}`,

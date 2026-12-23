@@ -72,11 +72,17 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Subscription events have `source: "subscriptions"` (not a device ID), `source_id`, `sub_type` (`paid` or `trial`), and `plan_id` (null for trials). `expires_at` is only on activation. A paid renewal also sends `subscription_activated`. Ring recommends confirming with the Subscriptions API before revoking access.
 - `motion_detected.attributes.sub_type`: `motion` when Smart Alerts are off; with Smart Alerts on, `human`, `vehicle`, `package_delivery`, `other_motion`. Treat as open-ended.
 - Motion only fires inside configured motion zones.
-- Event history: `GET /v1/history/devices/{device_id}/events`, `event_types` in `ding`, `motion.human`, `motion.vehicle`, `motion.animal`, `motion.other_motion`, `on_demand`. Epoch ms. No date range; page backward with `page[key]`.
+- Event history: `GET /v1/history/devices/{device_id}/events` (times are in `start` and `end`), `event_types` in `ding`, `motion.human`, `motion.vehicle`, `motion.animal`, `motion.other_motion`, `on_demand`. Epoch ms. No date range; page backward with `page[key]`.
 
 ## Media
 
 - Snapshot: `POST /v1/devices/{id}/media/image/download`, then GET the 303 `Location`. JPEG or PNG.
+  - It never takes a new picture. It returns a frame the camera already recorded, so without a recording there is no photo.
+  - Search with `at_timestamp` (epoch ms, finds a frame within 10 seconds) or `latest_in_range` (24 hours at most). Turn off automatic redirects, and don't send the token to the 303 address.
+  - Bad requests fail on the POST. Media problems fail on the GET: 416 `MEDIA_NOT_FOUND`, 425 `RECORDING_NOT_READY`, 422 `CORRUPT_RECORDING`, 503 `SERVER_BUSY`.
+  - A time or range that starts before the customer linked returns 403 `TIME_RANGE_NOT_AUTHORIZED`.
+  - `X-Media-Timestamp` has the real time of the picture, and `X-Media-Origin` is `recording` or `snapshot`.
+  - Measured on staging, 2026-12-22: 1920x1080 JPEGs are about 100 KB and take 0.8 to 1.5 seconds. The download address lasts 15 minutes. An Indoor Cam had a frame from 3 seconds earlier, and Ring Emulator's doorbell has pictures of its presses.
 - Clip: `POST /v1/devices/{id}/media/video/download` returns MP4. Retry the unchanged request on retryable recent-media errors.
 - A `button_press` webhook can arrive before its recording exists. Only `motion_detected` and `button_press` have footage. The webhook timestamp is event time, not media-ready time.
 - Live view (WHEP): `POST /v1/devices/{id}/media/streaming/whep/sessions` with `Content-Type: application/sdp`; `DELETE .../whep/sessions/{session_id}` to end. Video only, no audio.

@@ -82,8 +82,12 @@ Status: done
 - Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
 
 ### DC-014 Snapshots
-Status: todo
-- Request on visit start, follow the 303, retry with backoff up to 30s, store in S3 with a lifecycle rule (30 days default, 7-day option), serve through short-lived signed URLs.
+Status: done, except for a press on a real doorbell
+- A separate Lambda gets the photo (`backend/src/snapshot.js`), so alerts never wait for it. It retries for up to 30 seconds, and only one runs per visit at a time.
+- Photos are in a private S3 bucket for 30 days, or 7 with `photoDays: 7` on the household (the settings page will offer the choice). The visit page uses links that expire after 5 minutes.
+- Deleting an account or removing the app deletes its photos, including one still being saved.
+- Checked on staging with Ring Emulator: the photo was saved about 3 seconds after the press, and the alert went out in 0.7 seconds.
+- Left: Ring Elite and other devices with several cameras need a `components` entry in the request; watch the first photos expire after 30 days.
 - Acceptance: the snapshot shows on the visit page for a real press; expired objects disappear.
 
 ### DC-015 Family alert and visit page
@@ -91,7 +95,7 @@ Status: in progress
 - Done: message copy (`messages.js`, with the extra "Call them now" line for homes without an Echo), signed visit links (`visitLinks.js`), and a basic visit page with both answers.
 - Done: push and email alerts with retries (`backend/src/notifier.js`), expired subscriptions dropped, and a setup page (`#/notify`) with a test notification and Home Screen steps for iPhone. DC-011 has to send each member their setup link; on staging the pretend Echo page does.
 - Checked on staging: a test ring reached a real Apple device by push, and an inbox by email, each sent within half a second.
-- Left: try it on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); add the snapshot, Watch live (WHEP proxy), Call {Parent}, and timeline to the visit page; start the React family app.
+- Left: try it on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); add Watch live (WHEP proxy), Call {Parent}, and timeline to the visit page; start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays

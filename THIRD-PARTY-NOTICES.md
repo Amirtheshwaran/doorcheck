@@ -32,8 +32,14 @@ Each package is distributed under its own license. License texts are in `node_mo
 | Package | License | Project |
 | --- | --- | --- |
 | `@aws-sdk/client-dynamodb` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/client-lambda` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/client-s3` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
 | `@aws-sdk/client-ses` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/client-sfn` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/client-sqs` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/client-ssm` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
 | `@aws-sdk/lib-dynamodb` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
+| `@aws-sdk/s3-request-presigner` | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3 |
 | `@codegenie/serverless-express` | Apache-2.0 | https://github.com/CodeGenieApp/serverless-express |
 | `dotenv` | BSD-2-Clause | https://github.com/motdotla/dotenv |
 | `express` | MIT | https://github.com/expressjs/express |

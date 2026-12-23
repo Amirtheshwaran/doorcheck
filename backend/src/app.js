@@ -47,7 +47,7 @@ export function createApp() {
   app.use(authRouter());
   app.use(visitsRouter());
   app.use(notificationsRouter());
-  if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter());
+  if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter(config));
 
   // Serve the built SPA (frontend/dist) when present, with a history fallback.
   // The deploy step bundles the frontend build next to the Lambda handler as

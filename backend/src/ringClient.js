@@ -405,6 +405,38 @@ export async function listDevices(auth) {
   });
 }
 
+const MEDIA_TIMEOUT_MS = 8000;
+
+/**
+ * POST /v1/devices/{id}/media/image/download - the recorded frame closest to
+ * `at` (epoch ms), within 10 seconds. Ring answers with a 303 to a short-lived
+ * address that needs no token. Returns { body, contentType, takenAt }.
+ */
+export async function downloadSnapshot(auth, deviceId, at) {
+  const res = await fetch(`${AVA_BASE_URL}/v1/devices/${encodeURIComponent(deviceId)}/media/image/download`, {
+    method: "POST",
+    redirect: "manual",
+    headers: ringHeaders(auth, { "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      type: "at_timestamp",
+      timestamp: at,
+      image_options: { format: "jpeg", resolution: { width: 1920, height: 1080 } },
+    }),
+    signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
+  });
+  if (res.status !== 303) throw await ringError("snapshot", res);
+
+  const media = await fetch(res.headers.get("Location"), { signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
+  if (!media.ok) throw await ringError("snapshot download", media);
+  const contentType = media.headers.get("Content-Type") || "";
+  if (!/^image\/(jpeg|png)\b/.test(contentType)) throw new Error("snapshot download was not an image");
+  return {
+    body: Buffer.from(await media.arrayBuffer()),
+    contentType,
+    takenAt: Number(media.headers.get("X-Media-Timestamp")) || at,
+  };
+}
+
 /**
  * Finalize account linking with Ring. Required order: POST (nonce verify, moves
  * status to "awaiting") then PATCH (status: "completed").
