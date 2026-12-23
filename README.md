@@ -81,6 +81,7 @@ Production is a separate stack: run `npm run secrets` and `npm run deploy` with 
 | `npm run dev` | Backend and dashboard locally |
 | `npm run build` | Build the dashboard |
 | `npm run listing` | Check the Appstore listing text and make its images |
+| `npm run listing:video` | Make the Appstore video (needs ffmpeg and Ring's badge) |
 | `npm run typecheck:infra` | Type-check the CDK app |
 | `npm run secrets` | Save the stage's secrets from `.env` to AWS, encrypted |
 | `npm run deploy` | Build and deploy the stage in `DOORCHECK_STAGE` |

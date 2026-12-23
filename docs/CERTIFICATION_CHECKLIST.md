@@ -84,7 +84,7 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
 
 ## Submission package
 - [ ] OPEN: Listing: name, benefit-first description, screenshots (onboarding, dashboard, notification), setup video
-  - DC-034. Text and images are done (`docs/listing`). The video and production links are left.
+  - DC-034. Text, images, and video are done (`docs/listing`). Ring PR's review of the video, the portal choices, and the production links are left.
 - [ ] OPEN: Free access added on prod for the reviewers' Ring accounts
   - DC-036.
 - [x] PASS: Reviewer notes (`docs/REVIEWER_NOTES.md`): how to create an account, link, add a test visitor window, trigger an unexpected visit with the doorbell, what happens with and without a subscription

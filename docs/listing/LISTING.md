@@ -64,3 +64,20 @@ Add the production address once it exists (DC-036). Staging addresses don't go i
 | `3-home.png` | Home, with today's visits |
 | `4-visitors.png` | Expected visits |
 | `5-door-card.png` | The card for the parent's door |
+
+Use `main.png` as the video thumbnail too.
+
+## Video
+
+`npm run listing:video` makes `local/setup.mp4`: 30 seconds, 1080p, no sound. Everything is said in words on the screen. The file isn't in the repo, because Ring's PR team has to see it before it's published (10 to 12 business days) and its badge is only true once we're listed.
+
+What it says:
+
+1. When Mom's doorbell rings, you can look too. Compatible with Ring Video Doorbells.
+2. Link your doorbell. Add DoorCheck in the Ring app and share the doorbell.
+3. Add your details. Pick the doorbell and say who lives there. It takes about two minutes.
+4. Turn on alerts. Then invite your family, up to five people in all.
+5. Someone rings, and nobody's expected. Your family gets an alert.
+6. Look, then answer. See the photo or watch live. Choose OK to open or Don't open.
+7. Then call. DoorCheck doesn't speak to your parent. You do.
+8. Look before the door opens. Alerts can be late or missed. In an emergency, call 911.
