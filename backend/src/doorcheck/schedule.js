@@ -17,6 +17,7 @@ import { localParts, parseClock, nextDate, isIsoDate, zonedTimeToEpoch } from ".
 
 export const MAX_WINDOWS = 20;
 export const MAX_LABEL_LENGTH = 40;
+export const MAX_NOTE_LENGTH = 200;
 export const DEFAULT_QUIET_HOURS = Object.freeze({ start: "21:00", end: "07:00" });
 export const SNOOZE_OPTIONS = Object.freeze(["1h", "4h", "tomorrow"]);
 
@@ -61,6 +62,61 @@ export function validateWindows(windows) {
     for (const error of validateWindow(window)) errors.push(`window ${i + 1}: ${error}`);
   });
   return errors;
+}
+
+/** True once a one-time window is over. Weekly windows never are. */
+export function windowEnded(window, timeZone, nowMs) {
+  if (window.type !== "once") return false;
+  const end = parseClock(window.end);
+  const endDate = end < parseClock(window.start) ? nextDate(window.date) : window.date;
+  let endsAt = zonedTimeToEpoch(endDate, end, timeZone);
+  // When clocks go back, the end time can come around twice. The later one counts.
+  const again = localParts(endsAt + 60 * 60 * 1000, timeZone);
+  if (again.date === endDate && again.minutes === end) endsAt += 60 * 60 * 1000;
+  return endsAt <= nowMs;
+}
+
+/** The windows that can still match a ring. */
+export const currentWindows = ({ windows = [], timeZone }, nowMs) =>
+  windows.filter((w) => !windowEnded(w, timeZone, nowMs));
+
+/** A window from the page: { window } with only the known fields, or { error }. */
+export function readWindow(body, timeZone, nowMs) {
+  if (validateWindow(body).length) return { error: "invalid_window" };
+  const { label, type, days, date, start, end, note = "" } = body;
+  if (typeof note !== "string" || note.trim().length > MAX_NOTE_LENGTH) return { error: "invalid_window" };
+  const window = {
+    label: label.trim().replace(/\s+/g, " "),
+    type,
+    ...(type === "weekly" ? { days: [...days].sort() } : { date }),
+    start,
+    end,
+    ...(note.trim() ? { note: note.trim() } : {}),
+  };
+  return windowEnded(window, timeZone, nowMs) ? { error: "window_past" } : { window };
+}
+
+/** Add or replace a window, dropping one-time windows that are over: { household } or { error }. */
+export function saveWindow(household, window, { isNew, now }) {
+  const windows = currentWindows(household, now);
+  const at = windows.findIndex((w) => w.id === window.id);
+  if (at >= 0) windows[at] = window; // also when our own add is tried again
+  else if (!isNew) return { error: "not_found" };
+  else if (windows.length >= MAX_WINDOWS) return { error: "windows_full" };
+  else windows.push(window);
+  return { household: { ...household, windows } };
+}
+
+export function removeWindow(household, id) {
+  if (!household.windows?.some((w) => w.id === id)) return household;
+  return { ...household, windows: household.windows.filter((w) => w.id !== id) };
+}
+
+/** Quiet hours from the page, or null if they aren't valid. */
+export function readQuietHours(body) {
+  const { start, end } = body ?? {};
+  const times = [parseClock(start), parseClock(end)];
+  return times.some(Number.isNaN) || times[0] === times[1] ? null : { start, end };
 }
 
 /** True if the window covers a local moment from `localParts`. */

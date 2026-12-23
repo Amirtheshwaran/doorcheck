@@ -1563,3 +1563,77 @@ test("a save that collides with another one is tried again", async () => {
     if (DynamoDBDocumentClient.prototype.send !== send) mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   }
 });
+
+const WEEKDAYS = [1, 2, 3, 4, 5];
+const lunch = { label: "Lunch delivery", type: "weekly", days: WEEKDAYS, start: "11:30", end: "12:30" };
+
+test("a visitor window saved on the page decides how the next ring is treated", async () => {
+  await family();
+  const added = await ask("POST", "/api/visitors/windows", { ...lunch, note: "Leaves it on the step" });
+  assert.deepEqual([added.status, added.parent, added.windows[0].label], [201, "Rose", "Lunch delivery"]);
+  await press();
+  assert.equal((await latest()).status, "expected");
+
+  const [{ id }] = added.windows;
+  await ask("PUT", `/api/visitors/windows/${id}`, { ...lunch, end: "12:00" });
+  await press(NOON + 10 * MINUTE, "press-2");
+  assert.equal((await latest()).status, "unexpected");
+
+  const removed = await ask("DELETE", `/api/visitors/windows/${id}`);
+  assert.deepEqual(removed.windows, []);
+  assert.equal((await ask("DELETE", `/api/visitors/windows/${id}`)).status, 200);
+  assert.equal((await ask("PUT", `/api/visitors/windows/${id}`, lunch)).error, "not_found");
+});
+
+test("quiet hours saved on the page mark a ring as late", async () => {
+  await family();
+  assert.deepEqual((await ask("GET", "/api/visitors")).quietHours, { start: "21:00", end: "07:00" });
+  assert.equal((await ask("PUT", "/api/visitors/quiet-hours", { start: "12:00", end: "12:00" })).error, "invalid_times");
+  await ask("PUT", "/api/visitors/quiet-hours", { start: "11:00", end: "13:00" });
+  await press();
+  assert.equal((await latest()).late, true);
+});
+
+test("alerts can be paused and turned back on", async () => {
+  await family();
+  const before = Date.now();
+  const paused = await ask("PUT", "/api/visitors/snooze", { option: "1h" });
+  assert.ok(paused.pausedUntil >= before + 60 * MINUTE && paused.pausedUntil <= Date.now() + 60 * MINUTE);
+  const now = Date.now();
+  await press(now, "press-now");
+  assert.equal((await latest()).status, "snoozed");
+  assert.equal((await ask("PUT", "/api/visitors/snooze", { option: "forever" })).error, "invalid");
+  assert.equal((await ask("PUT", "/api/visitors/snooze", {})).error, "invalid");
+  assert.equal((await ask("PUT", "/api/visitors/snooze", { option: null })).pausedUntil, null);
+});
+
+test("only the signed-in owner of a real household can change visitors", async () => {
+  await family({ test: true });
+  assert.equal((await ask("GET", "/api/visitors")).error, "not_set_up");
+  assert.equal((await ask("POST", "/api/visitors/windows", lunch)).error, "not_set_up");
+  assert.equal((await ask("GET", "/api/visitors", undefined, {})).status, 401);
+  await family();
+  assert.equal((await ask("POST", "/api/visitors/windows", { ...lunch, days: [] })).error, "invalid_window");
+  assert.equal(
+    (await ask("POST", "/api/visitors/windows", { ...lunch, type: "once", date: "2020-01-01" })).error,
+    "window_past"
+  );
+});
+
+test("an unexpected ring raises an alert even right after a paused or expected one", async () => {
+  await family({ snoozeUntil: NOON + MINUTE });
+  await press();
+  assert.equal((await latest()).status, "snoozed");
+  await press(NOON + 2 * MINUTE, "press-2"); // the pause has ended
+  await press(NOON + 2 * MINUTE + 5 * SECOND, "press-3");
+  const [second, first] = (await visits()).sort((a, b) => b.firstRingAt - a.firstRingAt);
+  assert.deepEqual([first.status, first.rings, second.status, second.rings], ["snoozed", 1, "unexpected", 2]);
+  assert.ok(second.alerted.includes("maya"));
+});
+
+test("a second ring inside the same visitor window joins the visit", async () => {
+  await family({ windows: [{ id: "w", ...lunch }] });
+  await press();
+  await press(NOON + MINUTE, "press-2");
+  assert.deepEqual((await visits()).map((v) => [v.status, v.rings]), [["expected", 2]]);
+});

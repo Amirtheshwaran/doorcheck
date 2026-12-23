@@ -47,11 +47,16 @@ export function startVisit({ id, householdId, deviceId, ringAt, classification }
  * A ring joins an open visit if it's within 3 minutes of that visit's first
  * ring. It can be the earlier one: Ring retries failed deliveries, so presses
  * sometimes arrive out of order.
+ *
+ * `status` is what this ring would be on its own. An unexpected ring never joins
+ * a snoozed or expected visit, because nobody would be alerted about it. That
+ * happens when alerts come back on, or a visitor window ends, between two rings.
  */
-export function canMergeRing(visit, ringAt) {
+export function canMergeRing(visit, ringAt, status) {
   return (
     Boolean(visit) &&
     visit.closedAt == null &&
+    (status !== "unexpected" || visit.status === "unexpected") &&
     Math.abs(ringAt - visit.firstRingAt) < MERGE_WINDOW_MS
   );
 }

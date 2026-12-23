@@ -9,6 +9,7 @@ import { webhookRouter } from "./routes/webhooks.js";
 import { devicesRouter } from "./routes/devices.js";
 import { authRouter } from "./routes/auth.js";
 import { familyRouter } from "./routes/family.js";
+import { visitorsRouter } from "./routes/visitors.js";
 import { householdRouter } from "./routes/household.js";
 import { visitsRouter } from "./routes/visits.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -49,6 +50,7 @@ export function createApp() {
   app.use(authRouter());
   app.use(householdRouter(config));
   app.use(familyRouter());
+  app.use(visitorsRouter());
   app.use(visitsRouter(config));
   app.use(notificationsRouter());
   if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter(config));

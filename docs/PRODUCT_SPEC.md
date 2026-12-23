@@ -35,6 +35,7 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 ### 4.1 Creating a visit
 
 - On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit.
+- An unexpected ring never joins a snoozed or expected visit. It starts its own visit, so the family is alerted. This happens when alerts come back on, or a visitor window ends, between two rings.
 - Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
 - A press that reaches us more than 2 minutes after it happened starts no alerts or announcements. It's saved in the visit log as arriving late (Ring retries deliveries for over an hour, and "Someone's at the door" would be wrong by then).
 
@@ -129,16 +130,16 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 
 - Fields: label ("Home aide", up to 40 characters), type (weekly or one-time), days of week or a date, start time, end time, optional note.
 - Up to 20 windows per household. Times use the home's time zone. The end time isn't included (9:30 to 10:30 doesn't cover 10:30). Windows can cross midnight. Daylight saving never shifts a window.
-- Edits apply immediately.
+- Edits apply from the next ring. One-time windows disappear once they're over and don't count toward the 20.
 
 ### 4.7 Family app screens
 
 1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
 2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
-3. **Visitors:** list of windows, add and edit.
+3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
 5. **Parent setup:** name, nickname, phone, Echo yes/no, Alexa setup guide, door card download.
-6. **Settings:** quiet hours, snooze, alert everyone at once, snapshot retention (7 or 30 days), delete all data, sign out.
+6. **Settings:** snapshot retention (7 or 30 days), delete all data, sign out.
 7. **Weekly report** (also emailed).
 
 ### 4.8 Onboarding (target: under 10 minutes to the first test ring)

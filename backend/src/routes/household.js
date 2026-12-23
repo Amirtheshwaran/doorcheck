@@ -116,12 +116,13 @@ const real = (household) => (household?.test ? null : household);
 
 function view(household) {
   if (!real(household)) return null;
-  const { id, parent, timeZone, doorbells, hasEcho, members } = household;
+  const { id, parent, timeZone, doorbells, hasEcho, members, snoozeUntil } = household;
   const owner = members.find((m) => m.id === OWNER_ID);
   return {
     parent,
     timeZone,
     hasEcho,
+    pausedUntil: snoozeUntil > Date.now() ? snoozeUntil : null,
     doorbells: (doorbells ?? []).map((d) => ({ id: d.id, name: d.name })),
     you: owner && { name: owner.name, pronoun: owner.pronoun, email: owner.email ?? null, emailAlerts: owner.emailAlerts !== false },
     notifyLink: owner && memberSetupPath(id, OWNER_ID),

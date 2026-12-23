@@ -660,3 +660,10 @@ button.ghost {
 .setup button.ghost { background: transparent; border-color: #6b7688; color: var(--text); }
 .card .warning { color: #fbbf24; }
 .setup .link { user-select: all; color: var(--text); overflow-wrap: anywhere; }
+
+/* Visitors */
+.days { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); column-gap: 12px; }
+.times { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 14px; }
+.setup input[type="date"], .setup input[type="time"] { color-scheme: dark; }
+.setup form > button + button { margin-top: -14px; }
+#pause .answers > * { flex: 1 1 150px; width: auto; margin: 0; }
