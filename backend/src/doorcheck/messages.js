@@ -115,7 +115,7 @@ export function familyMessage(key, fields = {}) {
     case "FAMILY_ANSWERED": {
       const label = DECISION_LABELS[decision];
       if (!label) throw new Error(`unknown decision: ${decision}`);
-      return `${required(member, "member")} answered: ${label}.`;
+      return `${required(member, "member")} answered the ${time()} ring: ${label}.`;
     }
     case "FAMILY_NO_ANSWER":
       return `Nobody has answered for ${required(parent, "parent")} yet. ${required(link, "link")}`;

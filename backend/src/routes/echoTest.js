@@ -83,6 +83,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
           });
         });
       }
+      messages.sort((a, b) => a.at - b.at); // visits can overlap
       return res.json({
         scenario: household.scenario ?? null,
         parent: household.parent.name,

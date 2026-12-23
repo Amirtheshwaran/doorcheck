@@ -83,8 +83,8 @@ test("family messages match the spec", () => {
     `Doorbell at 9:42 AM, during Home aide's window. ${LINK}`
   );
   assert.equal(
-    familyMessage("FAMILY_ANSWERED", { member: "Priya", decision: "DONT_OPEN" }),
-    "Priya answered: Don't open."
+    familyMessage("FAMILY_ANSWERED", { member: "Priya", decision: "DONT_OPEN", at: AT, timeZone: LA }),
+    "Priya answered the 9:42 AM ring: Don't open."
   );
   assert.equal(
     familyMessage("FAMILY_NO_ANSWER", { parent: "Mom", link: LINK }),
@@ -115,7 +115,7 @@ test("notifications have a title and leave out the link", () => {
     FAMILY_ALERT: "Someone rang Rose's doorbell at 12:00 PM. Nobody's expected. See who's there.",
     FAMILY_LATE: "Late ring at Rose's door, 12:00 PM. Nobody's expected. See who's there.",
     FAMILY_EXPECTED: "Doorbell at 12:00 PM, during Nurse's window.",
-    FAMILY_ANSWERED: "Maya answered: OK to open.",
+    FAMILY_ANSWERED: "Maya answered the 12:00 PM ring: OK to open.",
     FAMILY_NO_ANSWER: "Nobody has answered for Rose yet.",
   });
 });
