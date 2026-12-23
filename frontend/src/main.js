@@ -7,6 +7,7 @@ import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
 import { renderSetupPage } from "./setupPage.js";
 import { renderFamilyPage } from "./familyPage.js";
+import { renderDoorCardPage } from "./doorCardPage.js";
 import { formatMoment, renderVisitorsPage, whenPast } from "./visitorsPage.js";
 import { renderConfirmEmailPage, renderJoinPage } from "./joinPage.js";
 import { renderNotifyPage } from "./notifyPage.js";
@@ -71,6 +72,10 @@ async function render() {
   }
   if (session?.authenticated && path === "/family") {
     leavePage = renderFamilyPage(app);
+    return;
+  }
+  if (session?.authenticated && path === "/door-card") {
+    leavePage = renderDoorCardPage(app);
     return;
   }
   if (session?.authenticated && path === "/visitors") {
@@ -140,7 +145,7 @@ function renderWelcome() {
     btn.textContent = "Verifying…";
     try {
       await verifyCode(email, code);
-      if (!["/setup", "/family"].includes(parseHash().path)) window.location.hash = "/";
+      if (!["/setup", "/family", "/visitors", "/door-card"].includes(parseHash().path)) window.location.hash = "/";
       render();
     } catch (err) {
       errorEl.textContent = signInErrorMessage(err);
@@ -371,6 +376,7 @@ async function renderGrid() {
           <button id="household" class="menu-item" role="menuitem">Household details</button>
           <button id="visitorsMenu" class="menu-item" role="menuitem">Visitors and pausing</button>
           <button id="familyMenu" class="menu-item" role="menuitem">Family</button>
+          <button id="doorCardMenu" class="menu-item" role="menuitem">Door card</button>
           <button id="showTutorial" class="menu-item" role="menuitem">How this works</button>
           <button id="signout" class="menu-item" role="menuitem">Sign out</button>
           <button id="deleteAccount" class="menu-item danger" role="menuitem">Delete my account &amp; data</button>
@@ -834,6 +840,9 @@ function wireMenu() {
   });
   document.getElementById("familyMenu").addEventListener("click", () => {
     window.location.hash = "/family";
+  });
+  document.getElementById("doorCardMenu").addEventListener("click", () => {
+    window.location.hash = "/door-card";
   });
 
   // Replayable Help (Ring UX guide): re-open the tutorial on demand.

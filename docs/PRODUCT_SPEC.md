@@ -141,9 +141,10 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
-5. **Parent setup:** name, nickname, phone, door card download.
+5. **Parent setup:** name, nickname, phone.
 6. **Settings:** snapshot retention (7 or 30 days), delete all data, sign out.
 7. **Weekly report** (also emailed).
+8. **Door card:** pick who goes on it, type their numbers, and print (4.10).
 
 ### 4.8 Onboarding (target: under 10 minutes to the first test ring)
 
@@ -155,7 +156,7 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
 8. Test: "Ring the doorbell now." A TEST alert arrives.
-9. Door card download.
+9. Print the door card.
 
 ### 4.9 Weekly summary (Sunday 6:00 pm home time, email)
 
@@ -163,9 +164,11 @@ Subject: `{Parent}'s door this week: {n} rings, {u} unexpected`
 
 Body: rings, expected vs unexpected, decisions, median answer time, any unanswered visits, doorbell offline time, next week's expected visitors. One short line on the courier scam pattern, with rotating tips.
 
-### 4.10 Door card (PDF, letter size, 28pt text or larger)
+### 4.10 Door card (letter size, 28pt text or larger)
 
-- "Not expecting anyone? Don't open yet. Wait for a call from {Member}, or call them."
+Printed from the browser, which can also save it as a PDF. The owner picks who goes on it and types their numbers. Numbers stay on that page: DoorCheck never receives or stores them. An empty number prints a blank line to fill in by hand.
+
+- "Not expecting anyone? Don't open yet. Wait for a call from {Member}, or call them." With two or more people, {Member} is "your family".
 - "A real bank, government office, or tech company will never send someone to collect cash or gold."
 - Family names and phone numbers.
 - "If you feel unsafe, call 911."

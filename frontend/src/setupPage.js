@@ -291,6 +291,7 @@ export function renderSetupPage(app) {
       <ul class="others">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <a class="button" href="${escapeHtml(notifyLink)}&back">Turn on notifications here</a>
       <a class="button ghost" href="#/family">Invite family</a>
+      <a class="button ghost" href="#/door-card">Print the door card</a>
       <a class="button ghost" href="#/">Go to dashboard</a>`);
   }
 
