@@ -51,11 +51,17 @@ export function startVisit({ id, householdId, deviceId, ringAt, classification }
  * `status` is what this ring would be on its own. An unexpected ring never joins
  * a snoozed or expected visit, because nobody would be alerted about it. That
  * happens when alerts come back on, or a visitor window ends, between two rings.
+ *
+ * Nothing joins a visit once it's answered: it may be someone else at the door,
+ * and the parent could have just heard that it's fine to open. A press from
+ * before the answer that arrives late then alerts the family again, which is
+ * better than missing a stranger.
  */
 export function canMergeRing(visit, ringAt, status) {
   return (
     Boolean(visit) &&
     visit.closedAt == null &&
+    !visit.decision &&
     (status !== "unexpected" || visit.status === "unexpected") &&
     Math.abs(ringAt - visit.firstRingAt) < MERGE_WINDOW_MS
   );

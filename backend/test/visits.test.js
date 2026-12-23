@@ -55,6 +55,8 @@ test("rings within 3 minutes of the first ring join the same visit", () => {
   assert.equal(canMergeRing(visit, T0 - MERGE_WINDOW_MS), false);
   assert.equal(canMergeRing(closeVisit(visit, T0 + SEC), T0 + 2 * SEC), false);
   assert.equal(canMergeRing(null, T0), false);
+  const answered = recordDecision(visit, { memberId: "m1", value: "OK_TO_OPEN", at: T0 + 30 * SEC }).visit;
+  assert.equal(canMergeRing(answered, T0 + 90 * SEC), false);
 
   const twice = addRing(visit, T0 + 30 * SEC);
   assert.equal(twice.rings, 2);

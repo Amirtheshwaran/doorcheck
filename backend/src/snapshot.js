@@ -36,10 +36,11 @@ const isLooking = ({ photo }, now) => photo?.requestedAt != null && now - photo.
 /**
  * Mark on the visit that this ring's photo is being fetched. Only one run looks
  * at a time: someone pressing the bell over and over must not use up the
- * Lambdas that alerts need.
+ * Lambdas that alerts need. A late press from before the visit's first ring gets
+ * no photo, because it could show someone who has already been answered.
  */
 export function claimPhoto(visit, ringAt, now) {
-  if (visit.photo?.key || visit.closedAt != null || isLooking(visit, now)) return visit;
+  if (ringAt < visit.firstRingAt || visit.photo?.key || visit.closedAt != null || isLooking(visit, now)) return visit;
   return { ...visit, photo: { requestedAt: now, ringAt } };
 }
 

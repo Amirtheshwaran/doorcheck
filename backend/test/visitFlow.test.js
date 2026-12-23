@@ -426,6 +426,30 @@ test("a second ring joins the visit for 3 minutes; after that it's a new visit",
   assert.equal((await visits()).length, 2);
 });
 
+test("a ring after an answer is a new visit that tells the parent and alerts the family again", async () => {
+  await press();
+  const first = await latest();
+  await answer(first, "maya", "OK_TO_OPEN", NOON + 30 * SECOND);
+  await press(NOON + MINUTE, "press-2");
+  const second = await latest();
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual([second.rings, second.decision], [1, null]);
+  assert.deepEqual(story(second), ["0 parent VISITOR", "0 maya FAMILY_ALERT"]);
+  assert.equal(timers.size, 2);
+
+  await press(NOON + 80 * SECOND, "press-3"); // still waiting for an answer, so it joins
+  await press(NOON, "press-1", NOON + 85 * SECOND); // Ring sends the first one again
+  assert.deepEqual((await visits()).map((v) => v.rings), [2, 1]);
+});
+
+test("a ring that's being saved when the answer arrives is a new visit", async () => {
+  await press();
+  const first = await latest();
+  beforePut = () => answer(first, "maya", "OK_TO_OPEN", NOON + 30 * SECOND);
+  await press(NOON + 31 * SECOND, "press-2");
+  assert.deepEqual((await visits()).map((v) => [v.rings, v.decision?.value]), [[1, undefined], [1, "OK_TO_OPEN"]]);
+});
+
 test("a press more than 2 minutes late is recorded but not announced", async () => {
   await press(NOON, "press-1", NOON + 2 * MINUTE + 1);
   const visit = await latest();
@@ -558,6 +582,18 @@ test("no photo: the page says so, and another ring gets another chance", async (
   assert.equal((await photoOn(await latest())).status, "ready");
 });
 
+test("a late press from before the visit's first ring doesn't bring its photo", async () => {
+  ring = [{ post: 416 }];
+  await press();
+  await answer(await latest(), "maya", "OK_TO_OPEN", NOON + 30 * SECOND);
+  await press(NOON + MINUTE, "press-2");
+  const waits = [];
+  await takePhoto(photoRequests[1], waits);
+  assert.deepEqual(await photoOn(await latest()), { status: "none" });
+  await press(NOON + 20 * SECOND, "press-3", NOON + 100 * SECOND);
+  assert.deepEqual([(await latest()).rings, photoRequests.length], [2, 2]);
+});
+
 test("ringing over and over starts one photo run, which tries the newest ring last", async () => {
   const at = Date.now();
   for (let i = 0; i < 9; i += 1) await press(at + i * 3 * SECOND, `press-${i}`);
@@ -660,7 +696,7 @@ test("alerts go to the right phone and inbox, once each", async () => {
   await runTimer();
   assert.deepEqual(pushes.slice(1).map((p) => [p.to, p.body]), [
     [LEO_PHONE, "Someone rang Rose's doorbell at 12:00 PM. Nobody's expected. See who's there."],
-    [LEO_PHONE, "Maya answered: OK to open."],
+    [LEO_PHONE, "Maya answered the 12:00 PM ring: OK to open."],
   ]);
   assert.deepEqual(emails.map((e) => e.to), ["maya@example.com", "leo@example.com"]); // answers aren't emailed
 });
@@ -715,7 +751,7 @@ test("an answer sends only the answer, and stops alerts that ask for one", async
   emails = [];
   await answer(await latest(), "maya", "DONT_OPEN", NOON + 65 * SECOND);
   await runTimer();
-  assert.deepEqual(pushes.map((p) => p.body), ["Maya answered: Don't open."]);
+  assert.deepEqual(pushes.map((p) => p.body), ["Maya answered the 12:00 PM ring: Don't open."]);
   assert.deepEqual(emails, []);
 });
 
@@ -730,7 +766,7 @@ test("an answer is never covered up by an older alert", async () => {
   pushError = null;
   await answer(await latest(), "leo", "DONT_OPEN", NOON + 10 * SECOND);
   await runTimer();
-  assert.deepEqual(pushes.map((p) => p.body), ["Leo answered: Don't open."]);
+  assert.deepEqual(pushes.map((p) => p.body), ["Leo answered the 12:00 PM ring: Don't open."]);
 
   // Unexpected visit: Leo's alert is still being sent when Maya answers.
   await family();
@@ -748,7 +784,7 @@ test("an answer is never covered up by an older alert", async () => {
   const toLeo = pushes.filter((p) => p.to === LEO_PHONE).map((p) => p.title + " " + p.body);
   assert.equal(toLeo.length, 3);
   assert.match(toLeo[1], /^Someone's at/);
-  assert.equal(toLeo[2], "Rose's door Maya answered: Don't open.");
+  assert.equal(toLeo[2], "Rose's door Maya answered the 12:30 PM ring: Don't open.");
 });
 
 test("a database error for one member doesn't repeat another's messages or stop the timer", async () => {
@@ -814,7 +850,7 @@ test("a message is sent once when the timer and an answer run at the same moment
   ]);
   const bodies = pushes.map((p) => p.body);
   assert.equal(new Set(bodies).size, bodies.length);
-  assert.ok(bodies.includes("Maya answered: Don't open."));
+  assert.ok(bodies.includes("Maya answered the 12:00 PM ring: Don't open."));
 });
 
 test("a message being sent when its Lambda died goes out later", async () => {

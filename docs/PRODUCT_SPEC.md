@@ -34,7 +34,7 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 
 ### 4.1 Creating a visit
 
-- On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit.
+- On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit. A ring after someone has answered is always a new visit, because it may be someone else.
 - An unexpected ring never joins a snoozed or expected visit. It starts its own visit, so the family is alerted. This happens when alerts come back on, or a visitor window ends, between two rings.
 - Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
 - A press that reaches us more than 2 minutes after it happened starts no alerts or announcements. It's saved in the visit log as arriving late (Ring retries deliveries for over an hour, and "Someone's at the door" would be wrong by then).
@@ -103,7 +103,7 @@ Decision rules:
 | FAMILY_ALERT | Push + email | Someone rang {Parent}'s doorbell at {time}. Nobody's expected. See who's there: {link} |
 | FAMILY_LATE | Push + email | Late ring at {Parent}'s door, {time}. Nobody's expected. See who's there: {link} |
 | FAMILY_EXPECTED | Push (email optional) | Doorbell at {time}, during {window label}'s window. {link} |
-| FAMILY_ANSWERED | Push | {Member} answered: {OK to open / Don't open}. |
+| FAMILY_ANSWERED | Push | {Member} answered the {time} ring: {OK to open / Don't open}. |
 | FAMILY_NO_ANSWER | Push + email | Nobody has answered for {Parent} yet. {link} |
 
 `{time}` is home time, like "9:42 AM".

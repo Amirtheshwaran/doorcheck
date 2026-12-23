@@ -129,7 +129,11 @@ Status: blocked (not in v1, D-020)
 
 ### DC-021 Alexa smart home skill
 Status: todo
-- Blocker: the current AWS account only allows us-east-2, so this Lambda needs the account's advanced features or a second account. Start early: Alexa is the only way the parent hears DoorCheck in v1 (D-020).
+- Blocker: a US smart home skill's Lambda has to be in us-east-1. The Alexa console refuses a us-east-2 function (tried Dec 22, 2026), and the current AWS account only allows us-east-2. Only a small forwarding Lambda needs us-east-1; everything else, including ChangeReports, can stay where it is. It needs a standard AWS account.
+- Private development skill created. No endpoint yet.
+- Done: a ring after an answer is a new visit (D-031), so "it's fine to open" never covers the next person.
+- The Event Gateway only confirms it accepted an event, never that the Echo spoke. So alerts keep saying to call, and a failed send tells the family. Don't speak OK if the latest ring is more than 3 minutes old.
+- Measure on a real Echo before building the rest: at least 50 triggers, aiming for speech within 5 seconds.
 - Self-hosted Lambda in us-east-1. OAuth account linking into DoorCheck (Cognito or a minimal endpoint; log it in DECISIONS.md). AcceptGrant token storage. Discovery of four virtual contact sensors. ChangeReport DETECTED, then NOT_DETECTED after about 10s.
 - Acceptance: with a test routine on a real Echo, a press makes the Echo speak within 5 seconds; disabling the skill cleans up the link.
 
