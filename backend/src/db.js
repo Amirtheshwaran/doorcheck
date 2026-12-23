@@ -10,6 +10,7 @@ import {
   DeleteCommand,
   QueryCommand,
   ScanCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
@@ -20,6 +21,7 @@ import { encryptToken, decryptToken } from "./tokenCipher.js";
  * Item types (all in one table):
  *   Unclaimed token  PK = UNCLAIMED#<accountId>  SK = TOKEN   status = UNCLAIMED  (15-min TTL)
  *   Claimed token    PK = USER#<userId>          SK = TOKEN   status = CLAIMED
+ *   Plan             PK = USER#<userId>          SK = PLAN
  *   App user         PK = EMAIL#<email>          SK = USER
  *   Sign-in code     PK = PASSCODE#<email>       SK = CODE                       (11-min TTL)
  *   Webhook seen     PK = WEBHOOK#<request_id>   SK = SEEN                       (24-h TTL)
@@ -224,9 +226,15 @@ export async function getClaimedToken(userId) {
   return res.Item ? openTokens(res.Item) : null;
 }
 
-export async function deleteClaimedToken(userId) {
+/** Delete a customer's Ring token and saved plan together, or neither. */
+async function deleteLink(userId) {
+  const PK = `USER#${userId}`;
   await docClient.send(
-    new DeleteCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "TOKEN" } })
+    new TransactWriteCommand({
+      TransactItems: ["TOKEN", "PLAN"].map((SK) => ({
+        Delete: { TableName: TABLE, Key: { PK, SK } },
+      })),
+    })
   );
 }
 
@@ -262,10 +270,12 @@ export async function findClaimedTokensByAccountId(accountId) {
 
 /**
  * Delete everything DoorCheck stores for one customer: the claimed Ring
- * token, the app user record, any pending sign-in code, and any unclaimed
+ * token, their plan, the app user record, any pending sign-in code, and any unclaimed
  * token still waiting for a link. Used by in-app deletion and by the
  * app_integration_removed webhook so both remove the same data.
- * Each delete is a no-op if the item doesn't exist.
+ * Each delete is a no-op if the item doesn't exist. The token goes last: a
+ * retried app_integration_removed finds the customer through it, so if a
+ * delete fails, the retry can still finish the job.
  */
 export async function deleteAccountData({ userId, email, accountId }) {
   // User records are keyed by email. If the caller doesn't have it (a token
@@ -273,45 +283,95 @@ export async function deleteAccountData({ userId, email, accountId }) {
   // so it's never left behind.
   if (!email && userId) email = (await findUserById(userId))?.email;
   const deletes = [];
-  if (userId) deletes.push(deleteClaimedToken(userId));
   if (email) deletes.push(deleteUserByEmail(email), deletePasscode(email));
   if (accountId) deletes.push(deleteUnclaimedToken(accountId));
   await Promise.all(deletes);
+  if (userId) await deleteLink(userId);
 }
 
-// ── Webhook idempotency ──────────────────────────────────────────────────────
-//
-// Ring may deliver the same webhook more than once. Recording each request_id
-// with a conditional put works across Lambda instances and cold starts (an
-// in-memory Set does neither). The TTL cleans the records up after a day.
+// ── Plans ────────────────────────────────────────────────────────────────────
 
-const WEBHOOK_SEEN_TTL_SECONDS = 24 * 60 * 60;
-
-/** Record a webhook request_id. Returns false if it was already recorded. */
-export async function markWebhookSeen(requestId) {
+/**
+ * Save a customer's subscription status, as summarized by listSubscriptions.
+ * Written only while their Ring link still exists, so an event that was in
+ * progress when they removed DoorCheck can't leave data behind. Returns false
+ * if the link is gone.
+ *
+ * No saved plan means "not known yet", not "no plan": Ring may report a trial
+ * before the customer finishes linking. Ask Ring in that case.
+ */
+export async function savePlan(userId, { activePaid, activeTrials, records }) {
+  const PK = `USER#${userId}`;
   try {
     await docClient.send(
-      new PutCommand({
-        TableName: TABLE,
-        Item: {
-          PK: `WEBHOOK#${requestId}`,
-          SK: "SEEN",
-          ttl: Math.floor(Date.now() / 1000) + WEBHOOK_SEEN_TTL_SECONDS,
-        },
-        ConditionExpression: "attribute_not_exists(PK)",
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: { PK, SK: "TOKEN" },
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: {
+                PK,
+                SK: "PLAN",
+                active: activePaid + activeTrials > 0,
+                records,
+                checkedAt: Date.now(),
+              },
+            },
+          },
+        ],
       })
     );
     return true;
   } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") return false;
+    if (err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed") return false;
     throw err;
   }
 }
 
-/** Forget a request_id so Ring's retry is processed (used when handling fails). */
-export async function unmarkWebhookSeen(requestId) {
+export async function deletePlan(userId) {
   await docClient.send(
-    new DeleteCommand({ TableName: TABLE, Key: { PK: `WEBHOOK#${requestId}`, SK: "SEEN" } })
+    new DeleteCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "PLAN" } })
+  );
+}
+
+// ── Webhook idempotency ──────────────────────────────────────────────────────
+//
+// Ring may deliver the same webhook more than once, up to about an hour apart.
+// Each request_id is recorded once its event has been handled. The TTL cleans
+// the records up after a day.
+
+const WEBHOOK_SEEN_TTL_SECONDS = 24 * 60 * 60;
+
+/** True if this webhook request_id has already been handled. */
+export async function isWebhookSeen(requestId) {
+  const res = await docClient.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `WEBHOOK#${requestId}`, SK: "SEEN" },
+      ConsistentRead: true,
+    })
+  );
+  return Boolean(res.Item);
+}
+
+/** Record a webhook request_id as handled. */
+export async function markWebhookSeen(requestId) {
+  await docClient.send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: {
+        PK: `WEBHOOK#${requestId}`,
+        SK: "SEEN",
+        ttl: Math.floor(Date.now() / 1000) + WEBHOOK_SEEN_TTL_SECONDS,
+      },
+    })
   );
 }
 

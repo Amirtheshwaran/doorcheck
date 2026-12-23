@@ -17,8 +17,8 @@ Status: todo
 
 ### DC-001 Foundation and first staging deploy
 Status: in progress
-- Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack; Ring account and device IDs kept out of the logs, with signed webhook tests. Ring app created, staging deployed to us-east-2, URLs saved in the Ring console. A virtual doorbell linked through Ring Emulator: the PATCH to `completed` returned 200, `button_press` reached the logs, and live video played. A real Ring Indoor Cam (2nd Gen) then linked from the Ring Appstore, with live video and a motion event reaching staging.
-- Left: get a Ring doorbell on a test account and confirm a real press in the staging logs (the Indoor Cam has no button). Verify the SES sender.
+- Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack; Ring account and device IDs kept out of the logs, with signed webhook tests. Ring app created, staging deployed to us-east-2, URLs saved in the Ring console. A virtual doorbell linked through Ring Emulator: the PATCH to `completed` returned 200, `button_press` reached the logs, and live video played. A real Ring Indoor Cam (2nd Gen) then linked from the Ring Appstore, with live video and a motion event reaching staging. SES sender verified.
+- Left: get a Ring doorbell on a test account and confirm a real press in the staging logs (the Indoor Cam has no button).
 - Acceptance: linking from the Ring Appstore completes, the PATCH to `completed` succeeds, and a real doorbell press shows up in the staging logs.
 
 ### DC-002 CI and environments
@@ -35,9 +35,12 @@ Status: in progress
 - Acceptance: no secret values in Lambda environment variables, CDK output, logs, or git history.
 
 ### DC-004 Webhook queue
-Status: in progress
-- Done: signature check on the raw body, dedupe on `meta.request_id`, data deletion on `app_integration_removed`.
-- Left: enqueue to SQS FIFO (`MessageGroupId = device_id`) with a DLQ and return 200 right away; store plan state from `subscription_*` events.
+Status: done
+- Signature check on the raw body, then an SQS FIFO queue (one group per device or account) with a DLQ and a worker Lambda. `app_integration_removed` still deletes data before the reply.
+- `subscription_*` events make the worker ask Ring for the current plan and save it. Nothing reads the saved plan yet. When something does: no saved plan means "ask Ring", and linking must clear it, because one user can relink with a different Ring account.
+- Ring Emulator's `button_press` and subscription events go through the queue on staging.
+- Measured on staging: p95 17 ms over 100 signed deliveries to a warm Lambda. A cold start adds about 0.7 s.
+- Before launch: ask AWS to raise the account's limit of 10 concurrent Lambdas, then raise the worker's limit of 2.
 - Acceptance: signed sample payload tests for every event type; an invalid signature returns 401 and enqueues nothing; p95 handler time under 300 ms; duplicate deliveries processed once.
 
 ### DC-005 Static IP check

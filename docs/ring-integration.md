@@ -74,9 +74,11 @@ Access tokens last about 4 hours. `getValidToken` refreshes one when it's within
 
 ## Webhooks
 
-`POST /webhooks/ring` verifies the signature over the raw bytes, then records `meta.request_id` with a conditional put, so a duplicate delivery is skipped even across Lambda instances. Today the event is handled before the 200 response, because work scheduled after responding may never run on Lambda. If handling fails, the request ID is released and the endpoint answers 500 so Ring retries. The visit pipeline moves this work onto an SQS queue (DC-004).
+`POST /webhooks/ring` verifies the signature over the raw bytes, puts the event on an SQS FIFO queue, and answers 200. If queueing fails or takes too long, it answers 500 so Ring retries. The worker (`backend/src/eventWorker.js`) then handles events one at a time per device, or per account for events that aren't about a device.
 
-On `app_integration_removed` (the customer removed DoorCheck in Ring My Apps), Ring has already revoked the tokens, so the handler deletes everything stored for that customer: the claimed token, the user record, any sign-in code, and any unclaimed token.
+The worker records `meta.request_id` after the work is done, so a repeated delivery is skipped but a crashed attempt runs again. A failed event is retried every 30 seconds, and after four tries it moves to the dead-letter queue, where it's kept for up to 4 days. Events for accounts that aren't linked are dropped.
+
+On `app_integration_removed` (the customer removed DoorCheck in Ring My Apps), Ring has already revoked the tokens, so the handler deletes everything stored for that customer: the claimed token, the saved plan, the user record, any sign-in code, and any unclaimed token.
 
 ## Stored data (today)
 
@@ -84,6 +86,7 @@ On `app_integration_removed` (the customer removed DoorCheck in Ring My Apps), R
 | --- | --- | --- | --- |
 | Unclaimed token | `UNCLAIMED#<accountId>` | `TOKEN` | `status=UNCLAIMED`, 15-minute TTL |
 | Claimed token | `USER#<userId>` | `TOKEN` | `status=CLAIMED` |
+| Plan | `USER#<userId>` | `PLAN` | Subscription status from Ring; missing means "ask Ring" |
 | App user | `EMAIL#<email>` | `USER` | DoorCheck's side of the link |
 | Sign-in code | `PASSCODE#<email>` | `CODE` | 6-digit code, 10-minute expiry + TTL |
 | Webhook seen | `WEBHOOK#<request_id>` | `SEEN` | Dedupe record, 24-hour TTL |
@@ -112,7 +115,8 @@ Still to build for DoorCheck: notification preferences, the weekly summary, and 
 - **Sessions:** add CSRF tokens for state-changing requests and a server-side revocation store. To sign everyone out, set `SESSION_SECRET` and change it.
 - **Sign-in codes:** add per-IP rate limiting (API Gateway throttling or WAF).
 - **IAM:** scope the SES policy to the verified identity and review the DynamoDB grant.
-- **Webhook work on a queue** with a dead-letter queue (DC-004).
+- **Dead-letter queue alarm**, so a failed event gets noticed.
+- **Lambda concurrency:** new AWS accounts can only run 10 at once. Ask AWS for more.
 - **Daily token refresh** for every linked household, through `getValidToken` so it shares the lock (DC-006). Ring requires production apps to refresh proactively.
 - **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.
