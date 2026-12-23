@@ -59,7 +59,7 @@ Status: done (`backend/src/renewal.js`)
 
 ### DC-010 Household setup
 Status: done on staging (`doorcheck/household.js`, `routes/household.js`, `setupPage.js`)
-- [x] Parent name, nickname, phone, time zone (suggested from the doorbell's state), and whether there's an Echo. The same page edits them later.
+- [x] Parent name, nickname, phone, time zone (suggested from the doorbell's state). The Echo question was removed with D-032. The same page edits them later.
 - [x] Doorbell selection: only devices with `button_press.supported: true`, up to 5 at one home. Other devices are listed with the reason.
 - [x] The account owner is the first person to alert (D-028).
 - [x] Presses on doorbells that weren't picked are ignored.
@@ -90,7 +90,7 @@ Status: done (`routes/visitors.js`, `visitorsPage.js`)
 Status: done
 - Presses start or join visits from the queue (`backend/src/visitFlow.js`), and a Step Functions run per visit does the timed steps.
 - Every message is recorded on the visit's timeline and sent from there (family: DC-015, parent: DC-021).
-- Staging has a pretend Echo at `#/test/echo`: a made-up family, a test press, the parent's messages spoken by the browser, and each family member's alerts. DC-010 replaces the made-up family.
+- Staging has a pretend Echo at `#/test/echo`: a made-up family, a test press, and each family member's alerts. It speaks the parent's messages only for a home with an Echo. DC-010 replaces the made-up family.
 - `backend/test/visitFlow.test.js` drives every path. A no-answer visit with a late answer was also run on staging.
 - Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
 
@@ -115,9 +115,9 @@ Status: in progress
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays
-Status: in progress
+Status: done
 - Done: answers through the visit link; first answer wins, even at the same moment; the parent and the other members are told on the timeline.
-- Left: speak the answer to the parent (DC-021).
+- Speaking the answer to the parent moved to DC-021, which is not in v1 (D-032).
 - Acceptance: two members tapping at once yields one decision and a clear message to the second.
 
 ## M2 Parent side and pilot (Jan 11 to Jan 24)
@@ -128,7 +128,7 @@ Status: blocked (not in v1, D-020)
 - Acceptance: a real call reads each message with the right names; failures are logged and retried once.
 
 ### DC-021 Alexa smart home skill
-Status: todo
+Status: not in v1 (D-032)
 - Blocker: a US smart home skill's Lambda has to be in us-east-1. The Alexa console refuses a us-east-2 function (tried Dec 22, 2026), and the current AWS account only allows us-east-2. Only a small forwarding Lambda needs us-east-1; everything else, including ChangeReports, can stay where it is. It needs a standard AWS account.
 - Private development skill created. No endpoint yet.
 - Done: a ring after an answer is a new visit (D-031), so "it's fine to open" never covers the next person.
@@ -138,7 +138,7 @@ Status: todo
 - Acceptance: with a test routine on a real Echo, a press makes the Echo speak within 5 seconds; disabling the skill cleans up the link.
 
 ### DC-022 Alexa setup guide
-Status: todo
+Status: not in v1 (D-032)
 - Step-by-step page with screenshots for creating the four routines on the parent's Echo, phrases from `alexaPhrases()` with copy buttons, and a "Send test" button per sensor.
 - Acceptance: someone who has never made a routine finishes in under 10 minutes (time it in the pilot).
 
@@ -175,8 +175,10 @@ Status: todo
 - Acceptance: a pilot family completes setup unaided in under 10 minutes.
 
 ### DC-033 Privacy, deletion, support
-Status: todo
+Status: in progress
 - In-app delete with confirmation; full deletion on unlink, backups included; public privacy policy, data deletion policy, abuse report link, support page.
+- Done: public `/privacy`, `/terms`, and `/support` pages (`backend/src/routes/policies.js`), linked from the bottom of every page. The contact address is `SUPPORT_EMAIL`. In-app deletion covers the household, visits, photos, links, and Ring tokens, and there are no backups.
+- Left: Ring asks for an audit log of deletion requests; today it's a log line kept for 30 days. Add the page addresses to the listing.
 - Acceptance: a deletion test proves no household data remains (tables, S3, logs scrubbed of personal data).
 
 ### DC-034 Listing assets
@@ -191,7 +193,7 @@ Status: todo
 
 ### DC-036 Production and submission
 Status: todo
-- Lock price ($7.99/month per location, 7-day trial); finish billing setup; deploy prod; validate production settings; submit the app with reviewer notes; submit the Alexa skill for certification.
+- Lock price ($7.99/month per location, 7-day trial); finish billing setup; deploy prod; validate production settings; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
 
 ## M4 Launch and growth (Jan 15 to May 1)

@@ -18,6 +18,7 @@ dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 const PLACEHOLDERS: Record<string, string> = {
   RING_CLIENT_ID: "your_client_id",
   SES_FROM_EMAIL: "noreply@your-verified-domain.com",
+  SUPPORT_EMAIL: "support@your-domain.com",
 };
 
 const app = new cdk.App();
@@ -31,6 +32,7 @@ new DoorCheckStack(app, `DoorCheck-${stage}`, {
   stage,
   ringClientId: requireEnv("RING_CLIENT_ID"),
   sesFromEmail: requireEnv("SES_FROM_EMAIL"),
+  supportEmail: requireEnv("SUPPORT_EMAIL"),
 });
 
 // Which copy of the app to deploy. Staging and prod get separate stacks,

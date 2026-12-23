@@ -14,6 +14,7 @@ import { householdRouter } from "./routes/household.js";
 import { visitsRouter } from "./routes/visits.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { echoTestRouter } from "./routes/echoTest.js";
+import { policiesRouter } from "./routes/policies.js";
 import { cookieParser } from "./session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +29,7 @@ export function createApp() {
     clientSecret: process.env.RING_CLIENT_SECRET,
     signingKey: process.env.RING_HMAC_SIGNING_KEY,
     frontendUrl: process.env.FRONTEND_URL || "",
+    supportEmail: process.env.SUPPORT_EMAIL || "SUPPORT_EMAIL is not set",
   };
 
   const app = express();
@@ -53,6 +55,7 @@ export function createApp() {
   app.use(visitorsRouter());
   app.use(visitsRouter(config));
   app.use(notificationsRouter());
+  app.use(policiesRouter(config));
   if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter(config));
 
   // Serve the built SPA (frontend/dist) when present, with a history fallback.

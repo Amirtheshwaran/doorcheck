@@ -8,7 +8,7 @@ How the parts adapted from Ring's Watchtower sample work today: account linking,
 | --- | --- | --- |
 | `npm run deploy` fails with `This stack uses assets... requires bootstrapping` | The AWS account and region haven't been CDK-bootstrapped | Run `npm run bootstrap` once, then deploy again |
 | Deploy says `... is still the example value from .env.example` | `.env` still has a placeholder | Replace it in `.env`, then deploy again |
-| Deploy says `Missing RING_CLIENT_ID` (or another variable) | `.env` isn't filled in | Copy `.env.example` to `.env` and set `RING_CLIENT_ID`, `RING_CLIENT_SECRET`, `RING_HMAC_SIGNING_KEY`, `SES_FROM_EMAIL` |
+| Deploy says `Missing RING_CLIENT_ID` (or another variable) | `.env` isn't filled in | Copy `.env.example` to `.env` and set `RING_CLIENT_ID`, `RING_CLIENT_SECRET`, `RING_HMAC_SIGNING_KEY`, `SES_FROM_EMAIL`, `SUPPORT_EMAIL` |
 | Sign-in code email never arrives | SES is in the sandbox (verified recipients only), or `SES_FROM_EMAIL` isn't verified | Verify the sender and recipient in SES, or request SES production access |
 | Account linking fails, or "This link is missing information" | The Account Link or Token Exchange URL in the Ring console doesn't match the deployed stage, or the HMAC signing key differs | Re-copy the four stack outputs into the console and confirm `RING_HMAC_SIGNING_KEY` matches the app |
 | Live view says it isn't available, or keeps connecting | The camera is offline, the browser blocked WebRTC, or Ring rate-limited the WHEP handshake | Check the device in the Ring app, press **Reconnect**, and make sure no extension or VPN blocks WebRTC |

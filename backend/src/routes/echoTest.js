@@ -35,7 +35,7 @@ const TEST_FAMILY = {
   test: true,
   parent: { name: "Rose", phone: "+12025550143" }, // a number set aside for fiction
   timeZone: "America/New_York",
-  hasEcho: true,
+  hasEcho: false, // like every home in v1 (D-032)
   alertEveryone: false,
   members: [
     { id: "maya", name: "Maya", pronoun: "she", order: 1, expectedAlerts: true },

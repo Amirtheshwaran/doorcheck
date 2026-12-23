@@ -15,6 +15,9 @@ export default defineConfig({
       "/oauth": backend,
       "/ring": backend,
       "/webhooks": backend,
+      "/privacy": backend,
+      "/terms": backend,
+      "/support": backend,
     },
   },
   build: {

@@ -5,13 +5,14 @@
 | Piece | State |
 | --- | --- |
 | Ring account linking, sign-in, devices, live view | Working (adapted from Ring's Watchtower sample) |
-| Webhook receiver, event queue, and worker | Working. Subscription events update the saved plan; other events are only logged for now |
-| Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
+| Webhook receiver, event queue, and worker | Working. Presses start or join visits, motion is added to the open visit, and subscription events update the saved plan. Other events are only logged |
+| Visit logic (`backend/src/doorcheck/`) | Built, used by the visit pipeline (`visitFlow.js`) |
 | Household setup: doorbells, parent details, owner as first member | Built (`backend/src/doorcheck/household.js`, `routes/household.js`) |
 | Family circle: invitations, alert order, member settings | Built, except removing members (`backend/src/doorcheck/family.js`, `routes/family.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
-| Alexa skill, family app | Not started (see `BACKLOG.md`) |
+| Public privacy, terms, and support pages | Built (`backend/src/routes/policies.js`) |
+| Alexa skill | Not in v1 (D-032) |
 | Infra | One stack per stage: HTTP API, five Lambdas (API, worker, visit timer, photos, daily link renewal), Step Functions, SQS FIFO queue with a DLQ, S3, DynamoDB, log groups |
 
 ## Target design
@@ -107,7 +108,7 @@ Items DoorCheck adds:
 
 Events find their household through the linked Ring account, so no index on `deviceId` is needed while each user has one household.
 
-## Alexa skill
+## Alexa skill (not in v1, D-032)
 
 - Smart home skill, Lambda in us-east-1 (the region Alexa's docs list for US English). The main stack runs in us-east-2, so this is a separate stack.
 - Account linking: OAuth 2.0 authorization code flow into DoorCheck. Pick Amazon Cognito or a minimal authorize/token endpoint in DC-021 and log the choice.

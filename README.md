@@ -1,6 +1,6 @@
 # DoorCheck
 
-DoorCheck is a Ring Appstore app for families of older adults. When someone rings a parent's Ring Video Doorbell and nobody is expected, the parent hears a calm "please wait" through Alexa. The family sees who's there and answers in one tap: **OK to open** or **Don't open**.
+DoorCheck is a Ring Appstore app for families of older adults. When someone rings a parent's Ring Video Doorbell and nobody is expected, the family gets an alert, sees who's there, and calls the parent. One tap, **OK to open** or **Don't open**, tells the rest of the family it's handled.
 
 DoorCheck is a second check before the door opens. It doesn't identify visitors, and it isn't a security system or an emergency service.
 
@@ -8,16 +8,17 @@ DoorCheck is a second check before the door opens. It doesn't identify visitors,
 
 Version 0.1.0, in development for the Ring App Challenge.
 
-- **Working:** passwordless Ring account linking, signed and deduplicated webhooks, token refresh, live view, email-code sign-in, and in-app data deletion. These come from Ring's Watchtower sample app, adapted for DoorCheck.
-- **Built and tested, not wired in yet:** visitor windows, visit rules, every message's exact wording, and signed alert links (`backend/src/doorcheck/`).
-- **Next:** the visit pipeline (queue, timers, notifications, Alexa) and the family app. See [docs/BACKLOG.md](docs/BACKLOG.md).
+- **From Ring's Watchtower sample app, adapted for DoorCheck:** passwordless Ring account linking, signed and deduplicated webhooks, live view, email-code sign-in, and in-app data deletion.
+- **Built for DoorCheck:** household setup, family invitations, visitor windows, push and email alerts, photos, the visit page, and daily token refresh.
+- **Not in v1:** Alexa announcements (D-032 in [docs/DECISIONS.md](docs/DECISIONS.md)).
+- **Next:** See [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## How it works
 
 1. Someone presses the doorbell, and Ring sends DoorCheck a `button_press` webhook.
 2. DoorCheck checks the family's visitor windows for that time.
-3. If nobody's expected, the parent hears a short message and the family gets a notification with the snapshot, live view, and two buttons.
-4. The first family answer is relayed back to the parent.
+3. If nobody's expected, the family gets a notification. It opens a page with the photo, live view, a call button, and two answers.
+4. The first answer goes to the rest of the family, and whoever answered calls the parent.
 
 The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -47,7 +48,7 @@ The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the des
    npm test
    ```
 2. **Create the Ring app.** In the [Ring Developer Console](https://developer.amazon.com/ring/console/apps), create an app and save the Client ID, Client Secret, and HMAC signing key right away. Ring shows them once.
-3. **Configure.** Copy `.env.example` to `.env` and fill in the Ring values and `SES_FROM_EMAIL`. Leave `DOORCHECK_STAGE=staging` for now.
+3. **Configure.** Copy `.env.example` to `.env` and fill in the Ring values, `SES_FROM_EMAIL`, and `SUPPORT_EMAIL`. Leave `DOORCHECK_STAGE=staging` for now.
 4. **Deploy.**
    ```bash
    npm run bootstrap   # once per AWS account and region

@@ -202,8 +202,8 @@ export function renderVisitorsPage(app) {
   function draw() {
     const { parent, timeZone, windows, today, pausedUntil } = schedule;
     $("#intro").textContent = windows.length
-      ? `DoorCheck goes by the time, not by who's there. If anyone rings ${parent}'s doorbell during these visits, ${parent} isn't told to wait and nobody gets the usual alert.`
-      : `Add the visits you're expecting, like a home aide. When someone rings ${parent}'s doorbell at that time, ${parent} isn't told to wait and nobody gets the usual alert.`;
+      ? `DoorCheck goes by the time, not by who's there. If anyone rings ${parent}'s doorbell during these visits, nobody gets the usual alert.`
+      : `Add the visits you're expecting, like a home aide. When someone rings ${parent}'s doorbell at that time, nobody gets the usual alert.`;
     $("#zone").textContent = `Times are on the clock at ${parent}'s home (${zoneName(timeZone)}).`;
     $("#windows").hidden = !windows.length;
     $("#windows").innerHTML = windows.map(windowCard).join("");
@@ -221,7 +221,7 @@ export function renderVisitorsPage(app) {
     $("#pause").innerHTML = pausedUntil
       ? `<p class="warning">Alerts are paused until ${escapeHtml(formatMoment(pausedUntil, timeZone))}. If someone rings, nobody is told.</p>
          <button type="button" data-pause="">Turn alerts back on</button>`
-      : `<p>While alerts are paused, ${escapeHtml(parent)} isn't told to wait and your family isn't alerted.</p>
+      : `<p>While alerts are paused, nobody is told when someone rings.</p>
          <div class="answers">
            <button type="button" class="ghost" data-pause="1h">For 1 hour</button>
            <button type="button" class="ghost" data-pause="4h">For 4 hours</button>

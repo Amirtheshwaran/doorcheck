@@ -6,9 +6,10 @@ Instructions for coding agents working in this repo. The same rules apply to peo
 
 When someone rings an older adult's Ring Video Doorbell and nobody is expected, DoorCheck:
 
-1. Tells the parent to wait, through an Alexa announcement.
-2. Sends the family a snapshot, a live view link, and two choices: OK to open or Don't open.
-3. Relays the first answer back to the parent.
+1. Alerts the family, with a photo, live view, and a button to call the parent.
+2. Gives them two choices: OK to open or Don't open. The first answer goes to the rest of the family.
+
+Telling the parent to wait through Alexa isn't in v1 (D-032). The code for it stays, switched off by `hasEcho`.
 
 Expected visitors are time windows the family sets ("Home aide, Tue and Thu, 9:30 to 10:30"). DoorCheck never identifies who is at the door.
 

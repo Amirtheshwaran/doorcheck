@@ -30,7 +30,6 @@ const FIELDS = {
   nickname: { too_long: "Use 40 characters or fewer." },
   phone: { invalid: "Enter a full phone number, like (202) 555-0143, or leave it empty." },
   timeZone: { required: "Pick their time zone.", invalid: "Pick a time zone from the list." },
-  channel: { required: "Pick yes or no." },
   yourName: { required: "Enter your first name.", too_long: "Use 40 characters or fewer." },
   pronoun: { required: "Pick one." },
 };
@@ -177,7 +176,7 @@ export function renderSetupPage(app) {
           <legend>Who lives there?</legend>
           ${text("parentName", "Their first name", parent.name, "", 'autocomplete="off" required')}
           ${text("nickname", "What you call them (optional)", parent.nickname, "Like Mom or Grandpa. Messages use this instead of their name.", 'autocomplete="off"')}
-          ${text("phone", "Their phone number (optional)", localPhone(parent.phone), "Adds a Call button to your alerts. DoorCheck never calls or texts them.", 'type="tel" autocomplete="off"')}
+          ${text("phone", "Their phone number (optional)", localPhone(parent.phone), "Adds a Call button to your alerts, so you can tell them whether to open the door. DoorCheck never calls or texts them.", 'type="tel" autocomplete="off"')}
           <div class="field">
             <label for="timeZone">Their time zone</label>
             ${hint("timeZone", "Filled in from your doorbell's state when we can. Check that it's right.")}
@@ -187,14 +186,6 @@ export function renderSetupPage(app) {
             </select>
             ${error("timeZone")}
           </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Is there an Amazon Echo in their home?</legend>
-          ${option("radio", "channel", "alexa", "Yes", parent.channel === "alexa")}
-          ${option("radio", "channel", "none", "No", parent.channel === "none")}
-          ${error("channel")}
-          <p class="field-hint" id="echoNote" role="status"></p>
         </fieldset>
 
         <fieldset>
@@ -231,21 +222,10 @@ export function renderSetupPage(app) {
       const [first] = checkedValues("doorbells");
       zone.value = doorbells.find((d) => d.id === first)?.timeZone ?? "";
     }
-    function explainEcho() {
-      const [channel] = checkedValues("channel");
-      $("#echoNote").textContent =
-        channel && !(channel === "alexa" && household?.hasEcho)
-          ? channel === "alexa"
-            ? "Spoken messages on Echo aren't ready yet. Until they are, your alerts will ask you to call."
-            : "Nobody will be told to wait automatically. Your alerts will ask you to call."
-          : "";
-    }
     suggestZone();
-    explainEcho();
     zone.addEventListener("change", () => (zonePicked = true));
     form.addEventListener("change", (e) => {
       if (e.target.name === "doorbells") suggestZone();
-      if (e.target.name === "channel") explainEcho();
     });
 
     function showErrors(fields) {
@@ -276,7 +256,7 @@ export function renderSetupPage(app) {
             name: value("parentName"),
             nickname: value("nickname"),
             phone: value("phone"),
-            channel: checkedValues("channel")[0],
+            channel: "none", // Alexa isn't in v1 (D-032)
           },
           timeZone: value("timeZone"),
           you: { name: value("yourName"), pronoun: value("pronoun") },
@@ -297,14 +277,14 @@ export function renderSetupPage(app) {
     });
   }
 
-  function showDone({ parent, hasEcho, doorbells, you, notifyLink }) {
+  function showDone({ parent, doorbells, you, notifyLink }) {
     const name = parent.nickname || parent.name;
     const steps = [
       `DoorCheck is watching ${doorbells.map((d) => d.name).join(" and ")}.`,
       you.email && you.emailAlerts
         ? `When someone rings, we'll email you at ${you.email}. Turn on notifications to hear about it sooner.`
         : "Alert emails are off, so make sure notifications are on. Otherwise DoorCheck can't reach you.",
-      ...(hasEcho ? [] : [`${name} won't be told to wait automatically, so call them when you get an alert.`]),
+      `DoorCheck doesn't talk to ${name}. When you get an alert, call them.`,
     ];
     show(`
       ${message("Your details are saved")}

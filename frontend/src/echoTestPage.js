@@ -5,12 +5,12 @@ const POLL_MS = 1500;
 const LINK = /\/#\/visit\?t=\S+/;
 
 /**
- * Staging only: a pretend Echo. Speaks what the parent's Echo would say and
- * lists the alerts each family member would get. Returns a function that stops it.
+ * Staging only: a test doorbell. Lists the alerts each family member would get
+ * and, for a home with an Echo, speaks what the Echo would say. Returns a function that stops it.
  */
 export function renderEchoTestPage(app) {
   app.innerHTML = `
-    <header class="topbar"><h1>Pretend Echo</h1></header>
+    <header class="topbar"><h1>Test doorbell</h1></header>
     <main class="echo-test">
       <div class="card">
         <label for="scenario">When someone rings, they are</label>
@@ -20,16 +20,16 @@ export function renderEchoTestPage(app) {
           <option value="paused">Ignored, alerts are paused</option>
         </select>
         <div class="answers">
-          <button type="button" id="start">Start listening</button>
+          <button type="button" id="start">Start</button>
           <button type="button" id="ring" class="ghost" disabled>Ring the doorbell</button>
         </div>
-        <p id="echoStatus" role="status">Select Start listening to turn the voice on.</p>
+        <p id="echoStatus" role="status">Select Start to use the made-up family.</p>
         <p id="actionError" class="error" role="alert"></p>
         <p id="echoError" class="error" role="status"></p>
       </div>
       <div class="card">
         <h2>Real alerts</h2>
-        <p id="phones">Select Start listening first.</p>
+        <p id="phones">Select Start first.</p>
         <label for="email">Maya's email, for alerts and her setup link</label>
         <input id="email" type="email" autocomplete="email" placeholder="you@example.com" />
         <div class="answers">
@@ -37,7 +37,7 @@ export function renderEchoTestPage(app) {
         </div>
         <p id="emailStatus" role="status"></p>
       </div>
-      <section><h2>The Echo says</h2><ol id="spoken" class="messages"></ol></section>
+      <section id="echo" hidden><h2>The Echo says</h2><ol id="spoken" class="messages"></ol></section>
       <section><h2>Family phones</h2><ol id="alerts" class="messages"></ol></section>
     </main>`;
 
@@ -64,6 +64,7 @@ export function renderEchoTestPage(app) {
     item.innerHTML =
       `<span class="time">${escapeHtml(time)}</span> ${who}${escapeHtml(message.text.replace(LINK, "").trim())}` +
       (link ? ` <a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open visit page</a>` : "");
+    if (message.to === "parent") $("echo").hidden = false;
     $(message.to === "parent" ? "spoken" : "alerts").prepend(item);
   }
 
@@ -119,7 +120,7 @@ export function renderEchoTestPage(app) {
       await setTestFamily($("scenario").value, email || (emailLoaded ? null : undefined));
     } catch (err) {
       if (err.code !== "real_household") throw err;
-      $("echoStatus").textContent = "Listening. Rings go to this account's own household.";
+      $("echoStatus").textContent = "Ready. Rings go to this account's own household.";
     }
     familySaved = true;
   }
@@ -127,8 +128,7 @@ export function renderEchoTestPage(app) {
   // Browsers only allow speech after a click, so listening starts with one.
   $("start").addEventListener("click", () => {
     listening = true;
-    speak("Pretend Echo is listening.");
-    $("echoStatus").textContent = "Listening. Keep this tab open.";
+    $("echoStatus").textContent = "Ready. Keep this tab open.";
     run(saveFamily);
   });
   $("scenario").addEventListener("change", () => listening && run(saveFamily));
