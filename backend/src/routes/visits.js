@@ -1,7 +1,7 @@
 import express from "express";
 import { DECISIONS, isOver } from "../doorcheck/visits.js";
 import { visitHistory } from "../doorcheck/history.js";
-import { isPhone, parentName } from "../doorcheck/household.js";
+import { OWNER_ID, isPhone, parentName } from "../doorcheck/household.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { formatClockTime } from "../doorcheck/time.js";
 import { readVisitToken, visitLinkKey } from "../doorcheck/visitLinks.js";
@@ -137,6 +137,7 @@ async function view(visit, household, memberId) {
     time: formatClockTime(visit.firstRingAt, household.timeZone),
     rings: visit.rings,
     late: visit.late,
+    testBy: visit.isTest ? (household.members.find((m) => m.id === OWNER_ID)?.name ?? "your family") : null,
     windowLabel: visit.windowLabel,
     photo: status === "ready" ? { status, url: await photoLink(photo.key) } : { status },
     closed: isOver(visit, Date.now()),

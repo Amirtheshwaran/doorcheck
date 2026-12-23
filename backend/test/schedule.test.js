@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyRing,
+  nextExpected,
   validateWindow,
   validateWindows,
   snoozeUntil,
@@ -180,4 +181,17 @@ test("when clocks go back, a one-time window lasts until its end time comes arou
   assert.equal(classifyRing(second110, home).status, "expected");
   assert.equal(currentWindows(home, second110).length, 1);
   assert.equal(currentWindows(home, Date.parse("2027-11-07T06:30:00Z")).length, 0);
+});
+
+test("the next expected visit is the one going on now, or the first to start within a week", () => {
+  const timeZone = "America/New_York";
+  const tuesdayNoon = Date.parse("2027-01-12T17:00:00Z");
+  const aide = { label: "Aide", type: "weekly", days: [2], start: "09:30", end: "10:30" };
+  const plumber = { label: "Plumber", type: "once", date: "2027-01-14", start: "13:00", end: "15:00" };
+  const next = (windows, at = tuesdayNoon) => nextExpected({ windows, timeZone }, at);
+  assert.deepEqual(next([aide, plumber]), { label: "Plumber", startsAt: Date.parse("2027-01-14T18:00:00Z") });
+  assert.deepEqual(next([aide]), { label: "Aide", startsAt: Date.parse("2027-01-19T14:30:00Z") });
+  assert.deepEqual(next([aide], Date.parse("2027-01-12T15:00:00Z")), { label: "Aide", startsAt: null });
+  assert.equal(next([]), null);
+  assert.equal(next([{ ...plumber, date: "2027-02-14" }]), null);
 });

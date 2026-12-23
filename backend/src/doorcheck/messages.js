@@ -97,13 +97,19 @@ export function alexaPhrases(members) {
  * keys: FAMILY_ALERT, FAMILY_LATE, FAMILY_EXPECTED, FAMILY_ANSWERED, FAMILY_NO_ANSWER
  *
  * fields: { parent, at (epoch ms), timeZone, link, windowLabel, member, decision,
- *           parentNotTold (true for homes without an Echo) }
+ *           parentNotTold (true for homes without an Echo),
+ *           isTest and owner (that person is trying it out, 4.8) }
  */
 export function familyMessage(key, fields = {}) {
-  const { parent, at, timeZone, link, windowLabel, member, decision, parentNotTold } = fields;
+  const { parent, at, timeZone, link, windowLabel, member, decision, parentNotTold, isTest, owner } = fields;
   const time = () => formatClockTime(required(at, "at"), required(timeZone, "timeZone"));
 
   const callNow = () => (parentNotTold ? ` ${parent} hasn't been told to wait. Call them now.` : "");
+
+  if (isTest && key === "FAMILY_ALERT") {
+    return `${possessive(required(parent, "parent"))} doorbell rang at ${time()}. It's probably the test ${required(owner, "owner")} started. If you don't know who it is, call ${parent} now. See who's there: ${required(link, "link")}`;
+  }
+  if (isTest && key === "FAMILY_NO_ANSWER") return `Nobody has answered the test ring yet. ${required(link, "link")}`;
 
   switch (key) {
     case "FAMILY_ALERT":
@@ -115,7 +121,7 @@ export function familyMessage(key, fields = {}) {
     case "FAMILY_ANSWERED": {
       const label = DECISION_LABELS[decision];
       if (!label) throw new Error(`unknown decision: ${decision}`);
-      return `${required(member, "member")} answered the ${time()} ring: ${label}.`;
+      return `${required(member, "member")} answered the ${time()} ${isTest ? "test " : ""}ring: ${label}.`;
     }
     case "FAMILY_NO_ANSWER":
       return `Nobody has answered for ${required(parent, "parent")} yet.${callNow()} ${required(link, "link")}`;
@@ -125,8 +131,9 @@ export function familyMessage(key, fields = {}) {
 }
 
 /** The title of a family notification, and the subject of the email. */
-export function alertTitle(key, { parent } = {}) {
+export function alertTitle(key, { parent, isTest } = {}) {
   required(parent, "parent");
+  if (isTest) return `Test: ${alertTitle(key, { parent })}`;
   switch (key) {
     case "FAMILY_ALERT":
       return `Someone's at ${possessive(parent)} door`;

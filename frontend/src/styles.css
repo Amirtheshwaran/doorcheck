@@ -687,3 +687,23 @@ button.ghost {
 /* Links under every page */
 .site-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; padding: 24px 20px; }
 .site-links a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; color: var(--link); }
+
+/* Home */
+main > h2 { margin: 0 0 14px; }
+.wall-head h3 { margin: 0; font-size: 20px; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; gap: 18px; margin-bottom: 26px; }
+.panel { padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
+.panel h3 { margin: 0 0 6px; font-size: 20px; }
+.panel p { margin: 0 0 12px; color: #a5aebc; }
+.steps, .today { list-style: none; margin: 0 0 16px; padding: 0; }
+.steps li { display: flex; gap: 12px; padding: 6px 0; }
+.steps li > div { min-width: 0; }
+.steps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-weight: 600; }
+.steps p { margin: 0; }
+.step-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 8px; border: 2px solid var(--field); border-radius: 50%; }
+.step-mark.done { border-color: #15803d; background: #15803d; color: #fff; }
+.today li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
+.today li span:first-child { flex: 0 0 84px; color: #a5aebc; }
+.card h3 { margin: 24px 0 6px; font-size: 20px; }
+.plain-list { margin: 0; padding-left: 24px; line-height: 1.5; }
+.plain-list li { padding: 4px 0; }

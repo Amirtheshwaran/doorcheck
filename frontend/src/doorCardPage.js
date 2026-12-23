@@ -1,5 +1,6 @@
 import { fetchFamily } from "./api.js";
 import { CASH_RULE, cardPhone, waitLine } from "./doorCard.js";
+import { CARD_PRINTED_KEY, remember } from "./homePage.js";
 import { escapeHtml } from "./html.js";
 
 const MAX_PT = 36;
@@ -12,7 +13,7 @@ const WRONG_NUMBER = "Enter a full phone number, like (202) 555-0143, or leave i
  */
 export function renderDoorCardPage(app) {
   app.innerHTML = `
-    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Dashboard</a></header>
+    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Home</a></header>
     <main class="center stack">
       <div class="card setup no-print">
         <h2 tabindex="-1">Door card</h2>
@@ -39,7 +40,7 @@ export function renderDoorCardPage(app) {
       }
       $("#doorCardForm").innerHTML = `<p class="error" role="alert">${
         err.status === 401
-          ? "You've been signed out. Open the dashboard to sign in again."
+          ? "You've been signed out. Open the Home page to sign in again."
           : "Couldn't load your family. Check your internet connection and try again."
       }</p><button type="button" id="again">Try again</button>`;
       $("#again").addEventListener("click", reload);
@@ -155,7 +156,9 @@ export function renderDoorCardPage(app) {
     const wrong = people.find((p) => p.phone === null);
     if (wrong) return $(`#phone${wrong.i}`).focus();
     $("#printError").textContent = problem(people);
-    if (!problem(people)) window.print();
+    if (problem(people)) return;
+    remember(CARD_PRINTED_KEY);
+    window.print();
   }
 
   // Home Screen apps on iPhone have no print dialog, and window.print() does nothing there.

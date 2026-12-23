@@ -170,17 +170,21 @@ function visitHtml(visit) {
   const parent = escapeHtml(visit.parent);
   const lines = [`<h2>Someone's at ${parent}'s door</h2>`];
   const rings = visit.rings > 1 ? ` They rang ${visit.rings} times.` : "";
-  const expected = visit.windowLabel
-    ? `This is during ${escapeHtml(visit.windowLabel)}'s window.`
-    : "Nobody's expected.";
+  const expected = visit.testBy
+    ? `It's probably the test ${escapeHtml(visit.testBy)} started.`
+    : visit.windowLabel
+      ? `This is during ${escapeHtml(visit.windowLabel)}'s window.`
+      : "Nobody's expected.";
   lines.push(`<p>Rang at ${escapeHtml(visit.time)}.${rings} ${expected}</p>`);
 
   if (visit.answer) {
     const who = visit.answer.byYou ? "You" : escapeHtml(visit.answer.by);
     lines.push(`<p class="answered">${who} answered: <strong>${escapeHtml(visit.answer.label)}</strong></p>`);
-    if (!visit.parentHears && visit.answer.byYou) lines.push(`<p>Call ${parent} now to pass this on.</p>`);
+    if (!visit.parentHears && visit.answer.byYou) lines.push(`<p>${visit.testBy ? "If it wasn't the test, call" : "Call"} ${parent} now to pass this on.</p>`);
   } else if (visit.closed) {
     lines.push(`<p class="answered">This visit has ended. Call ${parent} if you're worried.</p>`);
+  } else if (visit.testBy) {
+    lines.push(`<p>If you don't know who it is, call ${parent} now. Otherwise, choose an answer to try it out.</p>`);
   } else if (!visit.parentHears && !visit.windowLabel) {
     lines.push(`<p>${parent} hasn't been told to wait. Call them now.</p>`);
   }

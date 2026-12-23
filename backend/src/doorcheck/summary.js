@@ -99,7 +99,8 @@ export function expectedNextWeek(windows = [], date) {
 export function summaryEmail({ household, visits, week, link, now }) {
   const { timeZone } = household;
   const parent = parentName(household);
-  const stats = weekStats(visits, now);
+  const stats = weekStats(visits.filter((v) => !v.isTest), now);
+  const onlyTests = !stats.rings && visits.length > 0;
   const list = (lines) => lines.map((line) => `- ${line}`).join("\n");
   const sections = [];
 
@@ -116,6 +117,8 @@ export function summaryEmail({ household, visits, week, link, now }) {
         ...(stats.paused ? [`${stats.paused} while alerts were paused`] : []),
       ])
     );
+  } else if (onlyTests) {
+    sections.push(`Nobody rang ${parent}'s doorbell, apart from your family's test.`);
   } else {
     sections.push(`DoorCheck didn't get any rings from ${parent}'s doorbell. If that seems wrong, check in the Ring app that it's online.`);
   }
@@ -145,6 +148,6 @@ export function summaryEmail({ household, visits, week, link, now }) {
   sections.push(`Stay safe\n${TIPS[weekNumber % TIPS.length](parent)}`);
   sections.push(`Times are on the clock at ${parent}'s home.\nTo stop this email or change your alerts, open this link in the next 7 days: ${link}\nIt's only for you, so don't forward this email.`);
 
-  const count = stats.rings ? `${plural(stats.rings, "ring")}, ${stats.unexpected} unexpected` : "no rings";
+  const count = stats.rings ? `${plural(stats.rings, "ring")}, ${stats.unexpected} unexpected` : onlyTests ? "only a test ring" : "no rings";
   return { subject: `${parent}'s door this week: ${count}`, text: sections.join("\n\n") };
 }

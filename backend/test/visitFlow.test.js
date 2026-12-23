@@ -1,5 +1,6 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { ownersTurn, testResult } from "../src/doorcheck/testRing.js";
 import crypto from "node:crypto";
 import { LambdaClient } from "@aws-sdk/client-lambda";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -99,12 +100,12 @@ async function fakeDynamo(command) {
       items.delete(keyOf(input.Key));
       return {};
     case "QueryCommand": {
-      const { ":pk": pk, ":sk": sk = "", ":a": account } = input.ExpressionAttributeValues;
+      const { ":pk": pk, ":sk": sk = "", ":a": account, ":from": from = "", ":to": to = "~" } = input.ExpressionAttributeValues;
       if (account) {
         return { Items: [...items.values()].filter((i) => i.status === "CLAIMED" && i.accountId === account) };
       }
       const found = [...items.values()]
-        .filter((i) => i.PK === pk && i.SK.startsWith(sk))
+        .filter((i) => i.PK === pk && i.SK.startsWith(sk) && i.SK >= from && i.SK <= to)
         .sort((a, b) => (a.SK < b.SK ? -1 : 1));
       if (input.ScanIndexForward === false) found.reverse();
       return { Items: copy(found.slice(0, input.Limit)) };
@@ -2019,4 +2020,178 @@ test("a household doesn't wait for another one with the same Ring account", asyn
   assert.equal((await recentVisits("user-0")).length, 1);
   answerNow();
   await handled;
+});
+
+// The Home page and the test ring at the end of setup.
+
+const PRIYA = { id: "owner", name: "Priya", pronoun: "she", order: 1, expectedAlerts: false, email: "priya@example.com" };
+const ownHome = (changes) =>
+  family({ hasEcho: false, doorbells: [{ id: DOORBELL, name: "Front Door" }], members: [PRIYA, { id: "leo", name: "Leo", pronoun: "he", order: 2 }], ...changes });
+async function homeApi(method = "GET", path = "", body) {
+  const res = await realFetch(`${url}/api/home${path}`, {
+    method,
+    headers: { Cookie: `${SESSION_COOKIE}=${signSession(HOME)}`, "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  return { status: res.status, ...(await res.json()) };
+}
+
+test("a test ring alerts the family, marked as a test, even while a visitor is expected and alerts are paused", async () => {
+  const now = Date.now();
+  await ownHome({
+    windows: [{ id: "w", label: "Aide", type: "weekly", days: [0, 1, 2, 3, 4, 5, 6], start: "00:00", end: "23:59" }],
+    snoozeUntil: now + 60 * MINUTE,
+  });
+  const { home: waiting } = await homeApi("PUT", "/test-ring", { on: true });
+  assert.ok(waiting.testRing.waitingUntil > now);
+
+  await press(now + SECOND, "test-1");
+  const visit = await latest();
+  assert.equal(visit.isTest, true);
+  assert.equal(visit.status, "unexpected");
+  assert.equal(emails.length, 1);
+  assert.match(emails[0].subject, /^Test: Someone's at Rose's door$/);
+  assert.match(emails[0].text, /probably the test Priya started\. If you don't know who it is, call Rose now\./);
+
+  // The next one is a real ring again.
+  assert.equal((await getHousehold(HOME)).testRing, null);
+  assert.equal((await getHousehold(HOME)).testedAt, now + SECOND);
+  await press(now + 60 * SECOND, "real-1");
+  assert.equal((await visits()).length, 2);
+  assert.equal((await latest()).status, "snoozed");
+});
+
+test("someone who rings soon after a test raises their own alert, but a double press doesn't", async () => {
+  const now = Date.now();
+  await ownHome({ testRing: { from: now, until: now + 10 * MINUTE } });
+  await press(now, "test-1");
+  await press(now + 2 * SECOND, "test-1-again");
+  assert.equal((await visits()).length, 1);
+  assert.equal((await latest()).rings, 2);
+  await press(now + 45 * SECOND, "stranger");
+  assert.equal((await visits()).length, 2);
+  assert.match(emails.at(-1).subject, /^Someone's at/);
+});
+
+test("a test never hides in a visit that's already open", async () => {
+  const now = Date.now();
+  await ownHome();
+  await press(now, "real-1");
+  await updateHousehold(HOME, (h) => ({ ...h, testRing: { from: now + SECOND, until: now + 10 * MINUTE } }));
+  await press(now + 5 * SECOND, "test-1");
+  assert.deepEqual((await visits()).map((v) => Boolean(v.isTest)), [true, false]);
+});
+
+test("a retried test ring is still one test, and an old or canceled wait doesn't count", async () => {
+  const now = Date.now();
+  await ownHome({ testRing: { from: now, until: now + 10 * MINUTE } });
+  await press(now, "test-1");
+  await press(now, "test-1");
+  assert.equal((await visits()).length, 1);
+
+  await updateHousehold(HOME, (h) => ({ ...h, testRing: { from: now, until: now + MINUTE } }));
+  await press(now + 5 * MINUTE, "later");
+  assert.equal(Boolean((await latest()).isTest), false);
+
+  await homeApi("PUT", "/test-ring", { on: true });
+  const { home } = await homeApi("PUT", "/test-ring", { on: false });
+  assert.equal(home.testRing.waitingUntil, null);
+});
+
+test("Home shows today's visits, the steps that are done, and how the test went", async () => {
+  await ownHome({ testRing: { from: Date.now(), until: Date.now() + MINUTE } });
+  let { home } = await homeApi();
+  assert.deepEqual(home.today, []);
+  assert.deepEqual(home.steps, { notifications: false, family: true, visitors: false, test: false });
+  assert.equal(home.reachable, true);
+
+  const now = Date.now();
+  await press(now, "test-1");
+  await answer(await latest(), "owner", "OK_TO_OPEN", now + SECOND);
+  ({ home } = await homeApi());
+  assert.equal(home.today.length, 1);
+  assert.equal(home.today[0].outcome, "Priya answered: OK to open");
+  assert.equal(home.today[0].isTest, true);
+  assert.deepEqual(home.testRing, { waitingUntil: null, arrivedAt: now, result: { state: "sent", by: ["email"] }, ownersTurn: "first" });
+  assert.equal(home.steps.test, true);
+  assert.ok(!JSON.stringify(home).includes(ACCOUNT_ID));
+
+  await updateHousehold(HOME, (h) => ({ ...h, members: h.members.map((m) => ({ ...m, emailAlerts: false })) }));
+  assert.equal((await homeApi()).home.reachable, false);
+});
+
+test("testing again soon after a test sends a new alert and ends the wait", async () => {
+  const now = Date.now();
+  await ownHome({ testRing: { from: now, until: now + 5 * MINUTE } });
+  await press(now, "test-1");
+  const sent = emails.length;
+  await updateHousehold(HOME, (h) => ({ ...h, testRing: { from: now + 60 * SECOND, until: now + 6 * MINUTE } }));
+  await press(now + 70 * SECOND, "test-2");
+  assert.equal((await visits()).length, 2);
+  assert.ok(emails.length > sent);
+  assert.equal((await getHousehold(HOME)).testRing, null);
+});
+
+test("a ring after a test doesn't slip into a visit from before it", async () => {
+  const now = Date.now();
+  await ownHome();
+  await press(now, "too-early");
+  await updateHousehold(HOME, (h) => ({ ...h, testRing: { from: now + 20 * SECOND, until: now + 5 * MINUTE } }));
+  await press(now + 60 * SECOND, "test-1");
+  await press(now + 120 * SECOND, "stranger");
+  assert.deepEqual((await visits()).map((v) => [Boolean(v.isTest), v.rings]), [[false, 1], [true, 1], [false, 1]]);
+});
+
+test("a test that couldn't reach the owner isn't done", async () => {
+  await ownHome({ members: [{ ...PRIYA, emailAlerts: false }], testRing: { from: Date.now(), until: Date.now() + MINUTE } });
+  await press(Date.now(), "test-1");
+  const { home } = await homeApi();
+  assert.equal(home.testRing.result.state, "unreachable");
+  assert.equal(home.steps.test, false);
+});
+
+test("a stranger isn't taken for the test when ending the wait failed", async () => {
+  const now = Date.now();
+  const testRing = { from: now, until: now + 5 * MINUTE };
+  await ownHome({ testRing });
+  await press(now, "test-1");
+  await updateHousehold(HOME, (h) => ({ ...h, testRing, testedAt: null })); // as if it was never saved
+  await press(now + 4 * MINUTE, "stranger");
+  assert.equal(Boolean((await latest()).isTest), false);
+  // Ring sending the test again finishes the job.
+  await press(now, "test-1");
+  assert.equal((await getHousehold(HOME)).testRing, null);
+  assert.equal((await getHousehold(HOME)).testedAt, now);
+});
+
+test("Home says what became of the owner's own test alert", () => {
+  const now = Date.now();
+  const members = [{ id: "owner", name: "Priya", order: 2 }, { id: "leo", name: "Leo", order: 1 }];
+  const alert = { to: "owner", key: "FAMILY_ALERT", at: now };
+  const state = (visit, at = now) =>
+    testResult({ status: "unexpected", firstRingAt: now, lastRingAt: now, timeline: [], decision: null, ...visit }, members, at);
+  assert.deepEqual(state({}), { state: "later" });
+  assert.deepEqual(state({ timeline: [alert] }), { state: "sending" });
+  assert.deepEqual(state({ timeline: [alert] }, now + 6 * MINUTE), { state: "failed" });
+  assert.deepEqual(state({ timeline: [{ ...alert, sent: { by: ["push"] } }] }), { state: "sent", by: ["push"] });
+  assert.equal(state({ timeline: [{ ...alert, sent: { by: [] } }] }).state, "unreachable");
+  assert.deepEqual(state({ decision: { memberId: "leo" } }), { state: "answered", name: "Leo" });
+
+  // Their alert failed first, so Leo's answer doesn't mean it works.
+  const tried = { timeline: [{ ...alert, retryAt: now }] };
+  assert.equal(state(tried).state, "sending");
+  assert.equal(state({ ...tried, decision: { memberId: "leo" } }).state, "failed");
+
+  assert.equal(ownersTurn({ members }), "later");
+  assert.equal(ownersTurn({ members, alertEveryone: true }), "everyone");
+  assert.equal(ownersTurn({ members: [members[0]] }), "alone");
+});
+
+test("Home is only for the signed-in owner of a real household", async () => {
+  assert.equal((await realFetch(`${url}/api/home`)).status, 401);
+  await family({ test: true });
+  assert.equal((await homeApi()).home, null);
+  assert.equal((await homeApi("PUT", "/test-ring", { on: true })).status, 404);
+  await ownHome();
+  assert.equal((await homeApi("PUT", "/test-ring", { on: "yes" })).status, 400);
 });

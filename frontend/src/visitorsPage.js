@@ -2,6 +2,7 @@ import { fetchVisitors, pauseAlerts, removeWindow, saveQuietHours, saveWindow } 
 import { escapeHtml, markWrong } from "./html.js";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const COMMON = ["Home aide", "Meal delivery", "Cleaner", "Therapist"];
 const PROBLEMS = {
   label: "Enter who's coming, up to 40 characters.",
   days: "Pick at least one day.",
@@ -22,7 +23,7 @@ const PROBLEMS = {
 const problem = (err) =>
   PROBLEMS[err.code] ??
   (err.status === 401
-    ? "You've been signed out. Open the dashboard to sign in again."
+    ? "You've been signed out. Open the Home page to sign in again."
     : "That didn't work. Check your internet connection and try again.");
 
 const plain = (text) => text.replace(/[\u202f\u00a0]/g, " ");
@@ -82,7 +83,7 @@ const formatDays = (days) =>
 /** Where the account owner says who's expected and when, and pauses alerts. */
 export function renderVisitorsPage(app) {
   app.innerHTML = `
-    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Dashboard</a></header>
+    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Home</a></header>
     <main class="center"><div class="card setup family">
       <h2 tabindex="-1">Visitors</h2>
       <div id="loading"><p role="status">Loading…</p></div>
@@ -99,8 +100,11 @@ export function renderVisitorsPage(app) {
           <form id="windowForm" novalidate>
             <div class="field">
               <label for="label">Who's coming?</label>
-              <p class="field-hint" id="labelHint">Like "Home aide" or "Plumber"</p>
+              <p class="field-hint" id="labelHint">Type a name, or pick one below</p>
               <input id="label" name="label" maxlength="40" autocomplete="off" aria-describedby="labelHint" />
+              <div class="answers" role="group" aria-label="Common visitors">${COMMON.map(
+                (name) => `<button type="button" class="ghost" data-label="${name}">${name}</button>`
+              ).join("")}</div>
             </div>
             <fieldset>
               <legend>How often?</legend>
@@ -310,6 +314,10 @@ export function renderVisitorsPage(app) {
     opened = typed();
   }
   const stopEditing = () => edit(null);
+
+  form.addEventListener("click", ({ target }) => {
+    if (!busy && target.dataset.label) $("#label").value = target.dataset.label;
+  });
 
   $("#windows").addEventListener("click", async ({ target }) => {
     const { edit: editId, remove } = target.closest("button")?.dataset ?? {};

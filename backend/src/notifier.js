@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { parentName } from "./doorcheck/household.js";
+import { OWNER_ID, parentName } from "./doorcheck/household.js";
 import { alertTitle, familyMessage, pushBody } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS, createVisitToken, visitLinkKey } from "./doorcheck/visitLinks.js";
 import { sendEmail } from "./email.js";
@@ -186,5 +186,7 @@ export function messageFields(visit, household) {
     windowLabel: visit.windowLabel,
     member: household.members.find((m) => m.id === visit.decision?.memberId)?.name ?? "Someone",
     decision: visit.decision?.value,
+    isTest: Boolean(visit.isTest),
+    owner: household.members.find((m) => m.id === OWNER_ID)?.name ?? "your family",
   };
 }

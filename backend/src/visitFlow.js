@@ -3,6 +3,7 @@ import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
 import { classifyRing } from "./doorcheck/schedule.js";
 import { watchesDoorbell } from "./doorcheck/household.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
+import { endsWait, isTestRing, mayJoin } from "./doorcheck/testRing.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
 import { checkPauseForRing } from "./plan.js";
 import { claimPhoto, requestPhoto } from "./snapshot.js";
@@ -24,6 +25,7 @@ import {
   findVisitByTimer,
   getHousehold,
   recentVisits,
+  updateHousehold,
   updateVisit,
   visitId,
 } from "./visitStore.js";
@@ -73,15 +75,20 @@ export function runDue(visit, household, now) {
   return next;
 }
 
-function newVisit({ household, deviceId, eventHash, ringAt, now }) {
+/** What a ring means. A test has to raise an alert, even while a visitor is expected or alerts are paused. */
+const classify = (ringAt, household, isTest) =>
+  isTest ? { status: "unexpected", late: false, window: null } : classifyRing(ringAt, household);
+
+function newVisit({ household, deviceId, eventHash, ringAt, isTest, now }) {
   let visit = {
     ...startVisit({
       id: visitId(household.id, ringAt, eventHash),
       householdId: household.id,
       deviceId,
       ringAt,
-      classification: classifyRing(ringAt, household),
+      classification: classify(ringAt, household, isTest),
     }),
+    ...(isTest && { isTest, testFrom: household.testRing.from }),
     schedule: alertSchedule(household.members, household),
     timerId: crypto.randomUUID(),
     events: [eventHash],
@@ -128,18 +135,23 @@ export async function handlePress(householdId, payload, now = Date.now(), config
   const visits = await recentVisits(householdId);
   let visit = visits.find((v) => v.events.includes(eventHash));
 
-  const { status } = classifyRing(ringAt, household);
-  const open = !visit && visits.find((v) => v.deviceId === deviceId && canMergeRing(v, ringAt, status));
+  const isTest = isTestRing(household, ringAt, visits);
+  const { status } = classify(ringAt, household, isTest);
+  const joins = (v) => canMergeRing(v, ringAt, status) && mayJoin(v, isTest, ringAt, visits);
+  const open = !visit && visits.find((v) => v.deviceId === deviceId && joins(v));
   if (open) {
     visit = await updateVisit(open.id, (v) =>
-      !v.events.includes(eventHash) && canMergeRing(v, ringAt, status)
+      !v.events.includes(eventHash) && joins(v)
         ? claimPhoto({ ...addRing(v, ringAt), events: [...v.events, eventHash] }, ringAt, now)
         : v
     );
     // It may have closed in the meantime. Then this press starts a new visit.
     if (!visit?.events.includes(eventHash)) visit = null;
   }
-  if (visit) return runVisit(visit, household, ringAt, now);
+  if (visit) {
+    await finishTest(visit, household); // in case a first try stopped before this
+    return runVisit(visit, household, ringAt, now);
+  }
 
   const plan = await checkPauseForRing(household, config);
   try {
@@ -148,11 +160,25 @@ export async function handlePress(householdId, payload, now = Date.now(), config
       return;
     }
     visit = await createVisit(
-      claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, now }), ringAt, now)
+      claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, isTest, now }), ringAt, now)
     );
-    if (visit) await runVisit(visit, household, ringAt, now); // or the household was deleted a moment ago
+    if (!visit) return; // the household was deleted a moment ago
+    await finishTest(visit, household);
+    await runVisit(visit, household, ringAt, now);
   } finally {
     await plan.finish();
+  }
+}
+
+/** Stop waiting for a test ring once it's here. The alert matters more, so a problem here can't stop it. */
+async function finishTest(visit, household) {
+  if (!endsWait(visit, household)) return;
+  try {
+    await updateHousehold(household.id, (h) =>
+      h && endsWait(visit, h) ? { ...h, testRing: null, testedAt: visit.firstRingAt } : h
+    );
+  } catch (err) {
+    log.error("test ring not recorded", { error: err.name });
   }
 }
 

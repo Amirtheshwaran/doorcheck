@@ -12,11 +12,11 @@ const isApplePhone =
  * iPhone it only works from the Home Screen. Family members can share a browser,
  * so the server decides who has notifications on, not the browser. The manifest has no start_url on
  * purpose: the saved icon then opens this exact link again. `back` adds a link
- * to the dashboard, for the account owner. `moved` is for getting here from another page of the app.
+ * to Home, for the account owner. `moved` is for getting here from another page of the app.
  */
 export function renderNotifyPage(app, token, { back = false, moved = false } = {}) {
   app.innerHTML = `
-    <header class="topbar"><h1>DoorCheck</h1>${back ? `<a href="#/">Dashboard</a>` : ""}</header>
+    <header class="topbar"><h1>DoorCheck</h1>${back ? `<a href="#/">Home</a>` : ""}</header>
     <main class="center stack"><div class="card visit">
       <div id="setup" tabindex="-1" aria-live="polite"><p>Loading…</p></div>
       <div id="setupButtons" class="answers" hidden>
@@ -24,6 +24,7 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
         <button type="button" id="turnOff" class="ghost" hidden>Turn off</button>
       </div>
       <p id="setupStatus" role="status"></p>
+      ${back ? `<a class="button ghost" href="#/">Back to Home</a>` : ""}
       <p id="setupError" class="error" role="alert"></p>
     </div>
     <section id="settings" class="card setup" hidden></section></main>`;

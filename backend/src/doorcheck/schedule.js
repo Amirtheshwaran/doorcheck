@@ -190,6 +190,29 @@ export function classifyRing(ringAtMs, household) {
   return { status: window ? "expected" : "unexpected", late, window };
 }
 
+/**
+ * The visit that's expected now or next, within a week: { label, startsAt }.
+ * `startsAt` is null if it's going on now. Null if there isn't one.
+ */
+export function nextExpected({ windows = [], timeZone }, nowMs) {
+  const local = localParts(nowMs, timeZone);
+  const current = windows.find((w) => windowCovers(w, local));
+  if (current) return { label: current.label, startsAt: null };
+
+  let date = local.date;
+  for (let i = 0; i <= 7; i += 1) {
+    const weekday = (local.weekday + i) % 7;
+    const [first] = windows
+      .filter((w) => (w.type === "weekly" ? w.days.includes(weekday) : w.date === date))
+      .map((w) => ({ label: w.label, startsAt: zonedTimeToEpoch(date, parseClock(w.start), timeZone) }))
+      .filter(({ startsAt }) => startsAt > nowMs)
+      .sort((a, b) => a.startsAt - b.startsAt);
+    if (first) return first;
+    date = nextDate(date);
+  }
+  return null;
+}
+
 /** When a snooze ends: in 1 hour, in 4 hours, or at 8:00 am tomorrow, home time. */
 export function snoozeUntil(option, nowMs, timeZone) {
   switch (option) {

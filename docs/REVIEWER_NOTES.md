@@ -9,11 +9,13 @@ There's no separate sign-up and no password. Adding DoorCheck from the Ring Apps
 ## Link the Ring account
 
 1. Add DoorCheck from the Ring Appstore and share at least one doorbell.
-2. Ring opens DoorCheck, which finishes linking by itself. When it says the account is linked, go to the dashboard.
-3. On Household details, enter a name and phone number for the person who lives there, choose the doorbell, and save.
-4. Select "Notifications on this device" and turn notifications on. Alerts also arrive by email. On iPhone, notifications need DoorCheck on the Home Screen first; the page explains how.
+2. Ring opens DoorCheck, which finishes linking by itself. When it says the account is linked, select "Set up DoorCheck".
+3. Enter a name and phone number for the person who lives there, choose the doorbell, and save.
+4. Select "Turn on notifications here" and turn them on. Alerts also arrive by email. On iPhone, notifications need DoorCheck on the Home Screen first; the page explains how.
 
 ## Test it
+
+**A test ring.** On Home, select "Ring the doorbell", then "Start the test", and press the doorbell. The first ring in the next 5 minutes sends the usual alert, marked "Test".
 
 **An unexpected visitor.** Press the doorbell. Within a few seconds, the family gets "Someone's at {name}'s door". Open it to see a photo, if Ring recorded one, and the live view. Choose "OK to open" or "Don't open". Other family members are told the answer. The person at home isn't told automatically, so the page asks the family to call them.
 

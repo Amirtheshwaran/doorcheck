@@ -13,9 +13,9 @@ How the parts adapted from Ring's Watchtower sample work today: account linking,
 | Account linking fails, or "This link is missing information" | The Account Link or Token Exchange URL in the Ring console doesn't match the deployed stage, or the HMAC signing key differs | Re-copy the four stack outputs into the console and confirm `RING_HMAC_SIGNING_KEY` matches the app |
 | Live view says it isn't available, or keeps connecting | The camera is offline, the browser blocked WebRTC, or Ring rate-limited the WHEP handshake | Check the device in the Ring app, press **Reconnect**, and make sure no extension or VPN blocks WebRTC |
 | Webhook calls return 401 | The `X-Signature` HMAC didn't verify (wrong key, or something re-encoded the body) | Make sure `RING_HMAC_SIGNING_KEY` matches the console and nothing rewrites the request body |
-| Dashboard shows "No Ring devices connected yet" | No devices were shared during linking, or the signed-in user has no claimed token | Run the link flow again from the Ring Appstore and pick the doorbell |
+| Home shows "No Ring devices connected yet" | No devices were shared during linking, or the signed-in user has no claimed token | Run the link flow again from the Ring Appstore and pick the doorbell |
 | "Unable to validate URL" when saving a URL in the console | The console checks each URL with a GET and it isn't reachable | Paste the exact URL from the deploy output. These endpoints answer the GET with 200; a 404 usually means a typo or an old stage's URL |
-| Dashboard says "Reconnect DoorCheck to Ring" | DoorCheck was removed in Ring My Apps, or the link lapsed after about 30 days without a token refresh | Add DoorCheck again from the Ring Appstore. The daily refresh job (DC-006) prevents the lapse |
+| Home says "Reconnect DoorCheck to Ring" | DoorCheck was removed in Ring My Apps, or the link lapsed after about 30 days without a token refresh | Add DoorCheck again from the Ring Appstore. The daily refresh job (DC-006) prevents the lapse |
 
 For anything deeper, check CloudWatch Logs (log group `/doorcheck/<stage>/api`). The backend logs linking, webhook, and streaming errors there, and keeps them for 30 days.
 
@@ -113,7 +113,7 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 
 Already in place: passwordless linking, a confirmation screen after linking, no verification step during linking, devices shown by name with online/offline as text plus color, offline devices dimmed with guidance, plain-language errors with a next step, distinct empty and error states, a skippable first-visit tutorial, subscription and trial status with a pointer to Ring My Apps, silent token refresh, and in-app data deletion.
 
-Still to build for DoorCheck: the Home and Settings screens and the weekly report page in PRODUCT_SPEC 4.7.
+Still to build for DoorCheck: the Settings screen and the weekly report page in PRODUCT_SPEC 4.7.
 
 ## Before real families use it
 

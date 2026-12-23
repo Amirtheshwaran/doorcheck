@@ -146,7 +146,8 @@ async function keyboard(page) {
     if (done) break;
   }
   return inPage(page, (describeElement) => [
-    ...[...window.toReach].map((el) => `Tab can't reach: ${describeElement(el)}`),
+    // A camera's fullscreen button goes away if its video fails in the meantime.
+    ...[...window.toReach].filter((el) => el.checkVisibility()).map((el) => `Tab can't reach: ${describeElement(el)}`),
     ...[...window.unseen].map((el) => `no visible focus: ${describeElement(el)}`),
     ...[...new Set(window.outside)].map((el) => `focus leaves the dialog: ${describeElement(el)}`),
   ]);
@@ -171,9 +172,9 @@ describe("where the keyboard focus goes", AT_ONCE, () => {
       await page.getByRole("button", { name: "Family", exact: true }).press("Enter");
       await page.locator("#inviteName").waitFor();
       assert.equal(await focused(page), "Family");
-      await page.getByRole("link", { name: "Dashboard" }).press("Enter");
+      await page.getByRole("link", { name: "Home", exact: true }).press("Enter");
       await page.locator("#menu").waitFor();
-      assert.equal(await focused(page), "Your cameras");
+      assert.equal(await focused(page), "Home");
     }));
 
   test("to the result, after an answer", async () => {
@@ -335,6 +336,102 @@ test("a camera still connecting is closed when the page changes", () => {
     assert.deepEqual(await page.evaluate(() => window.cameras.map((c) => c.closed)), [true]);
   });
 });
+
+test("a test ring is followed from start to finish", () =>
+  open(screen("test ring, waiting"), PHONE, async (page) => {
+    const { home } = defaults["GET /api/home"];
+    const LAST_WEEK = Date.now() - 7 * 86_400_000;
+    let testRing = { waitingUntil: Date.now() + 60_000, arrivedAt: LAST_WEEK, result: { state: "sent", by: ["email"] }, ownersTurn: "first" };
+    await page.route("**/api/home", (route) => route.fulfill({ json: { home: { ...home, testRing } } }));
+    assert.equal(await focused(page), "Test ring");
+    await page.waitForResponse("**/api/home");
+    // Nobody rang: last week's test doesn't make this one a success.
+    testRing = { ...testRing, waitingUntil: null };
+    await page.getByText("We didn't hear a ring").waitFor();
+    testRing = { ...testRing, waitingUntil: Date.now() + 60_000 };
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("We're waiting for it.").waitFor();
+    await page.waitForResponse("**/api/home");
+    testRing = { ...testRing, waitingUntil: null, arrivedAt: Date.now(), result: { state: "sending" } };
+    await page.getByText("Your alert is on its way.").waitFor();
+    testRing = { ...testRing, result: { state: "sent", by: ["push", "email"] } };
+    await page.getByText("We sent you a notification and an email.").waitFor();
+    await page.getByRole("button", { name: "Test again" }).waitFor();
+  }));
+
+test("fixing the doorbell in the Ring app clears the warning on coming back", () =>
+  open(screen("dashboard, everything wrong"), PHONE, async (page) => {
+    await page.locator("#notices").getByText("Device Health").waitFor();
+    const { home } = defaults["GET /api/home"];
+    await page.route("**/api/home", (route) => route.fulfill({ json: { home: { ...home, doorbells: [{ id: "d2", name: "Back Yard" }] } } }));
+    await page.route("**/api/devices", async (route) => {
+      const devices = structuredClone(defaults["GET /api/devices"]);
+      for (const d of devices.devices ?? devices) d.online = true;
+      await route.fulfill({ json: devices });
+    });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.locator("#notices").getByText("Device Health").waitFor({ state: "detached" });
+  }));
+
+test("a camera going offline doesn't restart video that was stopped", () =>
+  open(screen("dashboard"), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Stop all video" }).click();
+    await page.getByRole("button", { name: "Start all video" }).focus();
+    await page.route("**/api/devices", async (route) => {
+      const devices = structuredClone(defaults["GET /api/devices"]);
+      for (const d of devices.devices ?? devices) d.online = !d.online;
+      await route.fulfill({ json: devices });
+    });
+    const before = await page.locator(".tile .device-state").allTextContents();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForFunction((was) => [...document.querySelectorAll(".tile .device-state")][0].textContent !== was, before[0]);
+    const after = await page.locator(".tile .device-state").allTextContents();
+    assert.deepEqual(after, before.map((was) => (was === "Online" ? "Offline" : "Online")));
+    assert.equal(await focused(page), "wallToggle");
+    assert.equal(await page.getByRole("button", { name: "Stop all video" }).count(), 0);
+  }));
+
+test("Home asks them to sign in when the session has ended", () =>
+  open(screen("dashboard"), PHONE, async (page) => {
+    for (const path of ["home", "session", "devices"]) {
+      await page.route(`**/api/${path}`, (route) => route.fulfill({ status: 401, json: { error: "not authenticated" } }));
+    }
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  }));
+
+test("Home doesn't say DoorCheck is ready without a plan", () =>
+  open(screen("dashboard, ready"), PHONE, async (page) => {
+    await page.route("**/api/subscription", (route) => route.fulfill({ json: { state: "NONE", until: null, paused: true } }));
+    await page.reload();
+    await page.locator("#planBanner").getByText("DoorCheck is paused").waitFor();
+    await page.getByRole("heading", { name: "Next steps" }).waitFor();
+    assert.equal(await page.getByText("DoorCheck is ready").count(), 0);
+  }));
+
+test("hidden steps stay hidden, and today's visits stay", () =>
+  open(screen("dashboard"), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Hide these steps" }).click();
+    assert.equal(await page.getByText("Next steps").count(), 0);
+    assert.equal(await focused(page), "Home");
+    await page.reload();
+    await page.getByText("Expected: Home aide").waitFor();
+    assert.equal(await page.getByText("Next steps").count(), 0);
+  }));
+
+test("being offline doesn't look like being signed out, and it recovers by itself", () =>
+  open(screen("offline"), PHONE, async (page) => {
+    assert.equal(await page.locator("#email").count(), 0);
+    await page.route("**/api/session", (route) => route.fulfill({ json: { authenticated: true } }));
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.getByRole("heading", { name: "Home" }).waitFor();
+  }));
+
+test("a common visitor fills in who's coming", () =>
+  open(screen("visitors"), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Meal delivery" }).click();
+    assert.equal(await page.inputValue("#label"), "Meal delivery");
+  }));
 
 describe("accessibility", AT_ONCE, () => {
   for (const screen of screens) {

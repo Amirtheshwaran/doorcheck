@@ -15,13 +15,13 @@ const PROBLEMS = {
 const problem = (err) =>
   PROBLEMS[err.code] ??
   (err.status === 401
-    ? "You've been signed out. Open the dashboard to sign in again."
+    ? "You've been signed out. Open the Home page to sign in again."
     : "That didn't work. Check your internet connection and try again.");
 
 /** Where the account owner invites family members and picks who's alerted first. */
 export function renderFamilyPage(app) {
   app.innerHTML = `
-    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Dashboard</a></header>
+    <header class="topbar"><h1>DoorCheck</h1><a href="#/">Home</a></header>
     <main class="center"><div class="card setup family">
       <h2 tabindex="-1">Family</h2>
       <div id="family"><p role="status">Loading…</p></div>

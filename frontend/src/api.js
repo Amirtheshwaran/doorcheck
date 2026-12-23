@@ -27,11 +27,12 @@ async function apiError(res, fallback) {
   return err;
 }
 
-// Returns { authenticated } if signed in, or null if not.
+// Returns { authenticated } if signed in, or null if not. Throws if we can't
+// tell, so being offline doesn't look like being signed out.
 export async function fetchSession() {
   const res = await fetch("/api/session", withCreds);
   if (res.status === 401) return null;
-  if (!res.ok) return null;
+  if (!res.ok) throw await apiError(res, "session_failed");
   return res.json();
 }
 
@@ -187,6 +188,11 @@ async function sendJson(method, path, body, headers) {
   if (!res.ok) throw await apiError(res, "request_failed");
   return res.json();
 }
+
+// The Home page's data, or null if the household hasn't been set up.
+export const fetchHome = async () => (await sendJson("GET", "/api/home")).home;
+// Wait for a test ring, or stop waiting. Returns the same data.
+export const setTestRing = async (on) => (await sendJson("PUT", "/api/home/test-ring", { on })).home;
 
 // The account owner's family page. Each returns the whole family.
 export const fetchFamily = () => sendJson("GET", "/api/family");

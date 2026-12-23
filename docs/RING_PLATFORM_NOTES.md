@@ -119,6 +119,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 
 - Staging users (up to 10) authorize on the Test page with no purchase, but each needs a US Ring account and a Ring Protect plan. Authorizing alone didn't call our Token Exchange URL (seen 2026-12-22); the user still has to install the app from the Ring Appstore.
 - Ring Emulator (Test page) creates virtual users, cameras, and doorbells, links them through our staging URLs, and sends signed events on demand, including subscription and trial events. It doesn't create real subscriptions. No Ring account or device needed.
+  - Ring support confirmed on 2026-12-23 that the Emulator is fine for testing doorbell presses. Challenge finalists can't get extra devices, exchanges, or loans.
 - Virtual user emails must be unique across all developers. In our first emulator test, one triggered `button_press` came with a `motion_detected` about a second earlier, so visit logic can't treat them as two visitors.
 - The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page. The tab was not showing on 2026-12-22 with only staging URLs saved.
 - Private apps skip certification and listing, allow up to 5 Ring accounts (each with a paid Ring plan or active trial; checked 2026-12-22), and can't be converted to public. A public app is a new app that can reuse the same backend.

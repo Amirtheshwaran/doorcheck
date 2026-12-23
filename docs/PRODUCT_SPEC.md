@@ -120,6 +120,14 @@ Notifications leave out `{link}`, because tapping them opens it. Titles, also us
 | FAMILY_EXPECTED, FAMILY_ANSWERED | {Parent}'s door |
 | FAMILY_NO_ANSWER | No answer yet for {Parent}'s door |
 
+For a test ring (4.8), "Test: " goes before every title, and the texts change:
+
+| Key | Text |
+| --- | --- |
+| FAMILY_ALERT | {Parent}'s doorbell rang at {time}. It's probably the test {Owner} started. If you don't know who it is, call {Parent} now. See who's there: {link} |
+| FAMILY_ANSWERED | {Member} answered the {time} test ring: {OK to open / Don't open}. |
+| FAMILY_NO_ANSWER | Nobody has answered the test ring yet. {link} |
+
 An alert that can't be delivered within 5 minutes is dropped. Once someone answers, alerts that haven't gone out are dropped too, so the answer is always the last thing on the phone.
 
 **About the plan** (4.11). Every member gets these once per change, on every channel they have, whatever their alert settings:
@@ -147,7 +155,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 ### 4.7 Family app screens
 
 1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
-2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
+2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
 5. **Parent setup:** name, nickname, phone.
@@ -157,15 +165,19 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 
 ### 4.8 Onboarding (target: under 10 minutes to the first test ring)
 
-1. Before the Ring redirect, explain in one screen what linking does.
+1. Before the Ring redirect, explain in one screen what linking does. The signed-out page does this.
 2. Ring Appstore: the user picks the doorbell and confirms.
-3. Account link page: "Create account" with the email prefilled from Ring's Users API. Verify later; never block.
+3. Account link page: creates the account by itself with the email from Ring's Users API. No form, no password, and nothing to verify.
 4. Confirmation: linked doorbell by its Ring name, online status, what happens next.
 5. Parent: name, nickname, phone, time zone (prefilled from the device's state).
 6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
 8. Test: "Ring the doorbell now." A TEST alert arrives.
 9. Print the door card.
+
+After step 5, Home lists the steps that are left and ticks them off. The owner can do them in any order or hide them. The first visit to Home also shows a short tutorial, which can be skipped.
+
+**The test ring.** The owner starts it, and the first ring in the next 5 minutes is the test. It works like an unexpected ring, even while a visitor is expected or alerts are paused, and it goes to the family in the usual order. DoorCheck can't tell who rang, so if it's a stranger, the family still hears about it. A second press within 30 seconds joins the test. After that, a ring starts its own visit. The weekly summary leaves tests out.
 
 ### 4.9 Weekly summary (Sunday 6:30 pm home time, email)
 

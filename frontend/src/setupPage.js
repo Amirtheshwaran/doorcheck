@@ -1,4 +1,5 @@
 import { fetchHousehold, fetchSetupDevices, saveHousehold } from "./api.js";
+import { forgetSteps } from "./homePage.js";
 import { escapeHtml } from "./html.js";
 
 const TIME_ZONES = [
@@ -35,7 +36,7 @@ const FIELDS = {
 };
 
 const page = (body) => `
-  <header class="topbar"><h1>DoorCheck</h1><a href="#/">Dashboard</a></header>
+  <header class="topbar"><h1>DoorCheck</h1><a href="#/">Home</a></header>
   <main class="center"><div class="card setup">${body}</div></main>`;
 
 const message = (title, ...paragraphs) =>
@@ -150,7 +151,7 @@ export function renderSetupPage(app) {
     show(`
       ${message(
         household ? "Household details" : "Set up DoorCheck",
-        household ? "Changes apply to the next ring." : "This takes about two minutes."
+        household ? "Changes apply to the next ring." : "This takes about two minutes. Alerts start as soon as you save."
       )}
       ${household?.notifyLink ? `<a class="button ghost" href="${escapeHtml(household.notifyLink)}&back">Notifications on this device</a>` : ""}
       ${ringDown ? `<p role="status">Ring isn't answering right now, so only your saved doorbells are listed.</p>` : ""}
@@ -261,6 +262,7 @@ export function renderSetupPage(app) {
           timeZone: value("timeZone"),
           you: { name: value("yourName"), pronoun: value("pronoun") },
         });
+        if (!household) forgetSteps();
         if (!stopped) showDone(saved);
       } catch (err) {
         if (stopped) return;
@@ -271,7 +273,7 @@ export function renderSetupPage(app) {
           err.code === "relink_required"
             ? "DoorCheck can't reach your Ring account anymore. In the Ring app, go to the Ring Appstore and add DoorCheck again."
             : err.status === 401
-              ? "You've been signed out. Open the dashboard to sign in again."
+              ? "You've been signed out. Open the Home page to sign in again."
               : "We couldn't save this. Check your internet connection and try again.";
         button.focus();
       }
@@ -291,9 +293,7 @@ export function renderSetupPage(app) {
       ${message("Your details are saved")}
       <ul class="others">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <a class="button" href="${escapeHtml(notifyLink)}&back">Turn on notifications here</a>
-      <a class="button ghost" href="#/family">Invite family</a>
-      <a class="button ghost" href="#/door-card">Print the door card</a>
-      <a class="button ghost" href="#/">Go to dashboard</a>`);
+      <a class="button ghost" href="#/">See the next steps</a>`);
   }
 
   load();

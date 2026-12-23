@@ -168,7 +168,7 @@ export function renderEchoTestPage(app) {
 }
 
 function problem(err) {
-  if (err.status === 401) return "Sign in from the dashboard first, then open this page again.";
+  if (err.status === 401) return "Sign in on the Home page first, then open this page again.";
   if (err.status === 404) return "This page only works on staging, with a linked Ring account.";
   if (err.code === "send_failed") return "The email didn't go out. On staging, the address has to be verified in Amazon SES.";
   if (err.code === "invalid_email") return "Check the email address.";

@@ -131,6 +131,18 @@ Expected next week
   assert.doesNotMatch(text, /undefined|null|NaN|\u202f/);
 });
 
+test("test rings aren't counted", () => {
+  const { subject } = email([...WEEK, { ...WEEK[0], isTest: true }]);
+  assert.equal(subject, "Mom's door this week: 11 rings, 8 unexpected");
+});
+
+test("a week with only a test doesn't blame the doorbell", () => {
+  const { subject, text } = email([{ ...WEEK[0], isTest: true }]);
+  assert.equal(subject, "Mom's door this week: only a test ring");
+  assert.match(text, /apart from your family's test/);
+  assert.doesNotMatch(text, /didn't get any rings/);
+});
+
 test("a quiet week, and a long list of unanswered visits", () => {
   const quiet = email([], { windows: [] });
   assert.equal(quiet.subject, "Mom's door this week: no rings");

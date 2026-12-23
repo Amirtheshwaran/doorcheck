@@ -18,8 +18,8 @@ Status: todo
 ### DC-001 Foundation and first staging deploy
 Status: in progress
 - Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack; Ring account and device IDs kept out of the logs, with signed webhook tests. Ring app created, staging deployed to us-east-2, URLs saved in the Ring console. A virtual doorbell linked through Ring Emulator: the PATCH to `completed` returned 200, `button_press` reached the logs, and live video played. A real Ring Indoor Cam (2nd Gen) then linked from the Ring Appstore, with live video and a motion event reaching staging. SES sender verified.
-- Left: get a Ring doorbell on a test account and confirm a real press in the staging logs (the Indoor Cam has no button).
-- Acceptance: linking from the Ring Appstore completes, the PATCH to `completed` succeeds, and a real doorbell press shows up in the staging logs.
+- Left: a press on a real doorbell, which waits for the pilot (DC-025). The Indoor Cam has no button, and Ring Emulator's presses already reach staging.
+- Acceptance: linking from the Ring Appstore completes, the PATCH to `completed` succeeds, and a doorbell press shows up in the staging logs. We don't have a real doorbell, so the press comes from Ring Emulator.
 
 ### DC-002 CI and environments
 Status: in progress
@@ -95,7 +95,7 @@ Status: done
 - Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
 
 ### DC-014 Snapshots
-Status: done, except for a press on a real doorbell
+Status: done with Ring Emulator (a press on a real doorbell waits for the pilot, DC-025)
 - A separate Lambda gets the photo (`backend/src/snapshot.js`), so alerts never wait for it. It retries for up to 30 seconds, and only one runs per visit at a time.
 - Photos are in a private S3 bucket for 30 days, or 7 with `photoDays: 7` on the household (the settings page will offer the choice). The visit page uses links that expire after 5 minutes.
 - Deleting an account or removing the app deletes its photos, including one still being saved.
@@ -177,8 +177,9 @@ Status: in progress (only the phone screen reader checks are left)
 - Acceptance: no serious or critical axe findings; manual checks logged.
 
 ### DC-032 Onboarding polish
-Status: todo
-- Everything in PRODUCT_SPEC 4.8 and the UX guide must-dos (explain before redirect, confirmation screen, tutorial, empty and offline states).
+Status: in progress (only the timed run with a pilot family is left)
+- Done: a signed-out page that explains DoorCheck and linking, a confirmation screen that leads into setup, a Home page with the steps that are left, today's visits, and the next expected visitor, a test ring, a doorbell tutorial, suggested visitors, and offline screens.
+- Left: time a pilot family setting up on their own (DC-025).
 - Acceptance: a pilot family completes setup unaided in under 10 minutes.
 
 ### DC-033 Privacy, deletion, support
