@@ -124,7 +124,7 @@ async function send(entry, visit, household) {
       pushTo(household.id, subscription, { title, body: pushBody(entry.key, fields), tag: visit.timerId, url: path })
     );
   }
-  if (EMAILED.has(entry.key) && member.email) {
+  if (EMAILED.has(entry.key) && member.email && member.emailAlerts !== false) {
     if (!process.env.PUBLIC_URL) throw new Error("PUBLIC_URL is not set");
     const text = familyMessage(entry.key, { ...fields, link: process.env.PUBLIC_URL + path });
     channels.push(sendEmail({ to: member.email, subject: title, text }).then((ok) => ok && "email"));

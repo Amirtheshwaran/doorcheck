@@ -199,8 +199,8 @@ export function renderSetupPage(app) {
 
         <fieldset>
           <legend>About you</legend>
-          <p class="field-hint">You'll be the first person DoorCheck alerts${
-            you.email ? `, by email at ${escapeHtml(you.email)} and on any phone where you turn on notifications` : ""
+          <p class="field-hint">${household ? "DoorCheck alerts you" : "You'll be the first person DoorCheck alerts"}${
+            you.email && you.emailAlerts !== false ? `, by email at ${escapeHtml(you.email)} and on any phone where you turn on notifications` : ""
           }.</p>
           ${text("yourName", "Your first name", you.name, "", 'autocomplete="given-name" required')}
           <div class="field">
@@ -301,15 +301,16 @@ export function renderSetupPage(app) {
     const name = parent.nickname || parent.name;
     const steps = [
       `DoorCheck is watching ${doorbells.map((d) => d.name).join(" and ")}.`,
-      you.email
+      you.email && you.emailAlerts
         ? `When someone rings, we'll email you at ${you.email}. Turn on notifications to hear about it sooner.`
-        : "Turn on notifications, or DoorCheck has no way to reach you.",
+        : "Alert emails are off, so make sure notifications are on. Otherwise DoorCheck can't reach you.",
       ...(hasEcho ? [] : [`${name} won't be told to wait automatically, so call them when you get an alert.`]),
     ];
     show(`
       ${message("Your details are saved")}
       <ul class="others">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <a class="button" href="${escapeHtml(notifyLink)}&back">Turn on notifications here</a>
+      <a class="button ghost" href="#/family">Invite family</a>
       <a class="button ghost" href="#/">Go to dashboard</a>`);
   }
 

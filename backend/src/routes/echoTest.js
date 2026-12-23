@@ -7,6 +7,7 @@ import {
   memberSetupPath,
   visitLinkKey,
 } from "../doorcheck/visitLinks.js";
+import { isEmail } from "../doorcheck/household.js";
 import { sendEmail } from "../email.js";
 import { listDevices, withRingToken } from "../ringClient.js";
 import { enqueueEvent } from "../eventQueue.js";
@@ -98,7 +99,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
   router.post("/api/test/household", express.json(), async (req, res) => {
     const { scenario, email } = req.body || {};
     if (!Object.hasOwn(SCENARIOS, scenario)) return res.status(400).json({ error: "invalid_scenario" });
-    if (email != null && !/^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}$/.test(email)) {
+    if (email != null && !isEmail(email)) {
       return res.status(400).json({ error: "invalid_email" });
     }
     try {

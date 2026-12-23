@@ -123,7 +123,7 @@ function view(household) {
     timeZone,
     hasEcho,
     doorbells: (doorbells ?? []).map((d) => ({ id: d.id, name: d.name })),
-    you: owner && { name: owner.name, pronoun: owner.pronoun, email: owner.email ?? null },
+    you: owner && { name: owner.name, pronoun: owner.pronoun, email: owner.email ?? null, emailAlerts: owner.emailAlerts !== false },
     notifyLink: owner && memberSetupPath(id, OWNER_ID),
   };
 }

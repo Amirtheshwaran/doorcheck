@@ -8,6 +8,7 @@
 | Webhook receiver, event queue, and worker | Working. Subscription events update the saved plan; other events are only logged for now |
 | Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
 | Household setup: doorbells, parent details, owner as first member | Built (`backend/src/doorcheck/household.js`, `routes/household.js`) |
+| Family circle: invitations, alert order, member settings | Built, except removing members (`backend/src/doorcheck/family.js`, `routes/family.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
 | Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
@@ -96,8 +97,7 @@ Items DoorCheck adds:
 
 | PK | SK | Item |
 | --- | --- | --- |
-| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, windows, and a version for safe edits. DC-011 and DC-012 may split members and windows into the items below |
-| `HH#<householdId>` | `MEMBER#<memberId>` | Name, pronoun, phone, email, order, channels |
+| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. Windows may move to the item below in DC-012 |
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
 | `HH#<householdId>` | `WINDOW#<windowId>` | Label, type, days or date, start, end, note |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |

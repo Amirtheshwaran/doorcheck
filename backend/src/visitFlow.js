@@ -8,6 +8,7 @@ import { claimPhoto, requestPhoto } from "./snapshot.js";
 import { RETRY_AFTER_MS, deliver, hasUnsent, messageFields } from "./notifier.js";
 import {
   addRing,
+  alertSchedule,
   canMergeRing,
   closeVisit,
   dueActions,
@@ -80,6 +81,7 @@ function newVisit({ household, deviceId, eventHash, ringAt, now }) {
       ringAt,
       classification: classifyRing(ringAt, household),
     }),
+    schedule: alertSchedule(household.members, household),
     timerId: crypto.randomUUID(),
     events: [eventHash],
     timeline: [],

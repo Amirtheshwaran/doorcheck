@@ -147,3 +147,33 @@ export function pushBody(key, fields) {
   const LINK = "{link}";
   return familyMessage(key, { ...fields, link: LINK }).replace(`: ${LINK}`, ".").replace(` ${LINK}`, "");
 }
+
+/**
+ * The name, if it could only be a name. These emails go to addresses nobody has
+ * confirmed, so a "name" must not be able to carry a link or a message.
+ */
+function plainName(name, otherwise) {
+  return /^[\p{L}\p{M}][\p{L}\p{M}' ’.-]*$/u.test(name) && !/\.\p{L}/u.test(name) ? name : otherwise;
+}
+
+/** The email that invites someone to the family circle: { subject, text }. */
+export function inviteEmail({ owner, parent, link }) {
+  const from = plainName(owner, "Someone in your family");
+  return {
+    subject: "You're invited to DoorCheck",
+    text:
+      `${from} wants you to get an alert when someone rings ${possessive(plainName(parent, "your relative"))} doorbell, so you can say if it's OK to open.\n\n` +
+      `Join here: ${link}\n\n` +
+      "The link works for 7 days. If you weren't expecting this, ignore this email.",
+  };
+}
+
+/** The email that checks an address belongs to a family member: { subject, text }. */
+export function confirmEmailMessage({ parent, link }) {
+  return {
+    subject: "Confirm your email for DoorCheck",
+    text:
+      `Open this link to get an email when someone rings ${possessive(plainName(parent, "your relative"))} doorbell:\n\n${link}\n\n` +
+      "The link works for 7 days. If you didn't ask for this, ignore this email.",
+  };
+}

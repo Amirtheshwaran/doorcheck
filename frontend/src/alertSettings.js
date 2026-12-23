@@ -1,0 +1,93 @@
+import { saveMyEmail, saveMySettings } from "./api.js";
+
+const PROBLEMS = {
+  invalid_email: "Check the email address.",
+  too_many_emails: "DoorCheck has sent as many emails as it can today. Try again tomorrow.",
+  link_expired: "This link has expired. Ask for a new setup link.",
+  not_found: "You're no longer on this family's DoorCheck.",
+};
+
+/** A family member's own alert settings, shown under their notification setup. */
+export function renderAlertSettings(section, token, settings) {
+  section.innerHTML = `
+    <h2>Other alert settings</h2>
+    <label class="choice" id="emailChoice"><input type="checkbox" data-setting="emailAlerts" /><span></span></label>
+    <label class="choice"><input type="checkbox" data-setting="expectedAlerts" />
+      <span>Quiet notification when an expected visitor rings <small>Needs notifications turned on</small></span></label>
+    <form novalidate ${settings.ownEmail ? "" : "hidden"}>
+      <p id="pendingEmail"></p>
+      <div class="field">
+        <label for="myEmail"></label>
+        <input id="myEmail" type="email" autocomplete="email" aria-describedby="settingsError" />
+      </div>
+      <button type="submit" class="ghost">Send a confirmation link</button>
+    </form>
+    <p id="settingsStatus" role="status"></p>
+    <p id="settingsError" class="error" role="alert"></p>`;
+  const $ = (selector) => section.querySelector(selector);
+  const status = $("#settingsStatus");
+  const error = $("#settingsError");
+  const field = $("#myEmail");
+
+  function update() {
+    const { email, pendingEmail, emailAlerts, expectedAlerts } = settings;
+    $("#emailChoice").hidden = !email;
+    $("#emailChoice span").textContent = `Email alerts to ${email}`;
+    $('[data-setting="emailAlerts"]').checked = emailAlerts;
+    $('[data-setting="expectedAlerts"]').checked = expectedAlerts;
+    $("#pendingEmail").hidden = !pendingEmail;
+    $("#pendingEmail").textContent =
+      `${pendingEmail} isn't confirmed yet, so it doesn't get alerts. ` +
+      "Open the link in DoorCheck's email to you, or send it again.";
+    $('[for="myEmail"]').textContent = email ? "Use a different email" : "Get alerts by email too";
+  }
+
+  // One save at a time, in the order they were made.
+  let waiting = 0;
+  let queue = Promise.resolve();
+  function save(action, done) {
+    waiting += 1;
+    status.textContent = error.textContent = "";
+    queue = queue.then(async () => {
+      try {
+        settings = await action();
+        status.textContent = done(settings);
+      } catch (err) {
+        error.textContent = PROBLEMS[err.code] ?? "That didn't work. Check your internet connection and try again.";
+      }
+      waiting -= 1;
+      if (!waiting) update(); // also puts back a checkbox that wasn't saved
+    });
+    return queue;
+  }
+
+  section.addEventListener("change", ({ target: { dataset, checked } }) => {
+    if (dataset.setting) save(() => saveMySettings(token, { [dataset.setting]: checked }), () => "Saved.");
+  });
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = field.value.trim();
+    const button = $("form button");
+    if (button.disabled) return;
+    if (!email || !field.validity.valid) {
+      error.textContent = PROBLEMS.invalid_email;
+      field.focus();
+      return;
+    }
+    button.disabled = true;
+    await save(
+      () => saveMyEmail(token, email),
+      ({ pendingEmail, confirmationSent }) =>
+        !pendingEmail
+          ? `Email alerts to ${email} are on.`
+          : confirmationSent
+            ? `We sent a link to ${email}.`
+            : "The email didn't go out. Try again in a few minutes."
+    );
+    button.disabled = false;
+  });
+
+  field.value = settings.pendingEmail ?? "";
+  update();
+  section.hidden = false;
+}

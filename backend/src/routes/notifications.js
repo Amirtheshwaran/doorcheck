@@ -9,6 +9,7 @@ import {
   putPushSubscription,
 } from "../visitStore.js";
 import { createLogger } from "../logger.js";
+import { memberSettings } from "./family.js";
 
 const log = createLogger("api/notifications");
 
@@ -17,7 +18,8 @@ const log = createLogger("api/notifications");
  * token from a family member's setup link says who they are.
  *
  *   GET    /api/notifications       - who this link is for, the key browsers need, and whether
- *                                     the browser in X-Push-Endpoint is on for this member
+ *                                     the browser in X-Push-Endpoint is on for this member.
+ *                                     Their other settings are changed in routes/family.js
  *   POST   /api/notifications       - { subscription } turns this browser on and sends a test
  *   DELETE /api/notifications       - { endpoint } turns this browser off
  */
@@ -44,6 +46,7 @@ export function notificationsRouter() {
         member: req.member.name,
         parent: parentName(req.household),
         publicKey: vapidPublicKey(),
+        settings: memberSettings(req.member),
         on: Boolean(endpoint) && (await hasPushSubscription(req.household.id, req.member.id, endpoint)),
       });
     } catch (err) {

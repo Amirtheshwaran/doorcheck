@@ -6,11 +6,15 @@ import { startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
 import { renderSetupPage } from "./setupPage.js";
+import { renderFamilyPage } from "./familyPage.js";
+import { renderConfirmEmailPage, renderJoinPage } from "./joinPage.js";
 import { renderNotifyPage } from "./notifyPage.js";
 import { renderEchoTestPage } from "./echoTestPage.js";
 
 // Minimal hash router: #/ (grid), #/link, #/link-expired, #/visit (family
-// alert links), #/setup (household details), #/notify (notification setup links), #/test/echo (staging only).
+// alert links), #/setup (household details), #/family (members and alert order),
+// #/join (invitations), #/confirm-email, #/notify (notification setup links),
+// #/test/echo (staging only).
 const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
@@ -45,6 +49,14 @@ async function render() {
     leavePage = renderNotifyPage(app, params.get("t") || "", { back: params.has("back") });
     return;
   }
+  if (path === "/join") {
+    leavePage = renderJoinPage(app, params.get("t") || "");
+    return;
+  }
+  if (path === "/confirm-email") {
+    leavePage = renderConfirmEmailPage(app, params.get("t") || "");
+    return;
+  }
   if (path === "/test/echo") {
     leavePage = renderEchoTestPage(app);
     return;
@@ -54,6 +66,10 @@ async function render() {
   if (run !== latestRender) return;
   if (session?.authenticated && path === "/setup") {
     leavePage = renderSetupPage(app);
+    return;
+  }
+  if (session?.authenticated && path === "/family") {
+    leavePage = renderFamilyPage(app);
     return;
   }
   if (session?.authenticated) return renderGrid();
@@ -119,7 +135,7 @@ function renderWelcome() {
     btn.textContent = "Verifying…";
     try {
       await verifyCode(email, code);
-      if (parseHash().path !== "/setup") window.location.hash = "/";
+      if (!["/setup", "/family"].includes(parseHash().path)) window.location.hash = "/";
       render();
     } catch (err) {
       errorEl.textContent = signInErrorMessage(err);
@@ -348,6 +364,7 @@ async function renderGrid() {
           <ul id="deviceList" class="device-list"></ul>
           <div class="menu-sep"></div>
           <button id="household" class="menu-item" role="menuitem">Household details</button>
+          <button id="familyMenu" class="menu-item" role="menuitem">Family</button>
           <button id="showTutorial" class="menu-item" role="menuitem">How this works</button>
           <button id="signout" class="menu-item" role="menuitem">Sign out</button>
           <button id="deleteAccount" class="menu-item danger" role="menuitem">Delete my account &amp; data</button>
@@ -799,6 +816,9 @@ function wireMenu() {
   document.getElementById("household").addEventListener("click", () => {
     window.location.hash = "/setup";
   });
+  document.getElementById("familyMenu").addEventListener("click", () => {
+    window.location.hash = "/family";
+  });
 
   // Replayable Help (Ring UX guide): re-open the tutorial on demand.
   document.getElementById("showTutorial").addEventListener("click", () => {
@@ -820,7 +840,7 @@ function wireMenu() {
     const ok = window.confirm(
       "Delete your DoorCheck account?\n\n" +
       "This permanently deletes everything DoorCheck stores about you: your Ring sign-in " +
-      "tokens, your DoorCheck account, your household details, visits and photos, and any pending sign-in code. Your Ring account, " +
+      "tokens, your DoorCheck account, your household and family details, visits and photos, and any pending sign-in code. Your Ring account, " +
       "devices, and recordings aren't affected. This can't be undone.\n\n" +
       "To also end DoorCheck's access to your cameras, remove DoorCheck in Ring My Apps " +
       "in the Ring app."
