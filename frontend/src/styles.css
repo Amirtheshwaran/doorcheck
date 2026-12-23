@@ -524,6 +524,7 @@ button.ghost {
 .answers .dont { background: #b91c1c; }
 .visit p, .visit button { font-size: 18px; }
 .photo {
+  position: relative;
   display: grid;
   place-items: center;
   min-height: 160px;
@@ -536,6 +537,34 @@ button.ghost {
 .photo img { width: 100%; height: auto; }
 .photo figcaption { padding: 0 12px; font-size: 16px; text-align: center; }
 .photo figcaption:empty { display: none; }
+/* Some browsers won't start a video that isn't displayed, so it waits unseen. */
+.photo video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.photo .live-badge { display: none; }
+.photo.live video { position: static; height: auto; opacity: 1; }
+.photo.live .live-badge { display: inline-flex; }
+.photo.live img, .photo.live figcaption { display: none; }
+.watch { margin-top: 12px; }
+.watch button { width: 100%; min-height: 48px; color: var(--text); font-weight: 600; }
+.watch p { margin: 8px 0 0; font-size: 15px; }
+.watch p:empty { display: none; }
+.watch[hidden], .call[hidden], .history[hidden] { display: none; }
+.card .call {
+  display: block;
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+.history { margin-top: 22px; border-top: 1px solid var(--border); }
+.history h3 { margin: 16px 0 6px; font-size: 16px; }
+.history ol { list-style: none; margin: 0; padding: 0; }
+.history li { padding: 5px 0; font-size: 15px; line-height: 1.4; }
+.history li span { display: inline-block; min-width: 74px; color: var(--muted); }
 .card .answered { color: var(--text); font-size: 18px; }
 
 .echo-test { display: grid; gap: 20px; max-width: 760px; margin: 0 auto; padding: 24px; }

@@ -125,7 +125,7 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 
 ### 4.7 Family app screens
 
-1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link), and a timeline of what happened.
+1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
 2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
 3. **Visitors:** list of windows, add and edit.
 4. **Family:** members, escalation order, channels per member, invite.

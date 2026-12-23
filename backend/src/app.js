@@ -45,7 +45,7 @@ export function createApp() {
   app.use(webhookRouter(config));
   app.use(devicesRouter(config));
   app.use(authRouter());
-  app.use(visitsRouter());
+  app.use(visitsRouter(config));
   app.use(notificationsRouter());
   if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter(config));
 
@@ -55,8 +55,13 @@ export function createApp() {
   // handler). In local dev this directory simply doesn't exist and Vite serves
   // the SPA instead, so the static middleware is a harmless no-op.
   const staticDir = path.resolve(__dirname, "public");
+  // Every file in a Lambda bundle has the same date, so a new index.html of the
+  // same size looks unchanged and browsers would keep the old page. Without
+  // these headers they always fetch it again.
+  const alwaysFresh = { etag: false, lastModified: false };
   app.use(
     express.static(staticDir, {
+      ...alwaysFresh,
       setHeaders(res, filePath) {
         // Hashed asset filenames can be cached forever; index.html and the
         // service worker must not be, so a new deploy is picked up immediately.
@@ -80,7 +85,8 @@ export function createApp() {
     if (/\.[a-z0-9]+$/i.test(req.path) || req.path.startsWith("/assets/")) {
       return res.status(404).send("Not found");
     }
-    res.sendFile(path.join(staticDir, "index.html"), (err) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(staticDir, "index.html"), alwaysFresh, (err) => {
       if (err) res.status(404).send("Not found");
     });
   });

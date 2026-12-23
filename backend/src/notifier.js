@@ -21,7 +21,7 @@ const log = createLogger("notifier");
  * Fields this adds to a timeline entry:
  *   claim    { id, at }           being sent
  *   retryAt  when to try again after a failure
- *   sent     { at, by: ["push", "email"] }; `by` is empty if the member has
+ *   sent     { at, by: ["push", "email"] }, where `at` is when sending began; `by` is empty if the member has
  *            nowhere to be reached
  */
 
@@ -58,7 +58,6 @@ export async function deliver(visit, household, now = Date.now()) {
   });
   if (!claimed?.timeline.some(mine)) return claimed;
 
-  const started = Date.now();
   const results = await Promise.all(
     claimed.timeline.map((entry) => {
       if (!mine(entry)) return null;
@@ -69,7 +68,6 @@ export async function deliver(visit, household, now = Date.now()) {
       });
     })
   );
-  const sentAt = now + (Date.now() - started);
 
   // Someone may have answered while an alert was on its way. The alert can then
   // land on top of the answer, so those members get the answer once more.
@@ -92,7 +90,7 @@ export async function deliver(visit, household, now = Date.now()) {
         if (!mine(entry)) return entry;
         const { claim, retryAt, ...rest } = entry;
         return results[i]
-          ? { ...rest, sent: { at: sentAt, by: results[i] } }
+          ? { ...rest, sent: { at: now, by: results[i] } }
           : { ...rest, retryAt: now + RETRY_AFTER_MS };
       }),
     };

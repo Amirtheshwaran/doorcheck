@@ -1,15 +1,26 @@
 import express from "express";
 import { DECISIONS, isOver } from "../doorcheck/visits.js";
+import { visitHistory } from "../doorcheck/history.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { formatClockTime } from "../doorcheck/time.js";
 import { readVisitToken, visitLinkKey } from "../doorcheck/visitLinks.js";
 import { photoLink } from "../photoStore.js";
+import {
+  closeWhepSession,
+  startWhepSession,
+  whepSessionId,
+  whepSessionUrl,
+  withRingToken,
+} from "../ringClient.js";
 import { photoStatus } from "../snapshot.js";
 import { answerVisit } from "../visitFlow.js";
 import { getHousehold, getVisit } from "../visitStore.js";
 import { createLogger } from "../logger.js";
+import { sendRingError } from "./ringErrors.js";
 
 const log = createLogger("api/visit");
+
+const STOP_GRACE_MS = 2 * 60 * 1000; // longer than any live session
 
 /**
  * The visit page's API. It works without signing in: the signed token from the
@@ -17,26 +28,37 @@ const log = createLogger("api/visit");
  *
  *   GET  /api/visit         - what the page shows
  *   POST /api/visit/answer  - { value: "OK_TO_OPEN" | "DONT_OPEN" }
+ *   POST /api/visit/stream   - live video: SDP offer in, SDP answer out
+ *   DELETE /api/visit/stream - { session } stops it
  *
  * The token comes in a header, and in the link it sits after the #, so it
  * never appears in a URL that servers log.
+ *
+ * Live video works only while the visit is open. An alert link is for seeing
+ * who's at the door, not for watching the house afterwards.
  */
-export function visitsRouter() {
+export function visitsRouter({ clientId, clientSecret }) {
   const router = express.Router();
-  const readToken = (req) => readVisitToken(req.get("X-Visit-Token"), visitLinkKey());
+  const readToken = (req, now) => readVisitToken(req.get("X-Visit-Token"), visitLinkKey(), now);
+
+  /** The token's visit and household, or null if the visit or the member is gone. */
+  async function load(token) {
+    const [household, visit] = await Promise.all([
+      getHousehold(token.visitId.split("/")[0]),
+      getVisit(token.visitId),
+    ]);
+    return visit && household?.members.some((m) => m.id === token.memberId) ? { household, visit } : null;
+  }
+
+  const ring = (visit, call) => withRingToken(visit.householdId, clientId, clientSecret, call);
 
   router.get("/api/visit", async (req, res) => {
     const token = readToken(req);
     if (!token) return res.status(401).json({ error: "link_expired" });
     try {
-      const [household, visit] = await Promise.all([
-        getHousehold(token.visitId.split("/")[0]),
-        getVisit(token.visitId),
-      ]);
-      if (!visit || !household?.members.some((m) => m.id === token.memberId)) {
-        return res.status(404).json({ error: "not_found" });
-      }
-      return res.json(await view(visit, household, token.memberId));
+      const found = await load(token);
+      if (!found) return res.status(404).json({ error: "not_found" });
+      return res.json(await view(found.visit, found.household, token.memberId));
     } catch (err) {
       log.error("could not load visit", { error: err.message });
       return res.status(500).json({ error: "load_failed" });
@@ -61,8 +83,48 @@ export function visitsRouter() {
     }
   });
 
+  router.post("/api/visit/stream", express.text({ type: "application/sdp" }), async (req, res) => {
+    const token = readToken(req);
+    if (!token) return res.status(401).json({ error: "link_expired" });
+    if (typeof req.body !== "string" || !req.body.startsWith("v=0")) {
+      return res.status(400).json({ error: "invalid_offer" });
+    }
+    try {
+      const found = await load(token);
+      if (!found) return res.status(404).json({ error: "not_found" });
+      const { visit } = found;
+      if (isOver(visit, Date.now())) return res.status(409).json({ error: "visit_ended" });
+      const { answerSdp, sessionUrl } = await ring(visit, (auth) => startWhepSession(auth, visit.deviceId, req.body));
+      if (sessionUrl) res.set("X-Stream-Session", whepSessionId(sessionUrl));
+      log.info("live view started");
+      return res.status(201).type("application/sdp").send(answerSdp);
+    } catch (err) {
+      return sendRingError(res, err, "stream_failed", log);
+    }
+  });
+
+  router.delete("/api/visit/stream", express.json(), async (req, res) => {
+    // A link can expire while someone is watching. It can still stop the video.
+    const token = readToken(req, Date.now() - STOP_GRACE_MS);
+    if (!token) return res.status(401).json({ error: "link_expired" });
+    try {
+      const found = await load(token);
+      if (!found) return res.status(404).json({ error: "not_found" });
+      const sessionUrl = whepSessionUrl(found.visit.deviceId, req.body?.session);
+      if (!sessionUrl) return res.status(400).json({ error: "invalid_session" });
+      const ringStatus = await ring(found.visit, (auth) => closeWhepSession(auth, sessionUrl));
+      log.info("live view stopped", { ringStatus });
+      return res.json({ status: "closed" });
+    } catch (err) {
+      return sendRingError(res, err, "stream_close_failed", log);
+    }
+  });
+
   return router;
 }
+
+// An international phone number, so a tel: link can only be a phone call.
+const PHONE = /^\+[1-9]\d{6,14}$/;
 
 async function view(visit, household, memberId) {
   const { decision, photo } = visit;
@@ -70,6 +132,7 @@ async function view(visit, household, memberId) {
   return {
     parent: household.parent.name,
     parentHears: household.hasEcho,
+    phone: PHONE.test(household.parent.phone) ? household.parent.phone : null,
     time: formatClockTime(visit.firstRingAt, household.timeZone),
     rings: visit.rings,
     late: visit.late,
@@ -82,5 +145,9 @@ async function view(visit, household, memberId) {
       by: household.members.find((m) => m.id === decision.memberId)?.name ?? "Someone",
       byYou: decision.memberId === memberId,
     },
+    history: visitHistory(visit, household).map(({ at, text }) => ({
+      time: formatClockTime(at, household.timeZone),
+      text,
+    })),
   };
 }

@@ -85,7 +85,11 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
   - Measured on staging, 2026-12-22: 1920x1080 JPEGs are about 100 KB and take 0.8 to 1.5 seconds. The download address lasts 15 minutes. An Indoor Cam had a frame from 3 seconds earlier, and Ring Emulator's doorbell has pictures of its presses.
 - Clip: `POST /v1/devices/{id}/media/video/download` returns MP4. Retry the unchanged request on retryable recent-media errors.
 - A `button_press` webhook can arrive before its recording exists. Only `motion_detected` and `button_press` have footage. The webhook timestamp is event time, not media-ready time.
-- Live view (WHEP): `POST /v1/devices/{id}/media/streaming/whep/sessions` with `Content-Type: application/sdp`; `DELETE .../whep/sessions/{session_id}` to end. Video only, no audio.
+- Live view (WHEP): `POST /v1/devices/{id}/media/streaming/whep/sessions` with `Content-Type: application/sdp`; `DELETE .../whep/sessions/{session_id}` to end.
+  - Audio is optional and receive-only. Two-Way Talk is a separate endpoint and scope.
+  - Ring ends a session after 30 seconds on battery devices and 60 on wired ones. Close it before that, and tell the person watching.
+  - Errors: 503 when the device is offline, 400 `UNSUPPORTED_HEVC_SDP_OFFER` from cameras that only send HEVC (newer 4K models). The `video.codecs` capability lists what a device sends.
+  - An offline Ring Emulator doorbell still answers 201 but never sends video, so the browser needs its own time limit. Seen on staging, 2026-12-22.
 - RTSP (server side): `rtsps://video.rtsp.amazonvision.com:322/v1/devices/{id}/stream`
 - Mandatory watermark (Ring logo, device ID, app name, timestamp). Request 1920x1080 to keep it small.
 - Multi-camera devices (Elite): `component_id` query param; clips and snapshots take a `components` array with exactly one ID.

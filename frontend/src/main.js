@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Amazon
 // SPDX-License-Identifier: MIT-0
 
-import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount } from "./api.js";
+import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount, openStream, closeStream } from "./api.js";
 import { startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
@@ -565,12 +565,17 @@ function addTile(grid, device, label, componentId, index = 0) {
     const prev = active.get(key);
     if (prev) { active.delete(key); await prev.stop().catch(() => {}); }
     try {
-      const handle = await startStream(device.id, video, componentId, (s) => {
-        if (s === "live") setState("live");
-        else if (s === "disconnected" && tile.dataset.state === "live") {
-          freezeFrame();
-          setState("still");
-        }
+      const handle = await startStream(video, {
+        audio: true,
+        open: (offer) => openStream(device.id, offer, componentId),
+        close: closeStream,
+        onState: (s) => {
+          if (s === "live") setState("live");
+          else if (s === "disconnected" && tile.dataset.state === "live") {
+            freezeFrame();
+            setState("still");
+          }
+        },
       });
       active.set(key, handle);
       rateLimitRetries = 0;
