@@ -213,7 +213,7 @@ export function renderVisitorsPage(app) {
     if (pausedUntil) {
       stopWaiting = whenPast(pausedUntil, () => {
         schedule = { ...schedule, pausedUntil: null };
-        $("#pauseStatus").textContent = "Alerts are back on.";
+        $("#pauseStatus").textContent = "Your pause has ended.";
         draw();
       });
     }
@@ -337,7 +337,7 @@ export function renderVisitorsPage(app) {
     if (option === undefined) return;
     run(
       () => pauseAlerts(option || null),
-      () => (option ? `Alerts are paused until ${formatMoment(schedule.pausedUntil, schedule.timeZone)}.` : "Alerts are back on."),
+      () => (option ? `Alerts are paused until ${formatMoment(schedule.pausedUntil, schedule.timeZone)}.` : "Your pause has ended."),
       { status: "#pauseStatus", error: "#pauseError", focus: "#pause button" }
     );
   });

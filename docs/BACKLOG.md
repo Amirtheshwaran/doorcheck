@@ -37,7 +37,7 @@ Status: in progress
 ### DC-004 Webhook queue
 Status: done
 - Signature check on the raw body, then an SQS FIFO queue (one group per device or account) with a DLQ and a worker Lambda. `app_integration_removed` still deletes data before the reply.
-- `subscription_*` events make the worker ask Ring for the current plan and save it. Nothing reads the saved plan yet. When something does: no saved plan means "ask Ring", and linking must clear it, because one user can relink with a different Ring account.
+- `subscription_*` events make the worker ask Ring for the current plan and save it. No saved plan means "ask Ring", and linking clears it, because one user can relink with a different Ring account.
 - Ring Emulator's `button_press` and subscription events go through the queue on staging.
 - Measured on staging: p95 17 ms over 100 signed deliveries to a warm Lambda. A cold start adds about 0.7 s.
 - Before launch: ask AWS to raise the account's limit of 10 concurrent Lambdas, then raise the worker's limit of 2.
@@ -163,7 +163,10 @@ Status: todo
 ## M3 Polish and certification (Jan 25 to Feb 1)
 
 ### DC-030 Subscription states
-Status: todo
+Status: done, except the real purchase flow
+- Done: plan checks before each new visit (`plan.js`, `doorcheck/plan.js`), pausing, the family's paused and back-on messages, the banner and menu text, `npm run free-access`, and `docs/REVIEWER_NOTES.md`.
+- Checked on staging with the made-up family (its `noPlan` scenario): rings ignored without a plan, alerts back once it had free access, and each member told once per change. Ring Emulator's signed subscription events work too.
+- Left: a real trial and purchase, which need Ring's beta after certification. Before submitting, add free access on prod for the reviewers.
 - States and banners per PRODUCT_SPEC 4.11; signed sample `subscription_*` payload tests; reviewer notes text.
 - Acceptance: paused mode sends no parent messages; banners link to Ring's My Apps.
 

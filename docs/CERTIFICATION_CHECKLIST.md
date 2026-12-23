@@ -33,7 +33,7 @@ Run this (and Ring's own preflight checklist from the certify page) before every
 - [ ] Devices shown by Ring name with online/offline; offline dimmed
 - [ ] Settings we can't change point to the Ring app
 - [ ] No tokens, device IDs, account IDs, or subscription IDs anywhere in the UI
-- [ ] Subscription state always clear (active, trial, cancelled trial, none, inactive) with a link to Ring's My Apps
+- [ ] Subscription state always clear (active, trial, ended trial, none, inactive) with a link to Ring's My Apps
 - [ ] In-app data deletion with confirmation
 - [ ] Routine messages capped at one per day; alerts are opt-down, not only opt-out
 - [ ] WCAG 2.2 AA (axe clean, keyboard only, screen reader spot check)
@@ -47,7 +47,8 @@ Run this (and Ring's own preflight checklist from the certify page) before every
 
 ## Submission package
 - [ ] Listing: name, benefit-first description, screenshots (onboarding, dashboard, notification), setup video
-- [ ] Reviewer notes: how to create an account, link, add a test visitor window, trigger an unexpected visit with the doorbell, what happens with and without a subscription
+- [ ] Free access added on prod for the reviewers' Ring accounts
+- [ ] Reviewer notes (`docs/REVIEWER_NOTES.md`): how to create an account, link, add a test visitor window, trigger an unexpected visit with the doorbell, what happens with and without a subscription
 - [ ] Automated security scan run (npm audit, dependency scan) with no high or critical issues
 - [ ] Tested on a real doorbell in production
 - [ ] Billing setup complete (paid apps can't be approved without it)

@@ -50,6 +50,7 @@ async function render({ moved = false } = {}) {
   if (run !== latestRender) return;
   const { path, params } = parseHash();
 
+  if (["/link", "/link-expired", "/visit", "/notify", "/join", "/confirm-email", "/test/echo"].includes(path)) showPlanBanner();
   if (path === "/link") return renderLink(params);
   if (path === "/link-expired") return renderLinkExpired();
   if (path === "/visit") {
@@ -75,6 +76,9 @@ async function render({ moved = false } = {}) {
   // Auth state lives in an httpOnly cookie we can't read, so ask the server.
   const session = await fetchSession();
   if (run !== latestRender) return;
+  if (!session?.authenticated) showPlanBanner();
+  // renderGrid does this for the dashboard.
+  else if (["/setup", "/family", "/door-card", "/visitors"].includes(path)) loadPlan();
   if (session?.authenticated && path === "/setup") {
     leavePage = renderSetupPage(app);
     return;
@@ -422,7 +426,7 @@ async function renderGrid() {
 
   const notice = document.getElementById("notice");
   wireMenu();
-  loadSubscription();
+  loadPlan();
   // Setup comes first. After that, the tutorial shows once (replay via the menu).
   const household = fetchHousehold().catch(() => undefined);
   const run = latestRender;
@@ -656,7 +660,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
     // What's wrong → why it matters → where to fix it (Ring UX guide pattern).
     overlayText.textContent =
       state === "unavailable"
-        ? "Live view isn't available right now, so this camera can't show video on the wall. " +
+        ? text ?? "Live view isn't available right now, so this camera can't show video on the wall. " +
           "In the Ring app, select this camera and check Device Health for battery and Wi-Fi. " +
           "Live view can also be turned off for the current Mode, or in Device Settings → Privacy Settings. " +
           "Then select Reconnect."
@@ -670,7 +674,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
     if (asked && state === "connecting") announce(label, text ?? "connecting");
     if (asked && state === "live") announce(label, "live");
     if (state !== "connecting") asked = false;
-    msg.textContent = text ?? (
+    msg.textContent = state === "unavailable" ? "" : text ?? (
       state === "connecting" ? "Connecting…" :
       state === "offline"
         ? "This camera is offline. Live video is unavailable until it reconnects. " +
@@ -763,7 +767,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
         setTimeout(() => isWanted() && connect(), waitSeconds * 1000);
         return;
       }
-      setState("unavailable");
+      setState("unavailable", err.status === 402 ? "There's no live video while DoorCheck is paused. Once your plan is active, select Reconnect." : undefined);
     }
   };
 
@@ -1081,69 +1085,71 @@ function cameraSvg() {
 
 // Load the user's subscription/trial status (Subscriptions Query API) and show
 // a summary in the dropdown. Non-blocking: the grid renders regardless.
-async function loadSubscription() {
-  const sub = await fetchSubscription();
-  renderSubscription(sub);
+async function loadPlan() {
+  const run = latestRender;
+  const plan = await fetchSubscription();
+  if (run !== latestRender) return;
+  renderSubscription(plan);
+  if (plan && plan.state !== "UNKNOWN") showPlanBanner(plan); // otherwise keep what we knew
 }
 
-// Render the subscription summary. Ring's UX guide lists five states, each with
-// its own message and action:
-//   active paid · active trial · expired trial · no plan · cancelled/ended
-// The Subscriptions API reports sub_type (paid | trial) and status
-// (active | inactive). An inactive paid plan has ended (cancelled or not
-// renewed); an inactive trial has expired. Plans are bought, managed, and
-// cancelled in the Ring Appstore / Ring My Apps, never in the partner app.
-function renderSubscription(sub) {
+const planBanner = document.getElementById("planBanner");
+
+/** Says DoorCheck is paused, above any signed-in page. Without a plan argument, takes it away. */
+function showPlanBanner(plan) {
+  const text = !plan?.paused
+    ? ""
+    : "DoorCheck is paused, so nobody is alerted when someone rings. " +
+      (plan.state === "OTHER_HOME"
+        ? "Your plan is for a different home. Add one for this home in the Ring Appstore, in the Ring app."
+        : "There's no active DoorCheck plan. Check in the Ring app that your Ring plan is active, then subscribe to DoorCheck in the Ring Appstore.");
+  // The element is always there, empty, so screen readers announce the change.
+  if (planBanner.textContent !== text) planBanner.innerHTML = text && `<p>${escapeHtml(text)}</p>`;
+}
+
+// They may be coming back from subscribing in the Ring app.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && planBanner.textContent) loadPlan();
+});
+
+// What the menu says about each state: [dot, label, detail, hint]. Ring doesn't
+// say whether a plan has been cancelled, so an active one is "paid through". An
+// ended one can still have a later date, from before it was cut short.
+// Plans are bought, managed, and cancelled in the Ring app, never here.
+function planText({ state, until }) {
+  const date = until && formatDate(until);
+  const on = date ? ` on ${date}` : "";
+  const ended = until && Date.parse(until) <= Date.now() ? date : "";
+  const subscribe = "Subscribe to DoorCheck in the Ring Appstore, in the Ring app.";
+  switch (state) {
+    case "PAID":
+      return ["on", "Active", date ? `Paid through ${date}` : "Paid plan",
+        "It renews then, unless you've cancelled it in the Ring app, under My Apps. After you cancel, DoorCheck works until the end of the month you've paid for."];
+    case "TRIAL": {
+      const days = until ? daysUntil(until) : null;
+      return ["on", "Free trial", days == null ? "Active" : days > 0 ? `${days} day${days === 1 ? "" : "s"} left` : "Ends today",
+        `It becomes a paid plan${on}, unless you cancel before then in the Ring app, under My Apps. If you cancel, DoorCheck stops right away.`];
+    }
+    case "OTHER_HOME":
+      return ["off", "Different home", "Your plan doesn't cover this doorbell", "Each home needs its own plan. Add one for this home in the Ring Appstore, in the Ring app."];
+    case "PAID_ENDED":
+      return ["off", "Ended", ended ? `Plan ended ${ended}` : "Your plan has ended", subscribe];
+    case "TRIAL_ENDED":
+      return ["off", "Trial ended", ended ? `Ended ${ended}` : "Your free trial has ended", subscribe];
+    default:
+      return ["off", "No plan", "No subscription or free trial", subscribe];
+  }
+}
+
+function renderSubscription(plan) {
   const el = document.getElementById("subStatus");
   if (!el) return;
-
-  if (!sub) {
+  if (!plan || plan.state === "UNKNOWN") {
     el.innerHTML = `<span class="sub-muted">Status unavailable</span>`;
     return;
   }
-
-  const records = sub.records || [];
-  const latest = (type, status) =>
-    records
-      .filter((r) => r.type === type && r.status === status)
-      .sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0];
-
-  const paid = latest("paid", "active");
-  const trial = latest("trial", "active");
-  const endedPaid = latest("paid", "inactive");
-  const endedTrial = latest("trial", "inactive");
-
-  const rows = [];
-  let hint;
-
-  if (paid) {
-    // ACTIVE PAID - plan status, its current end/renewal date, where to manage it.
-    rows.push(subRow("on", "Active", paid.expiresAt ? `Paid plan · through ${formatDate(paid.expiresAt)}` : "Paid plan"));
-    hint = "Manage or cancel your plan in Ring My Apps. Cancellations take effect at the end of the billing period.";
-  } else if (trial) {
-    // ACTIVE TRIAL - days left, and what happens when it ends. Per Ring's
-    // Subscriptions API, a trial converts to a paid plan if auto-renewal is
-    // on; otherwise it ends. Either way, it's managed in Ring My Apps.
-    const days = trial.expiresAt ? daysUntil(trial.expiresAt) : null;
-    const left = days == null ? "Trial active" : days > 0 ? `${days} day${days === 1 ? "" : "s"} left` : "Ends today";
-    rows.push(subRow("on", "Free trial", trial.expiresAt ? `${left} · ends ${formatDate(trial.expiresAt)}` : left));
-    hint = "If auto-renewal is on, your free trial continues as a paid plan when it ends. To change or cancel it, go to Ring My Apps in the Ring app before your trial ends.";
-  } else if (endedPaid) {
-    // CANCELLED / ENDED - confirm it ended and when, with a path back.
-    rows.push(subRow("off", "Ended", endedPaid.expiresAt ? `Plan ended ${formatDate(endedPaid.expiresAt)}` : "Plan ended"));
-    hint = "Your plan has ended. To start it again, subscribe in the Ring Appstore.";
-  } else if (endedTrial) {
-    // EXPIRED TRIAL - the trial is over; show how to subscribe.
-    rows.push(subRow("off", "Trial ended", endedTrial.expiresAt ? `Ended ${formatDate(endedTrial.expiresAt)}` : "Your free trial has ended"));
-    hint = "Your free trial has ended. To keep using DoorCheck, subscribe in the Ring Appstore.";
-  } else {
-    // NO PLAN - how to get one.
-    rows.push(subRow("off", "No plan", "No subscription or free trial"));
-    hint = "Plans are available in the Ring Appstore. Purchases and cancellations are handled by Ring, in Ring My Apps.";
-  }
-
-  rows.push(`<p class="sub-hint">${escapeHtml(hint)}</p>`);
-  el.innerHTML = rows.join("");
+  const [dot, label, detail, hint] = planText(plan);
+  el.innerHTML = `${subRow(dot, label, detail)}<p class="sub-hint">${escapeHtml(hint)}</p>`;
 }
 
 // Short, locale-aware date such as "Dec 4, 2026".

@@ -5,4 +5,10 @@ import { sendWeeklySummaries } from "./src/weeklySummary.js";
 // Sunday evening somewhere. `time` is when EventBridge started the run.
 await loadSecrets();
 
-export const handler = ({ time } = {}) => sendWeeklySummaries(time ? Date.parse(time) : undefined);
+const config = {
+  clientId: process.env.RING_CLIENT_ID,
+  clientSecret: process.env.RING_CLIENT_SECRET,
+};
+
+export const handler = ({ time } = {}, context) =>
+  sendWeeklySummaries(time ? Date.parse(time) : undefined, config, { timeLeft: () => context.getRemainingTimeInMillis() });

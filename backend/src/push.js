@@ -12,7 +12,7 @@ const log = createLogger("push");
  * everyone until they turn them on again.
  */
 
-const TTL_SECONDS = 10 * 60; // a phone that's off for longer doesn't need the alert
+const ALERT_TTL_SECONDS = 10 * 60; // a phone that's off for longer doesn't need the alert
 const TIMEOUT_MS = 5000;
 
 // Push services ask for a contact page or address. This one isn't personal.
@@ -57,10 +57,11 @@ export function vapidPublicKey(privateKey = process.env.VAPID_PRIVATE_KEY) {
 }
 
 /**
- * Send a notification: { title, body, tag, url }. Returns "sent", "gone" (the
+ * Send a notification: { title, body, tag, url }. The push service keeps trying
+ * for `ttl` seconds if the phone is off. Returns "sent", "gone" (the
  * browser unsubscribed, so delete the subscription), or "failed".
  */
-export async function sendPush({ endpoint, keys }, notification) {
+export async function sendPush({ endpoint, keys }, notification, ttl = ALERT_TTL_SECONDS) {
   try {
     await pushService.send({ endpoint, keys }, JSON.stringify(notification), {
       vapidDetails: {
@@ -68,7 +69,7 @@ export async function sendPush({ endpoint, keys }, notification) {
         publicKey: vapidPublicKey(),
         privateKey: process.env.VAPID_PRIVATE_KEY,
       },
-      TTL: TTL_SECONDS,
+      TTL: ttl,
       urgency: "high",
       timeout: TIMEOUT_MS,
     });

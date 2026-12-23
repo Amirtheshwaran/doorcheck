@@ -60,6 +60,9 @@ export class DoorCheckStack extends Stack {
     // stages clean up after themselves.
     const removalPolicy = stage === "prod" ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY;
 
+    // Only prod needs a plan (backend/src/plan.js). Ring gives test accounts none.
+    const planRequired = stage === "prod" ? "yes" : "no";
+
     const backendDir = path.resolve(__dirname, "../../backend");
     const frontendDist = path.resolve(__dirname, "../../frontend/dist");
 
@@ -128,9 +131,9 @@ export class DoorCheckStack extends Stack {
       queueName: `${name}-events.fifo`,
       fifo: true,
       retentionPeriod: Duration.days(1),
-      // A failed event is retried after this long, and its doorbell's later
-      // events wait behind it. Keep it short, but above the worker's timeout.
-      visibilityTimeout: Duration.seconds(30),
+      // Has to be above the worker's timeout. Events that fail don't wait this
+      // long: the worker asks for them back after 30 seconds (retrySoon).
+      visibilityTimeout: Duration.seconds(100),
       deadLetterQueue: { queue: deadLetters, maxReceiveCount: 4 },
       enforceSSL: true,
       removalPolicy,
@@ -230,9 +233,12 @@ export class DoorCheckStack extends Stack {
       entry: path.join(backendDir, "worker.js"),
       handler: "handler",
       memorySize: 512,
-      timeout: Duration.seconds(25),
+      // Alerts go out in the first seconds. The rest is for renewing a Ring token,
+      // which can take 60: cutting that off would break the customer's link.
+      timeout: Duration.seconds(90),
       environment: {
         DYNAMODB_TABLE: table.tableName,
+        EVENT_QUEUE_URL: events.queueUrl,
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
         SES_FROM_EMAIL: props.sesFromEmail,
@@ -408,6 +414,7 @@ export class DoorCheckStack extends Stack {
 
     // Family emails link to the visit page, so the senders need the full address.
     for (const sender of [worker, timer, weekly]) sender.addEnvironment("PUBLIC_URL", api.apiEndpoint);
+    for (const checker of [fn, worker, weekly]) checker.addEnvironment("PLAN_REQUIRED", planRequired);
 
     // ── Outputs ──────────────────────────────────────────────────────────────
     // These map one-to-one to the four fields on the Ring Developer Portal

@@ -313,9 +313,11 @@ export async function withRingToken(userId, clientId, clientSecret, call) {
   }
 }
 
+const LIST_TIMEOUT_MS = 8000;
+
 /**
  * GET /v1/accounts/me/subscriptions - list the user's paid subscriptions and
- * trials for this app, then summarize them for the dashboard. The API is
+ * trials for this app, as { records }. The API is
  * user-scoped (both user and app come from the OAuth token) and JSON:API shaped.
  * Each record has sub_type ("paid" | "trial"), status ("active" | "inactive"),
  * optional plan_id (paid only), expires_at, created_at, and device/location
@@ -324,29 +326,28 @@ export async function withRingToken(userId, clientId, clientSecret, call) {
 export async function listSubscriptions(auth) {
   const res = await fetch(`${AVA_BASE_URL}/v1/accounts/me/subscriptions`, {
     headers: ringHeaders(auth),
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
   if (!res.ok) throw await ringError("subscriptions", res);
   const body = await res.json();
+  // Only a clear answer may pause a customer, so an odd one is an error.
+  if (!Array.isArray(body?.data)) throw new Error("subscriptions: no list in Ring's answer");
 
-  const records = (body.data || []).map((item) => {
+  const records = body.data.map((item) => {
     const a = item.attributes || {};
+    if (!["active", "inactive"].includes(a.status)) throw new Error("subscriptions: unknown status");
+    const idsOf = (name) => (item.relationships?.[name]?.data ?? []).map((d) => d.id);
     return {
-      id: item.id,
       type: a.sub_type || null, // "paid" | "trial"
-      status: a.status || null, // "active" | "inactive"
-      planId: a.plan_id || null, // paid only
+      status: a.status, // "active" | "inactive"
       expiresAt: a.expires_at || null,
-      createdAt: a.created_at || null,
-      deviceCount: item.relationships?.devices?.data?.length || 0,
-      locationCount: item.relationships?.locations?.data?.length || 0,
+      // What it covers. A plan for a home lists locations, and maybe no devices.
+      deviceIds: idsOf("devices"),
+      locationIds: idsOf("locations"),
     };
   });
 
-  // Summary the dashboard can show at a glance.
-  const activePaid = records.filter((r) => r.type === "paid" && r.status === "active").length;
-  const activeTrials = records.filter((r) => r.type === "trial" && r.status === "active").length;
-
-  return { records, activePaid, activeTrials, total: records.length };
+  return { records };
 }
 
 /**
@@ -375,6 +376,7 @@ export async function listDevices(auth, { setup = false } = {}) {
   const include = `status,capabilities${setup ? ",configurations,location" : ""}`;
   const res = await fetch(`${AVA_BASE_URL}/v1/devices?include=${include}`, {
     headers: ringHeaders(auth),
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
   if (!res.ok) throw await ringError("devices", res);
   const body = await res.json();

@@ -142,9 +142,31 @@ async function send(entry, visit, household) {
   return worked.length || !failed ? worked : null;
 }
 
+const NEWS_TTL_SECONDS = 7 * 24 * 60 * 60; // it's only sent once, so it waits for phones that are off
+
+/**
+ * Send one member news that isn't about a visit, on every channel they have:
+ * { title, body, tag, text }. It ignores their alert settings, so keep it for
+ * things they must know. Returns false if they should have got it and didn't.
+ */
+export async function notifyMember(householdId, member, { title, body, tag, text }) {
+  const channels = [];
+  try {
+    for (const subscription of await listPushSubscriptions(householdId, member.id)) {
+      channels.push(pushTo(householdId, subscription, { title, body, tag, url: null }, NEWS_TTL_SECONDS));
+    }
+  } catch (err) {
+    log.error("could not look up phones", { error: err.name });
+    channels.push(false);
+  }
+  if (member.email) channels.push(sendEmail({ to: member.email, subject: title, text }));
+  const results = await Promise.all(channels);
+  return results.some((r) => r === "push" || r === true) || !results.includes(false);
+}
+
 /** Push to one browser, forgetting it if it has unsubscribed. Returns "push", "gone", or false. */
-async function pushTo(householdId, subscription, notification) {
-  const result = await sendPush(subscription, notification);
+async function pushTo(householdId, subscription, notification, ttl) {
+  const result = await sendPush(subscription, notification, ttl);
   if (result === "gone") {
     // If this fails, the next alert finds it gone again.
     await deletePushSubscription(householdId, subscription.memberId, subscription.endpoint).catch((err) =>

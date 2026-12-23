@@ -88,8 +88,8 @@ export async function fetchDevices() {
   return (await res.json()).devices;
 }
 
-// Subscription + trial status for the signed-in user. Returns
-// { records, activePaid, activeTrials, total } or null if it can't be loaded.
+// The signed-in user's plan: { state, until, paused }, or null if it can't be
+// loaded. The states are in backend/src/doorcheck/plan.js, plus UNKNOWN.
 export async function fetchSubscription() {
   try {
     const res = await fetch("/api/subscription", withCreds);

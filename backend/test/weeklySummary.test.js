@@ -261,3 +261,16 @@ test("a new home's first week starts when it was set up", async () => {
 test("nothing is sent on other days", async () => {
   assert.deepEqual(await sendWeeklySummaries(SUNDAY + 24 * HOUR), { sent: 0, failed: 0, alreadySent: 0 });
 });
+
+test("a home that's paused without a plan gets no email", async () => {
+  save({ PK: "USER#rose", SK: "PLAN", records: [], checkedAt: Date.now() });
+  addHome(household({ planRequired: true }));
+  assert.equal((await sendWeeklySummaries(SUNDAY)).sent, 0);
+  save({ PK: "USER#rose", SK: "PLAN", records: [{ type: "paid", status: "active", expiresAt: null }], checkedAt: 0 });
+  assert.equal((await sendWeeklySummaries(SUNDAY + HOUR)).sent, 2);
+});
+
+test("a run that's nearly out of time leaves the rest for the next one", async () => {
+  assert.equal((await sendWeeklySummaries(SUNDAY, {}, { timeLeft: () => 60_000 })).sent, 0);
+  assert.equal((await sendWeeklySummaries(SUNDAY + HOUR, {}, { timeLeft: () => 600_000 })).sent, 2);
+});

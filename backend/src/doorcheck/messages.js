@@ -149,6 +149,29 @@ export function pushBody(key, fields) {
 }
 
 /**
+ * What every member gets once when DoorCheck pauses because there's no plan, and
+ * once when it's back: { title, body, tag, text }.
+ */
+export function planMessage(paused, { parent, owner }) {
+  const door = `${possessive(required(parent, "parent"))} doorbell`;
+  const tag = "doorcheck-plan"; // the newer one replaces the older one
+  if (!paused) {
+    const body = `You'll be alerted when someone rings ${door}.`;
+    return { title: "DoorCheck is back on", body, tag, text: body };
+  }
+  const body = `You won't be alerted when someone rings ${door}.`;
+  return {
+    title: "DoorCheck is paused",
+    body,
+    tag,
+    text:
+      `${body}\n\n` +
+      "There's no active DoorCheck plan for this home. It may have ended, or the Ring plan it depends on may have.\n\n" +
+      `To turn alerts back on, ${owner ?? "the account owner"} can check both plans in the Ring app. DoorCheck is under My Apps.`,
+  };
+}
+
+/**
  * The name, if it could only be a name. These emails go to addresses nobody has
  * confirmed, so a "name" must not be able to carry a link or a message.
  */

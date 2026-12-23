@@ -29,6 +29,11 @@ function fakeSend(command) {
       items.set(input.Item.PK, input.Item);
       return Promise.resolve({});
     }
+    case "TransactWriteCommand": {
+      const { Item } = input.TransactItems[0].Put;
+      items.set(Item.PK, Item);
+      return Promise.resolve({});
+    }
     case "GetCommand":
       return Promise.resolve({ Item: items.get(input.Key.PK) });
     default:

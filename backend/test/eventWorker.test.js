@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { putClaimedToken, deleteAccountData } from "../src/db.js";
+import { readPlan } from "../src/doorcheck/plan.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
 
 const ACCOUNT_ID = "acct-private-42";
@@ -38,6 +39,11 @@ async function fakeDynamo(command) {
         for (const t of input.TransactItems) items.delete(keyOf(t.Delete.Key));
         return {};
       }
+      if (input.TransactItems[1].Delete) { // linking: the new token in, the old plan out
+        items.set(keyOf(input.TransactItems[0].Put.Item), input.TransactItems[0].Put.Item);
+        items.delete(keyOf(input.TransactItems[1].Delete.Key));
+        return {};
+      }
       const [{ ConditionCheck }, { Put }] = input.TransactItems;
       if (!items.has(keyOf(ConditionCheck.Key))) {
         const err = new Error("Transaction cancelled");
@@ -67,6 +73,7 @@ function event(type, requestId = "req-1") {
 }
 
 const plan = () => items.get("USER#user-1 PLAN");
+const isActive = () => readPlan(plan().records).active;
 const logged = (msg) => logs.filter((line) => JSON.parse(line).msg === msg).length;
 
 before(() => {
@@ -120,28 +127,28 @@ test("every queued event type is handled once, without IDs in the logs", async (
 
 test("the saved plan follows Ring's answer, not the event", async () => {
   await handleQueuedEvent(event("subscription_activated", "a"), config);
-  assert.equal(plan().active, true);
+  assert.equal(isActive(), true);
 
   // One subscription ended, but another still covers the customer.
   ring = () => subscriptions(["trial", "inactive"], ["paid", "active"]);
   await handleQueuedEvent(event("subscription_deactivated", "b"), config);
-  assert.equal(plan().active, true);
+  assert.equal(isActive(), true);
 
   ring = () => subscriptions(["paid", "inactive"]);
   await handleQueuedEvent(event("subscription_deactivated", "c"), config);
-  assert.equal(plan().active, false);
+  assert.equal(isActive(), false);
 });
 
 test("a Ring failure clears the old plan and throws, so the retry works", async () => {
   await handleQueuedEvent(event("subscription_activated", "earlier"), config);
-  assert.equal(plan().active, true);
+  assert.equal(isActive(), true);
   ring = () => new Response("", { status: 503 });
   await assert.rejects(handleQueuedEvent(event("subscription_activated"), config));
   assert.equal(plan(), undefined);
 
   ring = () => subscriptions(["trial", "active"]);
   await handleQueuedEvent(event("subscription_activated"), config);
-  assert.equal(plan().active, true);
+  assert.equal(isActive(), true);
 });
 
 test("a customer who has to link again keeps no outdated plan", async () => {

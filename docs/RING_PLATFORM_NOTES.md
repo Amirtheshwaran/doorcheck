@@ -109,9 +109,11 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - A price change takes effect 45+ days later. Pick carefully before submitting.
 - Sell only through the Ring Billing System. Ring fee: 10% of the price. Payouts via Stripe; needs a US legal entity and a US bank account.
 - Setup arrives by email: billing onboarding form, tax interview, Stripe onboarding. A paid app can't be approved and published until billing setup is complete.
-- `GET /v1/accounts/me/subscriptions` (relationships include `devices` and `locations`). Webhooks `subscription_activated` / `subscription_deactivated`.
+- `GET /v1/accounts/me/subscriptions` (relationships include `devices` and `locations`). A plan for a location may list no devices, so read both. Webhooks `subscription_activated` / `subscription_deactivated`.
+- `subscription_deactivated` gives no reason. It's also sent when the customer's Ring plan is cancelled or a payment fails. Nothing says whether an active plan is set to renew.
+- Staging accounts always get an empty list. Ring suggests an allowlist for our own test accounts.
 - Subscriptions can't be fully tested before certification: staging users get no subscription webhooks. Trigger them from Ring Emulator, describe behavior in reviewer notes, then run a beta rollout (up to 10 testers) through the real trial and purchase flow.
-- Cancellation takes effect at period end. Don't build subscription management; send users to Ring's My Apps.
+- Cancelling a paid plan takes effect at period end. A cancelled or suspended trial is deactivated at once, and Ring says to revoke access immediately. Don't build subscription management; send users to Ring's My Apps.
 
 ## Testing, private apps, rollout
 

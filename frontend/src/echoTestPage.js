@@ -19,6 +19,7 @@ export function renderEchoTestPage(app) {
           <option value="unexpected">Not expected</option>
           <option value="expected">Expected (home aide)</option>
           <option value="paused">Ignored, alerts are paused</option>
+          <option value="noPlan">Ignored, unless Ring says there's a plan</option>
         </select>
         <div class="answers">
           <button type="button" id="start">Start</button>

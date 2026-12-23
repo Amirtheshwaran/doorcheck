@@ -24,6 +24,11 @@ async function fakeDynamo(command) {
       if (input.ConditionExpression?.includes("expiresAt") && items.get(key)?.expiresAt >= values[":now"]) throw refused();
       items.set(key, input.Item);
       return {};
+    case "TransactWriteCommand": {
+      const { Item } = input.TransactItems[0].Put;
+      items.set(`${Item.PK}/${Item.SK}`, Item);
+      return {};
+    }
     case "GetCommand":
       if (SK === "TOKEN") assert.equal(input.ConsistentRead, true, "token reads must be consistent");
       return { Item: items.get(key) };

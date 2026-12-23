@@ -122,6 +122,15 @@ Notifications leave out `{link}`, because tapping them opens it. Titles, also us
 
 An alert that can't be delivered within 5 minutes is dropped. Once someone answers, alerts that haven't gone out are dropped too, so the answer is always the last thing on the phone.
 
+**About the plan** (4.11). Every member gets these once per change, on every channel they have, whatever their alert settings:
+
+| Title | Text |
+| --- | --- |
+| DoorCheck is paused | You won't be alerted when someone rings {Parent}'s doorbell. |
+| DoorCheck is back on | You'll be alerted when someone rings {Parent}'s doorbell. |
+
+The email about a pause adds: "There's no active DoorCheck plan for this home. It may have ended, or the Ring plan it depends on may have. To turn alerts back on, {Owner} can check both plans in the Ring app. DoorCheck is under My Apps."
+
 **Emails about joining** go to addresses that aren't confirmed yet, so they use `{Member}` and `{Parent}` only if they look like plain names. Otherwise they say "Someone in your family" and "your relative".
 
 | Subject | Text |
@@ -183,10 +192,18 @@ Source of truth: `subscription_activated` / `subscription_deactivated` webhooks 
 
 | State | Behavior |
 | --- | --- |
-| Active paid or active trial | Full service |
-| Trial cancelled but not over | Full service, banner with the end date |
-| No plan or inactive | Alerts paused. Banner: "DoorCheck is paused. Subscribe in the Ring app under My Apps." No parent announcements. |
-| Ring plan cancelled | Same as inactive; banner explains a Ring plan is required |
+| Active paid plan | Full service. The menu shows the date it's paid through, when it renews |
+| Active trial | Full service. The menu shows the date it becomes a paid plan |
+| No plan, or an inactive one | Paused |
+| A plan for a different home | Paused. The banner says each home needs its own plan |
+| Ring can't be reached | Full service, and we ask again at the next ring |
+
+- **Paused** means rings aren't saved and there are no alerts, parent messages, photos, live video, or weekly emails. Every signed-in page has a banner that points to the Ring app. Setup, family settings, signing out, and deleting data still work.
+- A visit that's already open when the plan ends goes on to its end.
+- A cancelled trial ends right away, because Ring tells apps to stop access at once. A cancelled paid plan runs to the end of the paid month.
+- Ring doesn't say why a plan ended, so one banner covers both reasons: the DoorCheck plan, or the Ring plan it depends on.
+- Only a "no" from Ring in the last 30 seconds can pause anything. An unclear answer about which home a plan covers counts as covered.
+- Ring's reviewers and our test accounts can be given free access for a limited time.
 
 Never build subscription management in the app. Link to Ring's My Apps.
 
