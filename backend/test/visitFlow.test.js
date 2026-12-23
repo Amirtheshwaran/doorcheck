@@ -42,6 +42,8 @@ let failTimer;
 let photos; // key -> { type, bytes, tag }
 let photoRequests;
 let failPhotoRequest;
+let failTagging; // a photo that S3 won't tag
+let failDeleting; // a photo that S3 won't delete
 let afterStore; // runs once, right after a photo is stored
 let ring; // what Ring answers, one entry per photo request; the last one repeats
 let ringAsked;
@@ -108,7 +110,12 @@ async function fakeDynamo(command) {
         .filter((i) => i.PK === pk && i.SK.startsWith(sk) && i.SK >= from && i.SK <= to)
         .sort((a, b) => (a.SK < b.SK ? -1 : 1));
       if (input.ScanIndexForward === false) found.reverse();
-      return { Items: copy(found.slice(0, input.Limit)) };
+      const startKey = input.ExclusiveStartKey?.SK;
+      if (startKey && !(startKey >= from && startKey <= to)) throw new Error("The provided starting key is outside query boundaries");
+      const start = input.ExclusiveStartKey ? found.findIndex((i) => i.SK === input.ExclusiveStartKey.SK) + 1 : 0;
+      const page = found.slice(start, start + (input.Limit ?? Infinity));
+      const more = input.Limit && start + page.length < found.length;
+      return { Items: copy(page), LastEvaluatedKey: more ? { PK: pk, SK: page.at(-1).SK } : undefined };
     }
     case "TransactWriteCommand": {
       const parts = input.TransactItems.map((t) => t.ConditionCheck ?? t.Put ?? t.Delete);
@@ -151,12 +158,21 @@ async function fakeS3({ constructor: { name }, input }) {
       return {};
     case "ListObjectsV2Command": {
       // One key per page, to check that every page is read.
-      const keys = [...photos.keys()].filter((k) => k.startsWith(input.Prefix));
-      return { Contents: keys.slice(0, 1).map((Key) => ({ Key })), NextContinuationToken: keys[1] && "more" };
+      const { Prefix, StartAfter = "", ContinuationToken: last = StartAfter } = input;
+      const keys = [...photos.keys()].filter((k) => k.startsWith(Prefix) && k > last).sort();
+      return { Contents: keys.slice(0, 1).map((Key) => ({ Key })), NextContinuationToken: keys[1] && keys[0] };
     }
     case "DeleteObjectsCommand":
+      if (input.Delete.Objects.some(({ Key }) => Key === failDeleting)) return { Errors: [{ Key: failDeleting }] };
       for (const { Key } of input.Delete.Objects) photos.delete(Key);
       return {};
+    case "PutObjectTaggingCommand": {
+      if (input.Key === failTagging) throw new Error("S3 is down");
+      const photo = photos.get(input.Key);
+      if (!photo) throw Object.assign(new Error("gone"), { name: "NoSuchKey" });
+      photo.tag = input.Tagging.TagSet.map(({ Key, Value }) => `${Key}=${Value}`).join("&") || undefined;
+      return {};
+    }
     default:
       throw new Error(`Unexpected ${name}`);
   }
@@ -303,6 +319,8 @@ beforeEach(async () => {
   photos = new Map();
   photoRequests = [];
   failPhotoRequest = false;
+  failTagging = null;
+  failDeleting = null;
   afterStore = null;
   ring = [{}];
   ringAsked = [];
@@ -2194,4 +2212,158 @@ test("Home is only for the signed-in owner of a real household", async () => {
   assert.equal((await homeApi("PUT", "/test-ring", { on: true })).status, 404);
   await ownHome();
   assert.equal((await homeApi("PUT", "/test-ring", { on: "yes" })).status, 400);
+});
+
+// ── Settings and past visits ──────────────────────────────────────────────
+
+const OTHER_HOME = "user-2";
+const settingsApi = async (...args) => {
+  const { status, ...body } = await ask(...args);
+  return { status, body };
+};
+const keptFor = (days) => settingsApi("PUT", "/api/settings/photos", { days });
+const pastVisits = (query = "") => settingsApi("GET", `/api/past-visits${query}`);
+/** A photo of a visit `days` ago. Returns its key. */
+function oldPhoto(days, { home = HOME, tag } = {}) {
+  const key = `${home}/${Date.now() - days * DAY}/${"a".repeat(32)}.jpg`;
+  photos.set(key, { tag });
+  return key;
+}
+const tags = () => Object.fromEntries([...photos].map(([key, { tag }]) => [key, tag]));
+
+test("switching to 7 days deletes older photos now and marks the rest", async () => {
+  await ownHome();
+  const [recent, , another] = [oldPhoto(6), oldPhoto(8), oldPhoto(1), oldPhoto(29)];
+  const others = oldPhoto(20, { home: OTHER_HOME });
+  const { status, body } = await keptFor(7);
+  assert.deepEqual([status, body.settings.photoDays, body.settings.photosUnfinished], [200, 7, false]);
+  assert.deepEqual(tags(), { [recent]: "keep=7days", [another]: "keep=7days", [others]: undefined });
+  assert.equal((await getHousehold(HOME)).photoDays, 7);
+});
+
+test("switching back to 30 days keeps the photos that are left", async () => {
+  await ownHome({ photoDays: 7 });
+  const kept = oldPhoto(5, { tag: "keep=7days" });
+  const others = oldPhoto(5, { home: OTHER_HOME, tag: "keep=7days" });
+  assert.equal((await keptFor(30)).body.settings.photoDays, 30);
+  assert.deepEqual(tags(), { [kept]: undefined, [others]: "keep=7days" });
+});
+
+test("a change that fails partway says so, and trying again finishes it", async () => {
+  await ownHome();
+  const [old, recent] = [oldPhoto(9), oldPhoto(2)];
+  for (const fail of [() => (failDeleting = old), () => (failTagging = recent)]) {
+    fail();
+    const { status, body } = await keptFor(7);
+    assert.deepEqual([status, body.error], [503, "photos_unfinished"]);
+    assert.equal((await settingsApi("GET", "/api/settings")).body.settings.photosUnfinished, true);
+    failDeleting = failTagging = null;
+  }
+  const { status, body } = await keptFor(7);
+  assert.deepEqual([status, body.settings.photosUnfinished], [200, false]);
+  assert.deepEqual(tags(), { [recent]: "keep=7days" });
+});
+
+test("only one photo change runs at a time, and a stuck one doesn't block for long", async () => {
+  await ownHome({ photoChange: { id: "other", startedAt: Date.now() } });
+  const old = oldPhoto(9);
+  assert.deepEqual((await keptFor(7)).body, { error: "photos_changing" });
+  assert.ok(photos.has(old));
+  await ownHome({ photoChange: { id: "other", startedAt: Date.now() - 61 * SECOND } });
+  assert.equal((await keptFor(7)).status, 200);
+  assert.ok(!photos.has(old));
+});
+
+test("a photo saved during the switch follows the new choice", async () => {
+  await press();
+  afterStore = () => updateHousehold(HOME, (h) => ({ ...h, photoDays: 7 }));
+  await takePhoto(photoRequests[0]);
+  assert.equal([...photos.values()][0].tag, "keep=7days");
+});
+
+test("settings need the owner's session, a real choice, and a finished setup", async () => {
+  await ownHome();
+  const old = oldPhoto(9);
+  for (const days of [0, 1, 8, "7", null]) assert.equal((await keptFor(days)).status, 400);
+  const member = { "X-Member-Token": memberToken("maya") };
+  for (const [method, path] of [["GET", "/api/settings"], ["PUT", "/api/settings/photos"], ["GET", "/api/past-visits"]]) {
+    assert.equal((await settingsApi(method, path, method === "PUT" ? { days: 7 } : undefined, member)).status, 401);
+  }
+  await family({ test: true });
+  assert.equal((await settingsApi("GET", "/api/settings")).body.settings, null);
+  assert.equal((await pastVisits()).body.visits, null);
+  assert.equal((await keptFor(7)).status, 404);
+  assert.ok(photos.has(old));
+});
+
+test("past visits show how each went, newest first, with the photo while it's kept", async () => {
+  await ownHome({ photoDays: 7, createdAt: 0 });
+  const now = Date.now();
+  for (const [i, days] of [40, 10, 2].entries()) {
+    await press(now - days * DAY, `press-${i}`);
+    if (days !== 40) await takePhoto(photoRequests.at(-1));
+  }
+  assert.equal((await keptFor(7)).status, 200);
+  assert.equal((await keptFor(30)).status, 200); // the one that was deleted doesn't come back
+  const { body } = await pastVisits();
+  assert.deepEqual(body.visits.map((v) => [v.at, v.photoDeleted]), [[now - 2 * DAY, false], [now - 10 * DAY, true]]);
+  assert.equal(body.visits[0].outcome, "Nobody answered");
+  assert.match(body.visits[0].photo, new RegExp(`/${HOME}/${now - 2 * DAY}/.*X-Amz-Expires=300`));
+  assert.equal(body.visits[1].photo, null);
+  assert.ok(!JSON.stringify(body).includes(DOORBELL));
+});
+
+test("a photo that couldn't be deleted isn't called deleted", async () => {
+  await ownHome({ createdAt: 0 });
+  await press(Date.now() - 10 * DAY);
+  await takePhoto(photoRequests[0]);
+  [failDeleting] = photos.keys();
+  assert.equal((await keptFor(7)).status, 503);
+  const [visit] = (await pastVisits()).body.visits;
+  assert.ok(visit.photo && !visit.photoDeleted);
+});
+
+test("the last page of past visits is never empty, and a page left open for hours can still go on", async () => {
+  await ownHome({ createdAt: 0 });
+  const now = Date.now();
+  for (let i = 0; i < 20; i += 1) await press(now - (i + 1) * 60 * MINUTE, `press-${i}`);
+  assert.equal((await pastVisits()).body.next, null);
+  const tooOld = `${now - 31 * DAY}#${"a".repeat(32)}`;
+  const { status, body } = await pastVisits(`?after=${encodeURIComponent(tooOld)}`);
+  assert.deepEqual([status, body.visits, body.next], [200, [], null]);
+});
+
+test("past visits come a page at a time, and never from another home", async () => {
+  await ownHome({ createdAt: 0 });
+  const now = Date.now();
+  for (let i = 0; i < 45; i += 1) await press(now - (i + 1) * 60 * MINUTE, `press-${i}`);
+  const visit = [...items.values()].find((i) => i.SK.startsWith("VISIT#"));
+  items.set("another", { ...visit, PK: `HH#${OTHER_HOME}`, householdId: OTHER_HOME });
+  const seen = [];
+  let next = "";
+  let pages = 0;
+  do {
+    const { body } = await pastVisits(next && `?after=${encodeURIComponent(next)}`);
+    seen.push(...body.visits.map((v) => v.at));
+    next = body.next;
+    pages += 1;
+  } while (next && pages < 9);
+  assert.deepEqual(seen, Array.from({ length: 45 }, (_, i) => now - (i + 1) * 60 * MINUTE));
+  for (const after of ["", "x", `HH#${OTHER_HOME}`, "1#a&after=2#b"]) {
+    assert.equal((await pastVisits(`?after=${encodeURIComponent(after)}`)).status, 400, after);
+  }
+});
+
+test("deleting the account removes the settings, past visits and photos, and nobody else's", async () => {
+  const link = { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresAt: Date.now() + 60 * MINUTE };
+  await putClaimedToken(HOME, { ...link, ringEmail: "priya@example.com" });
+  await ownHome();
+  await press(Date.now());
+  await takePhoto(photoRequests[0]);
+  oldPhoto(3);
+  const others = oldPhoto(3, { home: OTHER_HOME });
+  assert.equal((await settingsApi("DELETE", "/api/account")).status, "deleted");
+  assert.deepEqual([...photos.keys()], [others]);
+  assert.deepEqual([...items.keys()].filter((k) => k.includes(HOME)), []);
+  assert.equal((await settingsApi("GET", "/api/settings")).body.settings, null);
 });

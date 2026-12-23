@@ -216,5 +216,6 @@ function todayHtml({ parent, timeZone, today, next }) {
     ${visits.length ? `<ul class="today">${visits.join("")}</ul>` : `<p>DoorCheck hasn't heard any rings from ${escapeHtml(parent)}'s doorbell today.</p>`}
     <p>${escapeHtml(expected)}</p>
     <a class="button ghost" href="#/visitors">Visitors and pausing</a>
+    <a class="button ghost" href="#/past-visits">Past visits</a>
   </section>`;
 }

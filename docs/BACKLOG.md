@@ -97,7 +97,7 @@ Status: done
 ### DC-014 Snapshots
 Status: done with Ring Emulator (a press on a real doorbell waits for the pilot, DC-025)
 - A separate Lambda gets the photo (`backend/src/snapshot.js`), so alerts never wait for it. It retries for up to 30 seconds, and only one runs per visit at a time.
-- Photos are in a private S3 bucket for 30 days, or 7 with `photoDays: 7` on the household (the settings page will offer the choice). The visit page uses links that expire after 5 minutes.
+- Photos are in a private S3 bucket for 30 days, or 7 with `photoDays: 7` on the household (the owner picks in Settings, DC-037). The visit page uses links that expire after 5 minutes.
 - Deleting an account or removing the app deletes its photos, including one still being saved.
 - Checked on staging with Ring Emulator: the photo was saved about 3 seconds after the press, and the alert went out in 0.7 seconds.
 - Left: Ring Elite and other devices with several cameras need a `components` entry in the request; watch the first photos expire after 30 days.
@@ -181,6 +181,14 @@ Status: in progress (only the timed run with a pilot family is left)
 - Done: a signed-out page that explains DoorCheck and linking, a confirmation screen that leads into setup, a Home page with the steps that are left, today's visits, and the next expected visitor, a test ring, a doorbell tutorial, suggested visitors, and offline screens.
 - Left: time a pilot family setting up on their own (DC-025).
 - Acceptance: a pilot family completes setup unaided in under 10 minutes.
+
+### DC-037 Settings and past visits
+Status: done on staging
+- `PUT /api/settings/photos` saves the choice first, then deletes or retags the photos already stored (`keepPhotosFor` in `backend/src/photoStore.js`). `photoChange` on the household marks a change that's running or didn't finish, so the owner can finish it from Settings.
+- `GET /api/past-visits` returns the last 30 days, 20 at a time, only to the signed-in owner. Photo links expire after 5 minutes.
+- Signing out and deleting the account moved from the menu to Settings, and deleting has its own confirmation page.
+- Left: removing a family member, and a lasting record of deletion requests (DC-033).
+- Acceptance: switching to 7 days deletes older photos and nothing else, and another home's photos and visits can't be reached.
 
 ### DC-033 Privacy, deletion, support
 Status: in progress

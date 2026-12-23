@@ -76,6 +76,19 @@ const visit = {
   phone: "+12025550143", photo: { status: "none" },
   history: [{ time: "2:14 PM", text: "Someone rang the doorbell" }, { time: "2:14 PM", text: "Priya was alerted" }],
 };
+const photoSettings = { photoDays: 30, photosUnfinished: false, notifyLink: "/#/notify?t=owner" };
+const PHOTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'/%3E";
+const pastVisit = (hours, changes) => ({
+  at: NOW - hours * 60 * 60 * 1000, doorbell: null, rings: 1, isTest: false, outcome: "Nobody answered", photo: null, photoDeleted: false, ...changes,
+});
+const pastVisits = {
+  parent: "Mom", timeZone: "America/New_York", photoDays: 7, next: "1#a",
+  visits: [
+    pastVisit(2, { rings: 3, isTest: true, doorbell: "Front Door", outcome: "Priya answered: OK to open", photo: PHOTO }),
+    pastVisit(30),
+    pastVisit(200, { outcome: "Expected: Home aide", photoDeleted: true }),
+  ],
+};
 const invite = { parent: "Mom", invitedBy: "Priya", name: "Sam", email: "sam@example.com" };
 const echo = {
   messages: [
@@ -93,6 +106,11 @@ export const defaults = {
   "GET /api/home": { home },
   "PUT /api/home/test-ring": { home: { ...home, testRing: { ...home.testRing, waitingUntil: NOW + DAY } } },
   "GET /api/household": { household },
+  "GET /api/settings": { settings: photoSettings },
+  "PUT /api/settings/photos": { settings: { ...photoSettings, photoDays: 7 } },
+  "GET /api/past-visits": pastVisits,
+  "DELETE /api/account": { status: 200, body: { status: "deleted" } },
+  "POST /api/auth/logout": {},
   "GET /api/household/devices": setupDevices,
   "PUT /api/household": { household },
   "GET /api/family": family,
@@ -258,6 +276,40 @@ export const screens = [
       await button(page, "Print or save as PDF").click();
     },
   },
+  { name: "settings", path: "/#/settings", heading: "Settings", ready: "text=How long should" },
+  { name: "settings, saved as 7 days", path: "/#/settings", heading: "Settings", ready: "text=How long should", api: { "GET /api/settings": { settings: { ...photoSettings, photoDays: 7 } } } },
+  { name: "settings, change unfinished", path: "/#/settings", heading: "Settings", ready: "text=The last change didn't finish", api: { "GET /api/settings": { settings: { ...photoSettings, photosUnfinished: true } } } },
+  { name: "settings, not set up", path: "/#/settings", heading: "Settings", ready: "text=Set up DoorCheck", api: { "GET /api/settings": { settings: null } } },
+  { name: "settings, not loaded", path: "/#/settings", heading: "Settings", ready: "text=We couldn't load your settings", api: { "GET /api/settings": error(500, "server_error") } },
+  {
+    name: "settings, keep for 7 days", path: "/#/settings", heading: "Keep photos for 7 days?", ready: "text=How long should",
+    async act(page) {
+      await page.getByText("7 days", { exact: true }).click();
+      await button(page, "Save").click();
+    },
+  },
+  {
+    name: "settings, photos not changed", path: "/#/settings", heading: "Keep photos for 7 days?", ready: "text=How long should",
+    api: { "PUT /api/settings/photos": error(503, "photos_unfinished") },
+    async act(page) {
+      await page.getByText("7 days", { exact: true }).click();
+      await button(page, "Save").click();
+      await button(page, "Delete older photos").click();
+      await page.getByText("We couldn't finish changing your photos").waitFor();
+    },
+  },
+  { name: "settings, delete account", path: "/#/settings", heading: "Delete your account?", ready: "text=How long should", act: (page) => button(page, "Delete my account and data").click() },
+  {
+    name: "settings, account deleted", path: "/#/settings", heading: "Your account is deleted", ready: "text=How long should",
+    async act(page) {
+      await button(page, "Delete my account and data").click();
+      await button(page, "Delete everything").click();
+    },
+  },
+  { name: "past visits", path: "/#/past-visits", heading: "Past visits", ready: "text=Show older visits" },
+  { name: "past visits, none", path: "/#/past-visits", heading: "Past visits", ready: "text=hasn't heard any rings", api: { "GET /api/past-visits": { ...pastVisits, visits: [], next: null } } },
+  { name: "past visits, not set up", path: "/#/past-visits", heading: "Past visits", ready: "text=Finish setup", api: { "GET /api/past-visits": { visits: null } } },
+  { name: "past visits, not loaded", path: "/#/past-visits", heading: "Past visits", ready: "text=We couldn't load your visits", api: { "GET /api/past-visits": error(500, "server_error") } },
   { name: "visit", path: "/#/visit?t=x", ready: "text=OK to open", heading: "Someone's at Mom's door" },
   {
     name: "visit, no live view", path: "/#/visit?t=x", ready: "text=OK to open", heading: "Someone's at Mom's door",

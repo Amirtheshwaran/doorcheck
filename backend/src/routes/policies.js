@@ -49,7 +49,7 @@ const EMERGENCY =
 
 const deleting = (contact) => `
 <ul>
-<li><strong>In DoorCheck:</strong> sign in, open the menu at the top right, and choose <em>Delete my account &amp; data</em>. DoorCheck tells you when it's done.</li>
+<li><strong>In DoorCheck:</strong> sign in, open the menu at the top right, and choose <em>Settings</em>, then <em>Delete my account and data</em>. DoorCheck tells you when it's done.</li>
 <li><strong>In the Ring app:</strong> remove DoorCheck in the Ring Appstore, under My Apps. That deletes your data too.</li>
 <li><strong>By email:</strong> write to ${contact}. We may ask you to confirm that the account is yours.</li>
 </ul>
@@ -81,7 +81,7 @@ const privacy = (contact) => `
 
 <h2>Who else handles it</h2>
 <ul>
-<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, and a weekly summary that includes the visits you're expecting. The account owner also sees each member's name, email address, and alert settings, and can change those settings.</li>
+<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, and a weekly summary that includes the visits you're expecting. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
 <li><strong>The account owner</strong> can watch and hear live video at any time from every camera they share with DoorCheck, not only the doorbell.</li>
 <li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts and change your settings. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
 <li><strong>Ring</strong> provides the doorbell events, photos, live view, and billing. When you watch live, your browser connects to Ring, so Ring sees your internet address.</li>
@@ -93,7 +93,7 @@ const privacy = (contact) => `
 
 <h2>How long we keep it</h2>
 <ul>
-<li>Photos: 30 days.</li>
+<li>Photos: 30 days, or 7 if the account owner chooses that in Settings. It can take up to 2 days more until they're deleted. Switching to 7 days deletes older photos right away.</li>
 <li>Technical logs: 30 days.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after.</li>

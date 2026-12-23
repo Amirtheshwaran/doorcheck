@@ -12,6 +12,7 @@ import { familyRouter } from "./routes/family.js";
 import { visitorsRouter } from "./routes/visitors.js";
 import { householdRouter } from "./routes/household.js";
 import { homeRouter } from "./routes/home.js";
+import { settingsRouter } from "./routes/settings.js";
 import { visitsRouter } from "./routes/visits.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { echoTestRouter } from "./routes/echoTest.js";
@@ -53,6 +54,7 @@ export function createApp() {
   app.use(authRouter());
   app.use(householdRouter(config));
   app.use(homeRouter());
+  app.use(settingsRouter());
   app.use(familyRouter());
   app.use(visitorsRouter());
   app.use(visitsRouter(config));

@@ -27,4 +27,6 @@ There's no separate sign-up and no password. Adding DoorCheck from the Ring Apps
 
 The Ring accounts you gave us work without a subscription for 60 days, so you can test everything. To see the paused state, use a different Ring account or ask us to end the free access.
 
+**Privacy controls.** Open the menu and select "Settings" to choose how long photos are kept (30 or 7 days), sign out, or delete the account and all its data. "Past visits" in the same menu shows the last 30 days to the account owner.
+
 **Good to know.** DoorCheck never identifies who is at the door. If Ring can't tell us whether there's a plan, alerts keep going.

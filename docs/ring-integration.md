@@ -113,7 +113,7 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 
 Already in place: passwordless linking, a confirmation screen after linking, no verification step during linking, devices shown by name with online/offline as text plus color, offline devices dimmed with guidance, plain-language errors with a next step, distinct empty and error states, a skippable first-visit tutorial, subscription and trial status with a pointer to Ring My Apps, silent token refresh, and in-app data deletion.
 
-Still to build for DoorCheck: the Settings screen and the weekly report page in PRODUCT_SPEC 4.7.
+Every screen in PRODUCT_SPEC 4.7 is built.
 
 ## Before real families use it
 

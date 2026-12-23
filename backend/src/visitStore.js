@@ -178,6 +178,33 @@ export async function visitsBetween(householdId, from, to) {
   return visits;
 }
 
+/**
+ * One page of visits, newest first: { visits, next }. `next` is null on the last
+ * page. Pass it as `after` to get the page that follows. Time moves on between
+ * pages, so `after` can be older than `from` by then, which means there are no more.
+ */
+export async function visitsPage(householdId, { from, to, after, limit }) {
+  const afterAt = after && Number(after.split("#")[0]);
+  if (after && (afterAt < from || afterAt >= to)) return { visits: [], next: null };
+  const PK = `HH#${householdId}`;
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+      ExpressionAttributeValues: { ":pk": PK, ":from": `VISIT#${from}`, ":to": `VISIT#${to}` },
+      ScanIndexForward: false,
+      Limit: limit + 1, // one more, to know whether another page follows
+      ExclusiveStartKey: after && { PK, SK: `VISIT#${after}` },
+    })
+  );
+  const items = res.Items || [];
+  const page = items.slice(0, limit);
+  return {
+    visits: page.map(withoutKeys),
+    next: items.length > limit ? page.at(-1).SK.slice("VISIT#".length) : null,
+  };
+}
+
 const SUMMARY_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 const summaryKey = (householdId, date, memberId) => ({
   PK: `HH#${householdId}`,
