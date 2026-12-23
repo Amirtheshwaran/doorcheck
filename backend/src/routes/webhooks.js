@@ -3,12 +3,6 @@
 
 import express from "express";
 import { verifyWebhookSignature } from "../crypto.js";
-import {
-  isWebhookSeen,
-  markWebhookSeen,
-  findClaimedTokensByAccountId,
-  deleteAccountData,
-} from "../db.js";
 import { enqueueEvent } from "../eventQueue.js";
 import { createLogger } from "../logger.js";
 
@@ -24,6 +18,7 @@ const QUEUED_TYPES = new Set([
   "subscription_activated",
   "subscription_deactivated",
   "app_integration_added",
+  "app_integration_removed",
 ]);
 
 /**
@@ -37,8 +32,7 @@ const QUEUED_TYPES = new Set([
  *
  * Events go on a queue and are handled by the worker (eventWorker.js), which
  * also skips repeated deliveries. The 200 is sent only once the event is safely
- * queued. The one exception is app_integration_removed: deleting a customer's
- * data doesn't wait in line.
+ * queued.
  */
 export function webhookRouter(config) {
   const { signingKey } = config;
@@ -52,10 +46,10 @@ export function webhookRouter(config) {
 
   router.post(
     "/webhooks/ring",
-    express.raw({ type: "application/json" }),
+    express.raw({ type: () => true }), // the signature covers the bytes, whatever they claim to be
     async (req, res) => {
       const signature = req.get("X-Signature");
-      if (!verifyWebhookSignature(req.body, signature, signingKey)) {
+      if (!Buffer.isBuffer(req.body) || !verifyWebhookSignature(req.body, signature, signingKey)) {
         log.warn("webhook signature verification failed");
         return res.status(401).json({ error: "invalid signature" });
       }
@@ -71,9 +65,6 @@ export function webhookRouter(config) {
 
       const type = payload?.data?.type;
       try {
-        if (type === "app_integration_removed") {
-          return res.status(200).json({ status: await handleIntegrationRemoved(payload.meta) });
-        }
         if (!QUEUED_TYPES.has(type)) {
           log.warn("unhandled event type", { type });
           return res.status(200).json({ status: "ignored" });
@@ -90,35 +81,4 @@ export function webhookRouter(config) {
   );
 
   return router;
-}
-
-/**
- * The customer removed DoorCheck in the Ring app. Ring has already revoked
- * this customer's tokens, so don't call Ring APIs. Delete everything we store
- * for them (Ring's docs: clean up immediately; removal is the trigger for
- * data deletion). Their dashboard then shows a "reconnect" message.
- *
- * A repeated delivery is skipped, so it can't delete the data of a customer
- * who has linked again since.
- */
-async function handleIntegrationRemoved(meta) {
-  const { account_id: accountId, request_id: requestId } = meta || {};
-  if (!accountId) {
-    log.warn("app_integration_removed without an account id");
-    return "ignored";
-  }
-  if (requestId && (await isWebhookSeen(requestId))) {
-    log.info("duplicate removal skipped");
-    return "duplicate";
-  }
-  // Every linked record for this Ring account (there can be more than one if
-  // the customer relinked under a different email), plus any unclaimed token.
-  const tokens = await findClaimedTokensByAccountId(accountId);
-  for (const token of tokens) {
-    await deleteAccountData({ userId: token.userId, email: token.ringEmail });
-  }
-  await deleteAccountData({ accountId }); // unclaimed token, if linking never finished
-  if (requestId) await markWebhookSeen(requestId);
-  log.info("integration removed; customer data deleted", { linkedRecords: tokens.length });
-  return "processed";
 }

@@ -5,8 +5,8 @@ Run this (and Ring's own preflight checklist from the certify page) before every
 Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the certify page) scored 91.7 before the fixes in DC-035, with no blocker failed. Tests are in `backend/test` unless a path says otherwise.
 
 ## Account linking
-- [ ] OPEN: Token exchange: exchanges within 60s, stores tokens, then returns 200; idempotent for repeat links of the same account
-  - works on staging (`backend/src/routes/accountLinking.js`). Still to do: linking again after the Ring email changed must find the same account.
+- [x] PASS: Token exchange: exchanges within 60s, stores tokens, then returns 200; idempotent for repeat links of the same account
+  - `backend/src/routes/accountLinking.js`. The Ring account ID decides who the customer is, so a new Ring email keeps the same home. `test/visitFlow.test.js`.
 - [x] PASS: `GET /v1/users/me` called and account ID stored with the UNCLAIMED token
   - `accountLinking.js`, `test/tokenStorage.test.js`.
 - [x] PASS: Nonce recomputed as HMAC-SHA256 over `<time>:<account_id>`, URL-safe Base64 without padding, millisecond time, constant-time compare, 600-second window
@@ -28,7 +28,9 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
 - [x] PASS: Duplicate deliveries processed once (`meta.request_id`)
   - `test/webhooks.test.js`, `test/visitFlow.test.js`.
 - [x] PASS: `app_integration_removed` deletes the household's data, backups included
-  - `test/webhooks.test.js`. There are no backups.
+  - through the queue, so it's tried again if it fails. `test/visitFlow.test.js`. There are no backups.
+- [x] PASS: `device_removed` confirmed with Ring, and the owner told once
+  - `backend/src/doorbells.js`, `test/visitFlow.test.js`.
 - [x] PASS: Sample signed `subscription_activated` / `subscription_deactivated` payloads handled
   - `test/webhooks.test.js`.
 
@@ -61,8 +63,8 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
   - nothing is shown on a page. Recheck in the screenshots for the listing.
 - [x] PASS: Subscription state always clear (active, trial, ended trial, none, inactive) with a link to Ring's My Apps
   - `frontend/test/screens.js` (dashboard, paid; no plan; cut short).
-- [ ] OPEN: In-app data deletion with confirmation
-  - works for the account owner. A family member still has to write to us.
+- [x] PASS: In-app data deletion with confirmation
+  - Settings for the account owner, and "Leave this family" for everyone else. `test/visitFlow.test.js`, `frontend/test/accessibility.test.js`.
 - [x] PASS: Routine messages capped at one per day; alerts are opt-down, not only opt-out
   - the only routine message is the summary email: weekly, monthly, or off, with a link that stops it. `test/weeklySummary.test.js`.
 - [ ] OPEN: WCAG 2.2 AA (axe clean, keyboard only, screen reader spot check)

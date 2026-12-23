@@ -178,6 +178,27 @@ export function planMessage(paused, { parent, owner }) {
   };
 }
 
+/** What the owner gets when a family member leaves: { title, body, tag, text }. */
+export function memberLeftMessage({ parent, member, alone }) {
+  const body =
+    `${member} won't be alerted when someone rings ${possessive(required(parent, "parent"))} doorbell anymore.` +
+    (alone ? " You're the only one who is." : "");
+  return { title: `${member} left your DoorCheck family`, body, tag: "doorcheck-family", text: body };
+}
+
+/** What the owner gets when DoorCheck loses a doorbell: { title, body, tag, text }. */
+export function doorbellGoneMessage({ parent, doorbell }) {
+  const body = `Nobody is alerted when someone rings "${doorbell}".`;
+  return {
+    title: `DoorCheck can't see ${possessive(required(parent, "parent"))} doorbell`,
+    body,
+    tag: "doorcheck-doorbell",
+    text:
+      `${body} Ring says it isn't shared with DoorCheck anymore.\n\n` +
+      "If you didn't mean to stop sharing it, open the Ring app, go to My Apps, and share it with DoorCheck again.",
+  };
+}
+
 /**
  * The name, if it could only be a name. These emails go to addresses nobody has
  * confirmed, so a "name" must not be able to carry a link or a message.

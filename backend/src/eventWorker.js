@@ -1,4 +1,5 @@
-import { findClaimedTokensByAccountId, isWebhookSeen, markWebhookSeen } from "./db.js";
+import { deleteRingAccount, findClaimedTokensByAccountId, isWebhookSeen, markWebhookSeen } from "./db.js";
+import { doorbellAdded, doorbellRemoved } from "./doorbells.js";
 import { planChanged } from "./plan.js";
 import { handleMotion, handlePress } from "./visitFlow.js";
 import { createLogger } from "./logger.js";
@@ -13,6 +14,10 @@ const log = createLogger("worker/events");
  * halfway, the retry must run instead of looking like a duplicate. That means
  * a handler can run twice for one event, so each one has to be safe to repeat.
  *
+ * app_integration_removed means the customer removed DoorCheck in the Ring app.
+ * Ring has already revoked their tokens, so it's handled without calling Ring:
+ * everything we store for them is deleted.
+ *
  * Log the event type only, never Ring account or device IDs (AGENTS.md).
  */
 export async function handleQueuedEvent(payload, config) {
@@ -22,6 +27,17 @@ export async function handleQueuedEvent(payload, config) {
 
   if (requestId && (await isWebhookSeen(requestId))) {
     log.info("duplicate event skipped", { type });
+    return;
+  }
+
+  if (type === "app_integration_removed") {
+    if (!accountId) {
+      log.warn("event dropped, no account id", { type });
+      return;
+    }
+    const deleted = await deleteRingAccount(accountId, { removedAt: happenedAt(payload) });
+    if (requestId) await markWebhookSeen(requestId);
+    log.info("integration removed, customer data deleted", { linkedRecords: deleted });
     return;
   }
 
@@ -39,7 +55,9 @@ export async function handleQueuedEvent(payload, config) {
       if (type === "button_press") await handlePress(userId, payload, Date.now(), config);
       if (type === "motion_detected") await handleMotion(userId, payload);
       if (type.startsWith("subscription_")) await planChanged(userId, config);
-      // Everything else is only logged for now.
+      if (type === "device_removed") await doorbellRemoved(userId, payload.data.attributes?.source, config);
+      if (type === "device_added") await doorbellAdded(userId, payload.data.attributes?.source);
+      // Everything else is only logged.
     })
   );
   const failed = results.find((r) => r.status === "rejected");
@@ -47,4 +65,11 @@ export async function handleQueuedEvent(payload, config) {
 
   if (requestId) await markWebhookSeen(requestId);
   log.info("event handled", { type });
+}
+
+/** When Ring says it happened, in ms, or undefined. A retried delivery can come much later. */
+function happenedAt({ meta, data }) {
+  const { timestamp } = data.attributes ?? {};
+  const at = Number.isFinite(timestamp) ? timestamp : Date.parse(meta?.time);
+  return Number.isFinite(at) ? at : undefined;
 }

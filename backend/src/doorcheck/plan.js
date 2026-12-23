@@ -7,8 +7,8 @@
  */
 
 /**
- * Does a subscription cover this household's home? The price is per home, so
- * covering one of its doorbells is enough. A plan that only lists devices, or a
+ * Does a subscription cover this household's home? Ring charges for each camera
+ * or doorbell, but covering one device at the home is enough for alerts. A plan that only lists devices, or a
  * doorbell without a location, doesn't say which home it's for. Then assume yes:
  * being wrong the other way would stop the alerts.
  */

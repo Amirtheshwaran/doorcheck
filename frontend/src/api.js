@@ -209,6 +209,7 @@ export const fetchFamily = () => sendJson("GET", "/api/family");
 export const saveFamily = (changes) => sendJson("PUT", "/api/family", changes);
 export const saveMember = (id, settings) =>
   sendJson("PUT", `/api/family/members/${encodeURIComponent(id)}`, settings);
+export const removeMember = (id) => sendJson("DELETE", `/api/family/members/${encodeURIComponent(id)}`);
 export const inviteMember = (person) => sendJson("POST", "/api/family/invites", person);
 export const cancelInvite = (id) => sendJson("DELETE", `/api/family/invites/${encodeURIComponent(id)}`);
 
@@ -221,6 +222,7 @@ export const saveMySettings = (token, settings) =>
   sendJson("PUT", "/api/member/settings", settings, { "X-Member-Token": token });
 export const saveMyEmail = (token, email) =>
   sendJson("POST", "/api/member/email", { email }, { "X-Member-Token": token });
+export const leaveFamily = (token) => sendJson("DELETE", "/api/member", undefined, { "X-Member-Token": token });
 
 // When visitors are expected. Each returns the whole schedule.
 export async function fetchVisitors() {

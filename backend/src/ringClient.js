@@ -115,6 +115,9 @@ function errorReason(body) {
   }
 }
 
+// Linking makes up to three calls in a row, within the 29 seconds a request can take.
+const LINK_CALL_MS = 8000;
+
 /** Exchange an authorization code for an access/refresh token pair. */
 export async function exchangeAuthorizationCode(code, clientId, clientSecret) {
   const res = await fetch(OAUTH_TOKEN_URL, {
@@ -129,6 +132,7 @@ export async function exchangeAuthorizationCode(code, clientId, clientSecret) {
       client_id: clientId,
       client_secret: clientSecret,
     }),
+    signal: AbortSignal.timeout(LINK_CALL_MS),
   });
   if (!res.ok) {
     throw await ringError("Token exchange", res);
@@ -250,6 +254,7 @@ async function refreshSerialized(userId, clientId, clientSecret, rejectedAccessT
           expiresIn: refreshed.expires_in || DEFAULT_EXPIRES_IN,
           ringEmail: record.ringEmail,
           createdAt: Date.now(),
+          linkedAt: record.linkedAt,
         };
         if (await replaceClaimedToken(userId, updated, record.sealedRefreshToken)) {
           return { ...authFor(updated.accessToken, updated.accountId), refreshed: true };
@@ -382,6 +387,7 @@ export async function getRingUser(accessTokenOrAuth, clientId) {
       : accessTokenOrAuth;
   const res = await fetch(`${AVA_BASE_URL}/v1/users/me`, {
     headers: ringHeaders(auth),
+    signal: AbortSignal.timeout(LINK_CALL_MS),
   });
   if (!res.ok) throw await ringError("users/me", res);
   return res.json();
@@ -489,6 +495,7 @@ export async function completeAppIntegration(auth, accountIdentifier, nonce) {
     method: "POST",
     headers: ringHeaders(auth, { "Content-Type": "application/json" }),
     body: JSON.stringify({ account_identifier: accountIdentifier, nonce }),
+    signal: AbortSignal.timeout(LINK_CALL_MS),
   });
   const postBody = await post.text();
   // Step 1 of 2: nonce verification moves the integration to "awaiting".
@@ -501,6 +508,7 @@ export async function completeAppIntegration(auth, accountIdentifier, nonce) {
     method: "PATCH",
     headers: ringHeaders(auth, { "Content-Type": "application/json" }),
     body: JSON.stringify({ account_identifier: accountIdentifier, status: "completed" }),
+    signal: AbortSignal.timeout(LINK_CALL_MS),
   });
   const patchBody = await patch.text();
   // Step 2 of 2: setting status=completed activates the integration. If this

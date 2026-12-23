@@ -60,7 +60,10 @@ export function notificationsRouter() {
     if (!subscription) return res.status(400).json({ error: "invalid_subscription" });
     try {
       const saved = await putPushSubscription(req.household.id, req.member.id, subscription);
-      if (!saved) return res.status(404).json({ error: "not_found" });
+      // They may have been removed from the family while it was being saved.
+      const stillIn = saved && (await getHousehold(req.household.id))?.members.some((m) => m.id === req.member.id);
+      if (saved && !stillIn) await deletePushSubscription(req.household.id, req.member.id, subscription.endpoint);
+      if (!stillIn) return res.status(404).json({ error: "not_found" });
       const test = await sendPush(subscription, {
         title: "DoorCheck notifications are on",
         body: req.household.toldPaused

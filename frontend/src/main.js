@@ -402,6 +402,9 @@ function linkErrorMessage(err) {
     case "link_not_found":
       return "This link has expired or was already used. To connect your doorbell, open the " +
         "Ring app, go to the Ring Appstore, and select DoorCheck again.";
+    case "no_email":
+      return "Ring didn't give us an email address for your account, and DoorCheck needs one. Check your email " +
+        "in the Ring app, then add DoorCheck again from the Ring Appstore.";
     case "link_incomplete":
       return "This link is missing information. Please start again from the Ring app.";
     default:
@@ -452,6 +455,7 @@ async function renderLinkConfirmation(email) {
         <p>Your DoorCheck account is ready. It uses your Ring email, <strong>${escapeHtml(email)}</strong>.
            These devices are shared with DoorCheck:</p>
         <ul class="confirm-device-list">${deviceRows}</ul>
+        ${devices?.length > 1 ? "<p>Ring charges for each doorbell and camera you share with DoorCheck. To pay for one, share only the doorbell. You can change this in the Ring app, under My Apps.</p>" : ""}
         ${
           home
             ? `<p>${escapeHtml(relinkedText(home, devices, plan))}</p>`
@@ -1195,7 +1199,7 @@ function showPlanBanner(plan) {
     ? ""
     : "DoorCheck is paused, so nobody is alerted when someone rings. " +
       (plan.state === "OTHER_HOME"
-        ? "Your plan is for a different home. Add one for this home in the Ring Appstore, in the Ring app."
+        ? "Your plan is for a different home. Add this doorbell to it in the Ring Appstore, in the Ring app."
         : "There's no active DoorCheck plan. Check in the Ring app that your Ring plan is active, then subscribe to DoorCheck in the Ring Appstore.");
   // The element is always there, empty, so screen readers announce the change.
   if (planBanner.textContent !== text) planBanner.innerHTML = text && `<p>${escapeHtml(text)}</p>`;
@@ -1225,7 +1229,7 @@ function planText({ state, until }) {
         `It becomes a paid plan${on}, unless you cancel before then in the Ring app, under My Apps. If you cancel, DoorCheck stops right away.`];
     }
     case "OTHER_HOME":
-      return ["off", "Different home", "Your plan doesn't cover this doorbell", "Each home needs its own plan. Add one for this home in the Ring Appstore, in the Ring app."];
+      return ["off", "Different home", "Your plan doesn't cover this doorbell", "Ring charges for each doorbell. Add this one in the Ring Appstore, in the Ring app."];
     case "PAID_ENDED":
       return ["off", "Ended", ended ? `Plan ended ${ended}` : "Your plan has ended", subscribe];
     case "TRIAL_ENDED":

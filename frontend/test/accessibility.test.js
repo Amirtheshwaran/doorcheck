@@ -598,3 +598,28 @@ describe("accessibility", AT_ONCE, () => {
     });
   }
 });
+
+test("the owner can remove a family member, and the focus stays on the page", () =>
+  open(screen("family, removing someone"), PHONE, async (page) => {
+    assert.equal(await focused(page), "keep");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.ask), "maya");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Remove Maya", exact: true }).click();
+    await page.getByText("Maya was removed.").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Maya" }).count(), 0);
+    assert.equal(await focused(page), "Family");
+  }));
+
+test("a family member can leave from their own link, but the owner can't", async () => {
+  await open(screen("notifications, leaving"), PHONE, async (page) => {
+    assert.equal(await focused(page), "stay");
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await page.getByRole("heading", { name: "You've left" }).waitFor();
+    assert.equal(await focused(page), "setup");
+    assert.equal(await page.locator("#settings").isVisible(), false);
+  });
+  const { settings, ...info } = defaults["GET /api/notifications"];
+  const owner = { ...screen("notifications"), api: { "GET /api/notifications": { ...info, settings: { ...settings, ownEmail: false } } } };
+  await open(owner, PHONE, async (page) => assert.equal(await page.locator("#leave").isVisible(), false));
+});

@@ -1,8 +1,7 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { connect } from "node:net";
 import express from "express";
-import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { computeWebhookSignature } from "../src/crypto.js";
@@ -22,35 +21,20 @@ const QUEUED = [
   "subscription_activated",
   "subscription_deactivated",
   "app_integration_added",
+  "app_integration_removed",
 ];
 
-const VISIT = { PK: "HH#user-1", SK: "VISIT#1#a", timerId: "t-1" };
-
-// Stand in for DynamoDB and SQS: remember handled request IDs, record every
-// database command, and keep the messages that were queued.
-let seen;
+// Stand in for DynamoDB and SQS: record every database command, and keep the
+// messages that were queued.
 let commands;
 let queued;
 let failWith;
-let failOn;
 let logs;
 let server;
 let url;
 
 function fakeDynamo(command) {
-  const name = command.constructor.name;
-  const { input } = command;
-  commands.push({ name, input });
-  if (failWith) return Promise.reject(failWith);
-  if (failOn && input.Key?.PK === failOn) return Promise.reject(new Error("throttled"));
-  if (name === "PutCommand") seen.add(input.Item.PK);
-  if (name === "GetCommand") {
-    return Promise.resolve(seen.has(input.Key.PK) ? { Item: { PK: input.Key.PK } } : {});
-  }
-  if (name === "QueryCommand") {
-    if (input.ExpressionAttributeValues[":pk"]) return Promise.resolve({ Items: [VISIT] });
-    return Promise.resolve({ Items: [{ userId: "user-1", ringEmail: "pat@example.com" }] });
-  }
+  commands.push(command.constructor.name);
   return Promise.resolve({});
 }
 
@@ -63,8 +47,6 @@ function fakeSqs({ input }) {
 before(async () => {
   process.env.EVENT_QUEUE_URL = "https://sqs.test/events.fifo";
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
-  process.env.PHOTO_BUCKET = "photos-test";
-  mock.method(S3Client.prototype, "send", async () => ({}));
   mock.method(SQSClient.prototype, "send", fakeSqs);
   for (const method of ["log", "warn", "error"]) {
     mock.method(console, method, (line) => logs.push(String(line)));
@@ -83,11 +65,9 @@ after(async () => {
 });
 
 beforeEach(() => {
-  seen = new Set();
   commands = [];
   queued = [];
   failWith = null;
-  failOn = null;
   logs = [];
 });
 
@@ -100,15 +80,6 @@ function event(type, { requestId = "req-1", device = DEVICE_ID, account = ACCOUN
     meta: { version: "1.1", time: "2026-12-22T17:00:00Z", request_id: requestId, account_id: account },
     data: { id: `${device}_${type}_1766422800000`, type, attributes },
   });
-}
-
-// Every item the handler tried to delete, alone or in a transaction.
-function deletedKeys() {
-  return commands
-    .flatMap(({ name, input }) =>
-      name === "DeleteCommand" ? [input.Key] : (input.TransactItems || []).map((t) => t.Delete.Key)
-    )
-    .map(({ PK, SK }) => `${PK} ${SK}`);
 }
 
 function deliver(body, signature = computeWebhookSignature(Buffer.from(body), KEY)) {
@@ -132,7 +103,7 @@ test("every known event type is queued unchanged and acknowledged", async () => 
 });
 
 test("a bad or missing signature is rejected and nothing is queued", async () => {
-  for (const type of [...QUEUED, "app_integration_removed"]) {
+  for (const type of QUEUED) {
     assert.equal((await deliver(event(type), "sha256=0000")).status, 401);
     assert.equal((await deliver(event(type), "")).status, 401);
   }
@@ -175,42 +146,23 @@ test("an unknown event type is acknowledged but not queued", async () => {
   assert.equal(queued.length, 0);
 });
 
-test("removing DoorCheck deletes the customer's data before the reply", async () => {
-  const res = await deliver(event("app_integration_removed"));
-  assert.deepEqual([res.status, await res.json()], [200, { status: "processed" }]);
-  assert.equal(queued.length, 0);
-  assert.deepEqual(deletedKeys().sort(), [
-    "EMAIL#pat@example.com USER",
-    "HH#user-1 META",
-    "HH#user-1 VISIT#1#a",
-    "PASSCODE#pat@example.com CODE",
-    "TIMER#t-1 VISIT",
-    `UNCLAIMED#${ACCOUNT_ID} TOKEN`,
-    "USER#user-1 DELETING",
-    "USER#user-1 PLAN",
-    "USER#user-1 TOKEN",
-    `WAITLIST#${createHash("sha256").update("pat@example.com").digest("hex")} SIGNUP`,
-  ]);
-});
-
-test("a repeated removal can't delete data again after the customer relinks", async () => {
-  await deliver(event("app_integration_removed"));
-  commands = [];
-  const res = await deliver(event("app_integration_removed"));
-  assert.deepEqual([res.status, await res.json()], [200, { status: "duplicate" }]);
-  assert.deepEqual(deletedKeys(), []);
-});
-
-test("a removal that fails halfway keeps the token, so the retry can finish", async () => {
-  failOn = "EMAIL#pat@example.com";
-  assert.equal((await deliver(event("app_integration_removed"))).status, 500);
-  assert.ok(!deletedKeys().some((key) => key.startsWith("USER#")));
-  failOn = null;
-  assert.deepEqual(await (await deliver(event("app_integration_removed"))).json(), { status: "processed" });
+test("a delivery that isn't JSON is rejected like any other bad signature", async () => {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "hello" });
+  assert.equal(res.status, 401);
+  assert.equal((await fetch(url, { method: "POST" })).status, 401);
+  // A signature, but no body and no Content-Length, which fetch can't send.
+  const { port } = server.address();
+  const reply = await new Promise((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () =>
+      socket.write("POST /webhooks/ring HTTP/1.1\r\nHost: x\r\nX-Signature: x\r\nConnection: close\r\n\r\n"));
+    socket.once("data", (data) => resolve(String(data)));
+    socket.once("error", reject);
+  });
+  assert.match(reply, /^HTTP\/1\.1 401/);
 });
 
 test("webhook logs never contain Ring account or device IDs", async () => {
-  const types = [...QUEUED, "app_integration_removed", "something_new"];
+  const types = [...QUEUED, "something_new"];
   for (const type of types) {
     assert.equal((await deliver(event(type, { requestId: `req-${type}` }))).status, 200, type);
   }

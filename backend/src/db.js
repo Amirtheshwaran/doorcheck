@@ -12,7 +12,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { docClient, TABLE } from "./table.js";
-import { blockHousehold, deleteHousehold } from "./visitStore.js";
+import { blockHousehold, deleteHousehold, deletionKey, unblockHousehold } from "./visitStore.js";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
 import { leaveWaitlist } from "./waitlist.js";
 
@@ -83,32 +83,69 @@ export async function putUnclaimedToken(accountId, token) {
 
 /** Every token waiting for a link, still encrypted. Use openTokens on the match. */
 export async function listUnclaimedTokens() {
-  const res = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE,
-      IndexName: "StatusIndex",
-      KeyConditionExpression: "#s = :s",
-      ExpressionAttributeNames: { "#s": "status" },
-      ExpressionAttributeValues: { ":s": "UNCLAIMED" },
-    })
-  );
-  return res.Items || [];
+  const found = [];
+  let ExclusiveStartKey;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE,
+        IndexName: "StatusIndex",
+        KeyConditionExpression: "#s = :s",
+        ExpressionAttributeNames: { "#s": "status" },
+        ExpressionAttributeValues: { ":s": "UNCLAIMED" },
+        ExclusiveStartKey,
+      })
+    );
+    found.push(...(res.Items || []));
+    ExclusiveStartKey = res.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return found;
 }
 
-export async function deleteUnclaimedToken(accountId) {
-  await docClient.send(
+/** Delete a token that's waiting for a link, unless it arrived after `before`. */
+async function deleteUnclaimedToken(accountId, before = Number.MAX_SAFE_INTEGER) {
+  await ifStillTrue(
     new DeleteCommand({
       TableName: TABLE,
       Key: { PK: `UNCLAIMED#${accountId}`, SK: "TOKEN" },
+      ConditionExpression: "attribute_not_exists(PK) OR createdAt <= :before",
+      ExpressionAttributeValues: { ":before": before },
     })
   );
+}
+
+/** Forget a user's Ring email, because Ring says it's another customer's now. */
+export async function forgetRingEmail(userId, email) {
+  const saved = (await getClaimedToken(userId))?.ringEmail;
+  if (saved?.toLowerCase() !== email) return;
+  await ifStillTrue(
+    new UpdateCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId}`, SK: "TOKEN" },
+      UpdateExpression: "SET ringEmail = :none",
+      ConditionExpression: "ringEmail = :email",
+      ExpressionAttributeValues: { ":none": null, ":email": saved },
+    })
+  );
+}
+
+/** Send a conditional write. Returns false if its condition didn't hold. */
+async function ifStillTrue(command) {
+  try {
+    await docClient.send(command);
+    return true;
+  } catch (err) {
+    if (err.name === "ConditionalCheckFailedException") return false;
+    throw err;
+  }
 }
 
 // ── Claimed tokens (linked to one of your app users) ─────────────────────────
 
-export async function putClaimedToken(userId, token) {
+/** `createdAt` is when the token pair was last refreshed, `linkedAt` when the customer linked. */
+export function claimedItem(userId, token) {
   const PK = `USER#${userId}`;
-  const Item = {
+  return {
     PK,
     SK: "TOKEN",
     status: "CLAIMED",
@@ -118,16 +155,74 @@ export async function putClaimedToken(userId, token) {
     expiresIn: token.expiresIn,
     ringEmail: token.ringEmail ?? null,
     createdAt: token.createdAt ?? Date.now(),
+    linkedAt: token.linkedAt ?? null,
   };
-  await docClient.send(
-    new TransactWriteCommand({
-      TransactItems: [
-        { Put: { TableName: TABLE, Item } },
-        // This may be a different Ring account, with its own plan.
-        { Delete: { TableName: TABLE, Key: { PK, SK: "PLAN" } } },
-      ],
-    })
-  );
+}
+
+/**
+ * Turn a waiting token into a user's link, and save the user under their Ring
+ * email. All of it happens, or none. Returns false if it can't be done: the
+ * token was already used, or the account is being deleted right now.
+ */
+export async function claimLink(user, token) {
+  const PK = `USER#${user.id}`;
+  const email = user.email.toLowerCase();
+  // They can't sign in with the email they had before, unless it's still theirs.
+  const before = await getClaimedToken(user.id);
+  const oldEmail = before?.ringEmail?.toLowerCase();
+  const movedFrom = oldEmail && oldEmail !== email && (await getUserByEmail(oldEmail))?.id === user.id;
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Delete: {
+              TableName: TABLE,
+              Key: { PK: `UNCLAIMED#${token.accountId}`, SK: "TOKEN" },
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: deletionKey(user.id),
+              ConditionExpression: "attribute_not_exists(PK) OR blockedUntil < :now",
+              ExpressionAttributeValues: { ":now": Date.now() },
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: claimedItem(user.id, { ...token, ringEmail: email }),
+              // A home never moves to another Ring account.
+              ConditionExpression: "attribute_not_exists(PK) OR accountId = :account",
+              ExpressionAttributeValues: { ":account": token.accountId },
+            },
+          },
+          { Put: { TableName: TABLE, Item: { PK: `EMAIL#${email}`, SK: "USER", ...user, email } } },
+          // Ask Ring about their plan again.
+          { Delete: { TableName: TABLE, Key: { PK, SK: "PLAN" } } },
+          ...(movedFrom
+            ? [
+                {
+                  Delete: {
+                    TableName: TABLE,
+                    Key: { PK: `EMAIL#${oldEmail}`, SK: "USER" },
+                    // Someone else may have linked with it since the check above.
+                    ConditionExpression: "attribute_not_exists(PK) OR id = :id",
+                    ExpressionAttributeValues: { ":id": user.id },
+                  },
+                },
+              ]
+            : []),
+        ],
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed")) return false;
+    throw err;
+  }
 }
 
 /**
@@ -138,31 +233,14 @@ export async function putClaimedToken(userId, token) {
  * different text, so only the stored form can be compared.
  */
 export async function replaceClaimedToken(userId, token, sealedRefreshToken) {
-  const PK = `USER#${userId}`;
-  try {
-    await docClient.send(
-      new PutCommand({
-        TableName: TABLE,
-        Item: {
-          PK,
-          SK: "TOKEN",
-          status: "CLAIMED",
-          userId,
-          accountId: token.accountId,
-          ...sealTokens(PK, token),
-          expiresIn: token.expiresIn,
-          ringEmail: token.ringEmail ?? null,
-          createdAt: token.createdAt ?? Date.now(),
-        },
-        ConditionExpression: "refreshToken = :old",
-        ExpressionAttributeValues: { ":old": sealedRefreshToken },
-      })
-    );
-    return true;
-  } catch (err) {
-    if (err.name === "ConditionalCheckFailedException") return false;
-    throw err;
-  }
+  return ifStillTrue(
+    new PutCommand({
+      TableName: TABLE,
+      Item: claimedItem(userId, token),
+      ConditionExpression: "refreshToken = :old",
+      ExpressionAttributeValues: { ":old": sealedRefreshToken },
+    })
+  );
 }
 
 // ── Per-customer refresh lock ────────────────────────────────────────────────
@@ -270,10 +348,8 @@ async function deleteLink(userId) {
 
 /**
  * Find every claimed token record for a Ring account ID (webhooks identify customers
- * by Ring account ID, not by our user id). There can be more than one: users
- * are keyed by email, so a customer who relinked after changing their Ring
- * email has a second user and token for the same Ring account. Uses the
- * StatusIndex GSI with a filter, which is fine at pilot scale. At larger
+ * by Ring account ID, not by our user id). Linking again reuses the first one,
+ * but there may be more from before it did. Uses the StatusIndex GSI with a filter, which is fine at pilot scale. At larger
  * scale, add a GSI keyed on accountId instead. The tokens stay encrypted;
  * callers only need the user ID and email.
  */
@@ -299,27 +375,68 @@ export async function findClaimedTokensByAccountId(accountId) {
 }
 
 /**
- * Delete everything DoorCheck stores for one customer: the claimed Ring
- * token, their plan, their household and visits, the app user record, any
- * pending sign-in code, their waitlist signup, and any unclaimed token still
- * waiting for a link. Used by in-app deletion and by the
- * app_integration_removed webhook so both remove the same data.
+ * Delete everything DoorCheck stores for one user: the claimed Ring token,
+ * their plan, their household and visits, the app user record, any pending
+ * sign-in code, and their waitlist signup.
  * Each delete is a no-op if the item doesn't exist. The token goes last: a
- * retried app_integration_removed finds the customer through it, so if a
- * delete fails, the retry can still finish the job.
+ * retry finds the user through it, so if a delete fails, the retry can still
+ * finish the job.
  */
-export async function deleteAccountData({ userId, email, accountId }) {
+export async function deleteAccountData({ userId, email }) {
   // User records are keyed by email. If the caller doesn't have it (a token
   // saved without an email by an older version), find the record by user id
   // so it's never left behind.
-  if (!email && userId) email = (await findUserById(userId))?.email;
-  if (userId) await blockHousehold(userId);
-  const deletes = [];
-  if (userId) deletes.push(deleteHousehold(userId));
-  if (email) deletes.push(deleteUserByEmail(email), deletePasscode(email), leaveWaitlist(email));
-  if (accountId) deletes.push(deleteUnclaimedToken(accountId));
+  const user = email ? await getUserByEmail(email) : await findUserById(userId);
+  email ??= user?.email;
+  await blockHousehold(userId);
+  const deletes = [deleteHousehold(userId)];
+  // Another customer may have this email by now. Then what's saved under it is theirs.
+  if (email && (!user || user.id === userId)) {
+    deletes.push(deleteUserByEmail(email, userId), deletePasscode(email), leaveWaitlist(email));
+  }
   await Promise.all(deletes);
-  if (userId) await deleteLink(userId);
+  await deleteLink(userId);
+}
+
+/**
+ * Delete everything stored for a Ring account: every user linked to it, and a
+ * token still waiting for a link. Used by in-app deletion and when the customer
+ * removes DoorCheck in the Ring app, so both remove the same data.
+ *
+ * `signedIn`, the claimed token of the user who asked, goes last. It's how a
+ * second try finds the account.
+ * With `removedAt`, a customer who has linked again since then is left alone.
+ * Returns how many users were deleted.
+ */
+export async function deleteRingAccount(accountId, { signedIn, removedAt } = {}) {
+  const others = (await findClaimedTokensByAccountId(accountId)).filter((l) => l.userId !== signedIn?.userId);
+  const links = signedIn ? [...others, signedIn] : others;
+  let deleted = 0;
+  for (const { userId, ringEmail } of links) {
+    if (removedAt != null) {
+      await blockHousehold(userId); // so they can't link between this check and the deletion
+      if ((await linkedAt(userId)) > removedAt) {
+        await unblockHousehold(userId);
+        continue;
+      }
+    }
+    await deleteAccountData({ userId, email: ringEmail });
+    deleted += 1;
+  }
+  await deleteUnclaimedToken(accountId, removedAt);
+  return deleted;
+}
+
+async function linkedAt(userId) {
+  const res = await docClient.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId}`, SK: "TOKEN" },
+      ProjectionExpression: "linkedAt",
+      ConsistentRead: true,
+    })
+  );
+  return res.Item?.linkedAt ?? 0;
 }
 
 // ── Plans ────────────────────────────────────────────────────────────────────
@@ -445,18 +562,13 @@ export async function markWebhookSeen(requestId) {
 
 // ── App users (your side of the account link) ───────────────────────────────
 
-export async function putUser(user) {
-  await docClient.send(
-    new PutCommand({
-      TableName: TABLE,
-      Item: { PK: `EMAIL#${user.email.toLowerCase()}`, SK: "USER", ...user },
-    })
-  );
-}
-
 export async function getUserByEmail(email) {
   const res = await docClient.send(
-    new GetCommand({ TableName: TABLE, Key: { PK: `EMAIL#${email.toLowerCase()}`, SK: "USER" } })
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `EMAIL#${email.toLowerCase()}`, SK: "USER" },
+      ConsistentRead: true,
+    })
   );
   return res.Item || null;
 }
@@ -483,9 +595,14 @@ export async function findUserById(userId) {
   return null;
 }
 
-export async function deleteUserByEmail(email) {
-  await docClient.send(
-    new DeleteCommand({ TableName: TABLE, Key: { PK: `EMAIL#${email.toLowerCase()}`, SK: "USER" } })
+async function deleteUserByEmail(email, userId) {
+  await ifStillTrue(
+    new DeleteCommand({
+      TableName: TABLE,
+      Key: { PK: `EMAIL#${email.toLowerCase()}`, SK: "USER" },
+      ConditionExpression: "attribute_not_exists(PK) OR id = :id",
+      ExpressionAttributeValues: { ":id": userId },
+    })
   );
 }
 

@@ -94,6 +94,12 @@ export function acceptInvite(household, inviteId, { memberId, name, pronoun, ema
   }
 }
 
+/** Take someone out of the family. Their name and email go with them; past visits only keep a random ID. */
+export function removeMember(household, memberId) {
+  if (memberId === OWNER_ID) throw new FamilyError("owner_stays");
+  return { ...household, members: household.members.filter((m) => m.id !== memberId) };
+}
+
 function changeMember(household, memberId, change) {
   if (!household.members.some((m) => m.id === memberId)) throw new FamilyError("not_found");
   return { ...household, members: household.members.map((m) => (m.id === memberId ? change(m) : m)) };

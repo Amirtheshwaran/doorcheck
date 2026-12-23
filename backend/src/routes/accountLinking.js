@@ -9,9 +9,10 @@ import {
   putUnclaimedToken,
   listUnclaimedTokens,
   openTokens,
-  deleteUnclaimedToken,
-  putClaimedToken,
-  putUser,
+  claimLink,
+  findClaimedTokensByAccountId,
+  forgetRingEmail,
+  getClaimedToken,
   getUserByEmail,
 } from "../db.js";
 import {
@@ -20,6 +21,8 @@ import {
   completeAppIntegration,
   authFor,
 } from "../ringClient.js";
+import { OWNER_ID } from "../doorcheck/household.js";
+import { getHousehold, updateHousehold } from "../visitStore.js";
 import { createLogger } from "../logger.js";
 
 const log = createLogger("account-linking");
@@ -85,7 +88,8 @@ export function accountLinkingRouter(config) {
   // 2. Account Link URL. Ring redirects the user here with ?nonce=&time=.
   router.get("/ring/link", (req, res) => {
     const { nonce, time } = req.query;
-    if (!nonce || !time) return res.status(400).send("Missing nonce or time");
+    // That page says to start again from the Ring app.
+    if (!nonce || !time) return res.redirect(`${frontendUrl}/#/link`);
 
     if (!isFreshLinkTime(time)) {
       return res.redirect(`${frontendUrl}/#/link-expired`);
@@ -139,17 +143,14 @@ export function accountLinkingRouter(config) {
       }
       if (!email) {
         log.error("could not resolve Ring account email");
-        return res.status(502).json({ error: "link_failed" });
+        return res.status(422).json({ error: "no_email" });
       }
       email = email.toLowerCase();
 
       // Auto-provision the user - no password. The email is Ring-verified, so we
       // trust it and mark it verified. A returning user is simply loaded.
-      let user = await getUserByEmail(email);
-      if (!user) {
-        user = { id: crypto.randomUUID(), email, emailVerified: true, createdAt: Date.now() };
-        await putUser(user);
-      }
+      const user = await userFor(matched.accountId, email);
+      await takeEmailFromOthers(user);
 
       // Finalize with Ring: POST (nonce verify) then PATCH (completed). This is
       // what moves the app integration to "active"; without it the app stays
@@ -161,19 +162,22 @@ export function accountLinkingRouter(config) {
       await completeAppIntegration(auth, maskEmail(email), nonce);
       log.info("account link finalized");
 
-      // Promote the token from unclaimed → claimed and clean up.
-      await putClaimedToken(user.id, {
+      // Promote the token from unclaimed → claimed and save the user, together.
+      const createdAt = matched.createdAt || Date.now();
+      const claimed = await claimLink(user, {
         accountId: matched.accountId,
         accessToken: matched.accessToken,
         refreshToken: matched.refreshToken,
         expiresIn: matched.expiresIn,
-        // Store the email we actually resolved (it may have come from the
-        // fallback lookup above, not the cache). Deletion uses it to find and
-        // remove the user record.
-        ringEmail: user.email,
-        createdAt: matched.createdAt || Date.now(),
+        createdAt,
+        linkedAt: createdAt,
       });
-      await deleteUnclaimedToken(matched.accountId);
+      if (!claimed) {
+        // Trying again works once a deletion is done, or says the link was used.
+        log.warn("link not saved: already used, or the account is being deleted");
+        return res.status(503).json({ error: "link_failed" });
+      }
+      await updateOwnerEmail(user);
 
       // Issue the session as a signed, httpOnly cookie. The userId is no longer
       // returned to (or stored by) the client - the cookie carries the session.
@@ -187,6 +191,64 @@ export function accountLinkingRouter(config) {
   });
 
   return router;
+}
+
+/**
+ * The DoorCheck user for a Ring account, new or returning. The Ring account ID
+ * decides, because an email can change, or belong to someone else later. So a
+ * customer with a new Ring email keeps their home, and a customer whose email
+ * was someone else's before never gets that person's home.
+ */
+async function userFor(accountId, email) {
+  const links = await findClaimedTokensByAccountId(accountId);
+  if (links.length) {
+    const homes = await Promise.all(links.map(({ userId }) => getHousehold(userId)));
+    const { userId, ringEmail } = links[Math.max(homes.findIndex(Boolean), 0)];
+    const saved = ringEmail && (await getUserByEmail(ringEmail));
+    return {
+      id: userId,
+      email,
+      emailVerified: true,
+      createdAt: (saved?.id === userId && saved.createdAt) || Date.now(),
+    };
+  }
+  const saved = await getUserByEmail(email);
+  // Free to use unless it's linked to another Ring account.
+  const link = saved && (await getClaimedToken(saved.id));
+  if (saved && (!link || link.accountId === accountId)) {
+    const { PK, SK, ...user } = saved;
+    return user;
+  }
+  return { id: crypto.randomUUID(), email, emailVerified: true, createdAt: Date.now() };
+}
+
+/**
+ * An email that another customer used before is this customer's now. The other
+ * home must stop sending it alerts, which open photos and live video.
+ */
+async function takeEmailFromOthers({ id, email }) {
+  const before = await getUserByEmail(email);
+  if (!before || before.id === id) return;
+  await forgetRingEmail(before.id, email);
+  await updateHousehold(before.id, (h) =>
+    h?.members.some((m) => m.id === OWNER_ID && m.email?.toLowerCase() === email)
+      ? { ...h, members: h.members.map((m) => (m.id === OWNER_ID ? { ...m, email: null } : m)) }
+      : h
+  );
+  log.info("email taken over from another customer");
+}
+
+/** Alerts go to the owner's Ring email, so they have to follow it when it changes. */
+async function updateOwnerEmail({ id, email }) {
+  try {
+    await updateHousehold(id, (h) =>
+      h && !h.test && h.members.some((m) => m.id === OWNER_ID && m.email !== email)
+        ? { ...h, members: h.members.map((m) => (m.id === OWNER_ID ? { ...m, email } : m)) }
+        : h
+    );
+  } catch (err) {
+    log.error("alerts still go to the old email", { error: err.name }); // saving the setup again fixes it
+  }
 }
 
 // Ring's link `time` is epoch milliseconds. Accept it only if it's at most

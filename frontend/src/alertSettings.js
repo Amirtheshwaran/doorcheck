@@ -1,5 +1,5 @@
 import { markWrong } from "./html.js";
-import { saveMyEmail, saveMySettings } from "./api.js";
+import { leaveFamily, saveMyEmail, saveMySettings } from "./api.js";
 
 const PROBLEMS = {
   invalid_email: "Check the email address.",
@@ -23,8 +23,8 @@ export const summaryChoice = (id, value, attributes = "") => `
 export const settingValue = ({ type, checked, value }) =>
   type === "checkbox" ? checked : value === "monthly" ? value : value === "true";
 
-/** A family member's own alert settings, shown under their notification setup. */
-export function renderAlertSettings(section, token, settings) {
+/** A family member's own alert settings, shown under their notification setup. `onLeft` is called once they have left. */
+export function renderAlertSettings(section, token, settings, onLeft) {
   section.innerHTML = `
     <h2>Other alert settings</h2>
     <label class="choice" id="emailChoice"><input type="checkbox" data-setting="emailAlerts" /><span></span></label>
@@ -40,7 +40,16 @@ export function renderAlertSettings(section, token, settings) {
       <button type="submit" class="ghost">Send a confirmation link</button>
     </form>
     <p id="settingsStatus" role="status"></p>
-    <p id="settingsError" class="error" role="alert"></p>`;
+    <p id="settingsError" class="error" role="alert"></p>
+    <div id="leaving" ${settings.ownEmail ? "" : "hidden"}>
+      <button type="button" class="ghost" id="leave">Leave this family</button>
+      <div id="leaveQuestion" hidden>
+        <h3>Leave this family?</h3>
+        <p>You won't get alerts anymore, and your links stop working. DoorCheck deletes your name, email, and settings, and tells the person who invited you.</p>
+        <button type="button" class="danger" id="confirmLeave">Leave</button>
+        <button type="button" class="ghost" id="stay">Cancel</button>
+      </div>
+    </div>`;
   const $ = (selector) => section.querySelector(selector);
   const status = $("#settingsStatus");
   const error = $("#settingsError");
@@ -108,6 +117,26 @@ export function renderAlertSettings(section, token, settings) {
     );
     button.disabled = false;
     if (document.activeElement === document.body) (error.textContent ? field : button).focus();
+  });
+
+  function askToLeave(asking) {
+    $("#leave").hidden = asking;
+    $("#leaveQuestion").hidden = !asking;
+    $(asking ? "#stay" : "#leave").focus();
+  }
+  $("#leave").addEventListener("click", () => askToLeave(true));
+  $("#stay").addEventListener("click", () => askToLeave(false));
+  $("#confirmLeave").addEventListener("click", async ({ target }) => {
+    if (target.getAttribute("aria-disabled")) return;
+    target.setAttribute("aria-disabled", "true"); // `disabled` would drop the keyboard focus
+    status.textContent = error.textContent = "";
+    try {
+      await leaveFamily(token);
+      onLeft();
+    } catch (err) {
+      error.textContent = PROBLEMS[err.code] ?? "That didn't work. Check your internet connection and try again.";
+      target.removeAttribute("aria-disabled");
+    }
   });
 
   field.value = settings.pendingEmail ?? "";

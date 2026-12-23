@@ -10,8 +10,9 @@ import { SQSClient } from "@aws-sdk/client-sqs";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
-import { signSession } from "../src/crypto.js";
-import { deleteAccountData, getClaimedToken, putClaimedToken } from "../src/db.js";
+import { computeNonce, signSession } from "../src/crypto.js";
+import { deleteAccountData, getClaimedToken, getUserByEmail, putUnclaimedToken } from "../src/db.js";
+import { saveLink } from "./links.js";
 import { joinWaitlist } from "../src/waitlist.js";
 import { createMemberToken, createVisitToken, stopSummaryPath, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
@@ -26,6 +27,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOME = "user-1";
 const DOORBELL = "device-private-77";
+const LINK_KEY = "test-signing-key-0123456789abcdef";
 const ACCOUNT_ID = "acct-private-42";
 const NOON = Date.parse("2027-01-12T17:00:00Z"); // a Tuesday, 12:00 in New York
 
@@ -44,6 +46,7 @@ let photos; // key -> { type, bytes, tag }
 let photoRequests;
 let failPhotoRequest;
 let failTagging; // a photo that S3 won't tag
+let failDelete; // a key DynamoDB won't delete
 let failDeleting; // a photo that S3 won't delete
 let afterStore; // runs once, right after a photo is stored
 let ring; // what Ring answers, one entry per photo request; the last one repeats
@@ -73,6 +76,9 @@ function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeV
   if (condition === "attribute_not_exists(PK)") return !stored;
   if (condition.endsWith("blockedUntil < :now")) return !stored || stored.blockedUntil < values[":now"];
   if (condition === "attribute_exists(PK) AND attribute_not_exists(version)") return stored && !stored.version;
+  if (condition === "attribute_not_exists(PK) OR accountId = :account") return !stored || stored.accountId === values[":account"];
+  if (condition === "attribute_not_exists(PK) OR id = :id") return !stored || stored.id === values[":id"];
+  if (condition === "attribute_not_exists(PK) OR createdAt <= :before") return !stored || stored.createdAt <= values[":before"];
   if (condition === "accountId = :account") return stored?.accountId === values[":account"];
   if (condition === "attribute_not_exists(PK) OR checkedAt <= :asked") return !stored || stored.checkedAt <= values[":asked"];
   if (condition === "refreshToken = :old") return stored?.refreshToken === values[":old"];
@@ -86,7 +92,11 @@ async function fakeDynamo(command) {
   switch (command.constructor.name) {
     case "GetCommand":
       return { Item: copy(items.get(keyOf(input.Key))) };
-    case "UpdateCommand": // only the waitlist's daily count
+    case "UpdateCommand": // the waitlist's daily count, or forgetting a Ring email
+      if (input.Key.SK === "TOKEN") {
+        items.get(keyOf(input.Key)).ringEmail = null;
+        return {};
+      }
       assert.equal(input.Key.SK, "COUNT");
       return {};
     case "PutCommand": {
@@ -104,9 +114,18 @@ async function fakeDynamo(command) {
       return {};
     }
     case "DeleteCommand":
+      if (keyOf(input.Key) === failDelete) throw new Error("throttled");
+      if (!holds(input)) {
+        throw Object.assign(new Error("condition failed"), { name: "ConditionalCheckFailedException" });
+      }
       items.delete(keyOf(input.Key));
       return {};
+    case "ScanCommand": // looking up a user by ID
+      return { Items: [...items.values()].filter((i) => i.SK === "USER" && i.id === input.ExpressionAttributeValues[":id"]) };
     case "QueryCommand": {
+      if (input.ExpressionAttributeValues[":s"] === "UNCLAIMED") {
+        return { Items: copy([...items.values()].filter((i) => i.status === "UNCLAIMED")) };
+      }
       const { ":pk": pk, ":sk": sk = "", ":a": account, ":from": from = "", ":to": to = "~" } = input.ExpressionAttributeValues;
       if (account) {
         return { Items: [...items.values()].filter((i) => i.status === "CLAIMED" && i.accountId === account) };
@@ -203,6 +222,7 @@ async function fakeFetch(address, options) {
       if (options.method === "DELETE") return new Response(null, { status: 200 });
       return new Response("v=0 answer", { status: 201, headers: { Location: `${address}/s-1?location=us-east-1` } });
     }
+    if (address.endsWith("/app-integrations")) return Response.json({});
     if (address.endsWith("/subscriptions")) {
       planCalls += 1;
       await beforePlan;
@@ -278,6 +298,7 @@ before(async () => {
     AWS_ACCESS_KEY_ID: "test",
     AWS_SECRET_ACCESS_KEY: "test",
     DOORCHECK_STAGE: "staging",
+    RING_HMAC_SIGNING_KEY: LINK_KEY,
   });
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   mock.method(SFNClient.prototype, "send", fakeSfn);
@@ -330,6 +351,7 @@ beforeEach(async () => {
   failPhotoRequest = false;
   failTagging = null;
   failDeleting = null;
+  failDelete = null;
   afterStore = null;
   ring = [{}];
   ringAsked = [];
@@ -342,7 +364,7 @@ beforeEach(async () => {
   planCalls = 0;
   beforePlan = null;
   loseReply = false;
-  await putClaimedToken(HOME, {
+  await saveLink(HOME, {
     accountId: ACCOUNT_ID,
     accessToken: "access",
     refreshToken: "refresh",
@@ -536,7 +558,7 @@ test("deleting an account removes the household, visits, and photos and stops th
   const visit = await latest();
   const started = [...timers.values()];
   assert.ok(started.every((input) => !JSON.stringify(input).includes(HOME)));
-  await deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  await deleteAccountData({ userId: HOME, email: "pat@example.com" });
   assert.deepEqual([...items.keys()], []);
   assert.equal((await tick(started[1], NOON + 6 * MINUTE)).done, true);
   assert.equal(await answer(visit, "maya", "OK_TO_OPEN", NOON + 6 * MINUTE), null);
@@ -552,7 +574,7 @@ test("deleting an account takes its email off the waitlist, and nobody else's", 
   await joinWaitlist("Pat@Example.com");
   await joinWaitlist("sam@example.com");
   assert.deepEqual(onList(), ["pat@example.com", "sam@example.com"]);
-  await deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  await deleteAccountData({ userId: HOME, email: "pat@example.com" });
   assert.deepEqual(onList(), ["sam@example.com"]);
 });
 
@@ -564,7 +586,7 @@ test("a household can't be saved while its account is being deleted", async () =
     if (deletesLink) saved = await family(); // the last moment before the link goes
     return send.call(this, command);
   });
-  await deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  await deleteAccountData({ userId: HOME, email: "pat@example.com" });
   spy.mock.restore();
   assert.equal(saved, false);
   assert.deepEqual([...items.keys()], []);
@@ -692,7 +714,7 @@ test("alerts still go out when the photo can't be requested", async () => {
 
 test("a customer who leaves while a photo is being saved keeps no photo", async () => {
   await press();
-  afterStore = () => deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  afterStore = () => deleteAccountData({ userId: HOME, email: "pat@example.com" });
   await takePhoto(photoRequests[0]);
   assert.deepEqual([photos.size, items.size], [0, 0]);
 
@@ -1370,7 +1392,7 @@ test("setup offers doorbells and says why other devices can't be used", async ()
 test("a new account sets up a household, and the next press alerts its owner", async () => {
   items.delete(`HH#${HOME} META`);
   shareDevices(ringDevice(DOORBELL, "Front Door"), ringDevice("d-2", "Back Door"));
-  await putClaimedToken(HOME, {
+  await saveLink(HOME, {
     accountId: ACCOUNT_ID,
     accessToken: "access",
     refreshToken: "refresh",
@@ -1502,7 +1524,7 @@ async function ask(method, path, body, headers = { Cookie: `${SESSION_COOKIE}=${
     headers: { "Content-Type": "application/json", ...headers },
     body: body && JSON.stringify(body),
   });
-  return { status: res.status, ...(await res.json()) };
+  return { ...(await res.json()), status: res.status };
 }
 const asInvited = (link) => ({ "X-Invite-Token": tokenIn(link) });
 const asMember = (link) => ({ "X-Member-Token": tokenIn(link) });
@@ -1636,8 +1658,8 @@ test("a member can get the summary monthly, or stop it from the email", async ()
   const stop = (value) => ask("POST", "/api/stop-summary", {}, { "X-Stop-Token": value });
   assert.equal((await stop(tokenIn(members[1].link))).status, 401); // each kind of link does one thing
   assert.equal((await ask("PUT", "/api/member/settings", { emailAlerts: false }, { "X-Member-Token": stopToken })).status, 401);
-  assert.deepEqual(await stop(stopToken), { status: "stopped" });
-  assert.equal((await stop(stopToken)).status, "stopped");
+  assert.deepEqual(await stop(stopToken), { status: 200 });
+  assert.equal((await stop(stopToken)).status, 200);
   const saved = (await getHousehold(HOME)).members;
   assert.deepEqual(saved.map((m) => m.weeklySummary), [undefined, false]);
   assert.equal((await stop(tokenIn(stopSummaryPath(HOME, "gone")))).status, 404);
@@ -1888,7 +1910,7 @@ test("a slow answer doesn't hold up the alert, and is still used", async () => {
   let answerNow;
   beforePlan = new Promise((resolve) => (answerNow = resolve));
   // The token has to be renewed first, and cutting that off would break the link.
-  await putClaimedToken(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresIn: 14400, createdAt: Date.now() - DAY });
+  await saveLink(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresIn: 14400, createdAt: Date.now() - DAY });
   const started = Date.now();
   const pressed = pressWithPlan();
   while (!pushes.length) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1943,7 +1965,7 @@ test("a plan for a different home doesn't count", async () => {
 
 test("free access works without a plan until it runs out", async () => {
   await withMembers();
-  await putClaimedToken(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", ringEmail: "Reviewer@Example.com", expiresAt: Date.now() + 60 * MINUTE });
+  await saveLink(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", ringEmail: "Reviewer@Example.com", expiresAt: Date.now() + 60 * MINUTE });
   const PK = `FREE#${crypto.createHash("sha256").update("reviewer@example.com").digest("hex")}`;
   const until = (ms) => items.set(`${PK} ACCESS`, { PK, SK: "ACCESS", ttl: Math.floor((Date.now() + ms) / 1000) });
   until(DAY);
@@ -2022,11 +2044,11 @@ test("an answer from before a change doesn't replace or announce the old plan", 
 
 test("linking again forgets the plan, and an answer for the old account isn't saved", async () => {
   await withMembers();
-  const link = (accountId) => putClaimedToken(HOME, { accountId, accessToken: "access", refreshToken: "refresh" });
+  const linkAgain = () => link(ACCOUNT_ID, "priya@example.com");
   subscriptions = [ringPlan("paid", "active")];
   await planEvent("paid");
   assert.ok(savedPlan());
-  await link("acct-2");
+  assert.equal((await linkAgain()).status, 200);
   assert.equal(savedPlan(), undefined);
 
   let answerNow;
@@ -2034,7 +2056,7 @@ test("linking again forgets the plan, and an answer for the old account isn't sa
   const calls = planCalls;
   const slow = ownerPlan();
   while (planCalls === calls) await new Promise((resolve) => setTimeout(resolve, 10));
-  await link("acct-3");
+  await saveLink(HOME, { accountId: "acct-3", accessToken: "access", refreshToken: "refresh" });
   answerNow();
   assert.equal((await slow).state, "UNKNOWN");
   assert.equal(savedPlan(), undefined);
@@ -2088,7 +2110,7 @@ test("a doorbell that moved is looked up before its home counts as not covered",
 test("a household doesn't wait for another one with the same Ring account", async () => {
   await withMembers();
   await phoneFor("maya");
-  await putClaimedToken("user-0", { accountId: ACCOUNT_ID, accessToken: "a", refreshToken: "r" });
+  await saveLink("user-0", { accountId: ACCOUNT_ID, accessToken: "a", refreshToken: "r" });
   await putHousehold({ ...(await getHousehold(HOME)), id: "user-0", version: undefined });
   items = new Map([...items].sort(([a], [b]) => (a < b ? -1 : 1))); // user-0 comes first
   subscriptions = [ringPlan("paid", "active")];
@@ -2113,7 +2135,7 @@ async function homeApi(method = "GET", path = "", body) {
     headers: { Cookie: `${SESSION_COOKIE}=${signSession(HOME)}`, "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
   });
-  return { status: res.status, ...(await res.json()) };
+  return { ...(await res.json()), status: res.status };
 }
 
 test("a test ring alerts the family, marked as a test, even while a visitor is expected and alerts are paused", async () => {
@@ -2418,14 +2440,190 @@ test("past visits come a page at a time, and never from another home", async () 
 
 test("deleting the account removes the settings, past visits and photos, and nobody else's", async () => {
   const link = { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresAt: Date.now() + 60 * MINUTE };
-  await putClaimedToken(HOME, { ...link, ringEmail: "priya@example.com" });
+  await saveLink(HOME, { ...link, ringEmail: "priya@example.com" });
   await ownHome();
   await press(Date.now());
   await takePhoto(photoRequests[0]);
   oldPhoto(3);
   const others = oldPhoto(3, { home: OTHER_HOME });
-  assert.equal((await settingsApi("DELETE", "/api/account")).status, "deleted");
+  assert.equal((await settingsApi("DELETE", "/api/account")).status, 200);
   assert.deepEqual([...photos.keys()], [others]);
   assert.deepEqual([...items.keys()].filter((k) => k.includes(HOME)), []);
   assert.equal((await settingsApi("GET", "/api/settings")).body.settings, null);
+});
+
+/** Add DoorCheck in the Ring app and finish linking. */
+async function link(accountId, email, tokenAt = Date.now()) {
+  await putUnclaimedToken(accountId, { accessToken: "new", refreshToken: "new-r", expiresIn: 14400, ringEmail: email, createdAt: tokenAt });
+  const time = Date.now();
+  const res = await fetch(`${url}/api/link`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nonce: computeNonce(time, accountId, LINK_KEY), time: String(time) }),
+  });
+  const cookie = res.headers.get("set-cookie")?.split(";")[0];
+  return { ...(await res.json()), status: res.status, cookie };
+}
+const removal = (at, id = "removal-1") => ({
+  meta: { version: "1.1", request_id: id, account_id: ACCOUNT_ID },
+  data: { type: "app_integration_removed", attributes: { source: ACCOUNT_ID, source_type: "users", timestamp: at } },
+});
+const signedInAs = async (cookie) => (await ask("GET", "/api/family", undefined, { Cookie: cookie })).members?.[0].name;
+
+test("a customer with a new Ring email keeps their home, and signs in with the new email", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2, email: "leo@example.com" }] });
+  await link(ACCOUNT_ID, "priya@example.com");
+  const again = await link(ACCOUNT_ID, "Priya.New@example.com");
+  assert.deepEqual([again.status, again.email, await signedInAs(again.cookie)], [200, "priya.new@example.com", "Priya"]);
+  assert.equal((await getUserByEmail("priya.new@example.com")).id, HOME);
+  assert.equal(await getUserByEmail("priya@example.com"), null);
+  assert.deepEqual((await getHousehold(HOME)).members.map((m) => m.email), ["priya.new@example.com", "leo@example.com"]);
+  assert.equal([...items.values()].filter((i) => i.status).length, 1); // one link, and none waiting
+});
+
+test("someone who takes over an old email address never gets the old owner's home", async () => {
+  await family({ members: [OWNER] });
+  await link(ACCOUNT_ID, "priya@example.com");
+  const other = await link("acct-other", "priya@example.com");
+  assert.equal(other.status, 200);
+  const user = await getUserByEmail("priya@example.com");
+  assert.notEqual(user.id, HOME);
+  assert.ok(await getClaimedToken(HOME));
+  // Alerts about the first home don't go to the address's new holder.
+  await press();
+  assert.deepEqual(emails, []);
+  assert.equal((await getHousehold(HOME)).members[0].email, null);
+  assert.equal((await getClaimedToken(HOME)).ringEmail, null);
+  // The first owner leaving doesn't delete the new owner's sign-in.
+  assert.equal((await ask("DELETE", "/api/account")).status, 200);
+  assert.equal((await getUserByEmail("priya@example.com")).id, user.id);
+  assert.ok(await getClaimedToken(user.id));
+  assert.equal(await getHousehold(HOME), null);
+});
+
+test("a link without its details opens the page that says what to do", async () => {
+  const res = await fetch(`${url}/ring/link`, { redirect: "manual" });
+  assert.deepEqual([res.status, res.headers.get("location")], [302, "/#/link"]);
+  assert.equal((await link(ACCOUNT_ID, null)).status !== 200, true);
+});
+
+test("deleting an account deletes every user linked to that Ring account, and nobody else", async () => {
+  const token = { accessToken: "a", refreshToken: "r", expiresIn: 14400 };
+  await saveLink("user-older", { ...token, accountId: ACCOUNT_ID, ringEmail: "old@example.com" });
+  await saveLink("user-other", { ...token, accountId: "acct-other", ringEmail: "other@example.com" });
+  await putUnclaimedToken(ACCOUNT_ID, { ...token, createdAt: Date.now() });
+  assert.equal((await ask("DELETE", "/api/account")).status, 200);
+  assert.deepEqual([...items.keys()], ["USER#user-other TOKEN"]);
+});
+
+test("an account deletion that fails halfway can be finished by trying again", async () => {
+  await saveLink("user-older", { accountId: ACCOUNT_ID, accessToken: "a", refreshToken: "r", ringEmail: "old@example.com" });
+  failDelete = "EMAIL#old@example.com USER";
+  assert.equal((await ask("DELETE", "/api/account")).status, 500);
+  assert.ok(await getClaimedToken(HOME));
+  failDelete = null;
+  assert.equal((await ask("DELETE", "/api/account")).status, 200);
+  assert.deepEqual([...items.keys()], []);
+});
+
+test("removing DoorCheck in the Ring app deletes everything, and is tried again if it fails", async () => {
+  photos.set(`${HOME}/1/a.jpg`, {});
+  await press();
+  failDelete = `HH#${HOME} META`;
+  await assert.rejects(handleQueuedEvent(removal(Date.now()), {}));
+  assert.ok(items.has(`USER#${HOME} TOKEN`));
+  failDelete = null;
+  await handleQueuedEvent(removal(Date.now()), {});
+  assert.deepEqual([[...items.keys()].filter((k) => !k.startsWith("WEBHOOK")), photos.size], [[], 0]);
+});
+
+test("a late removal doesn't delete a customer who has linked again since", async () => {
+  const removedAt = Date.now() - MINUTE;
+  await link(ACCOUNT_ID, "priya@example.com");
+  await handleQueuedEvent(removal(removedAt), {});
+  assert.ok(await getClaimedToken(HOME));
+  assert.equal(await family(), true); // and nothing is left blocked
+  // Someone who removed it before finishing: the new token stays, an old one goes.
+  await handleQueuedEvent(removal(Date.now() + 1, "removal-2"), {});
+  assert.equal(await getClaimedToken(HOME), null);
+});
+
+test("the owner removes a member: no alerts, no links, and no name left behind", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2, email: "leo@example.com" }] });
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  await answer(await latest(), "leo", "OK_TO_OPEN", NOON + 5 * SECOND);
+  const leo = { "X-Member-Token": memberToken("leo") };
+  const saved = await ask("DELETE", "/api/family/members/leo");
+  assert.deepEqual([saved.status, saved.members.map((m) => m.id)], [200, ["owner"]]);
+  assert.equal((await ask("DELETE", "/api/family/members/leo")).status, 200); // a repeat is harmless
+  assert.deepEqual(await listPushSubscriptions(HOME, "leo"), []);
+  assert.ok(!JSON.stringify([...items.values()]).includes("leo@example.com"));
+  assert.ok(!JSON.stringify([...items.values()]).includes("Leo"));
+  assert.ok(visitHistory(await latest(), await getHousehold(HOME)).some(({ text }) => text === "Someone answered: OK to open"));
+  assert.equal((await ask("PUT", "/api/member/settings", { emailAlerts: true }, leo)).status, 404);
+  assert.notEqual((await ask("DELETE", "/api/family/members/owner")).status, 200);
+});
+
+test("a member leaves, and the owner is told once", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2 }] });
+  await turnOn("leo", LEO_PHONE);
+  const leo = { "X-Member-Token": memberToken("leo") };
+  assert.equal((await ask("DELETE", "/api/member", undefined, leo)).status, 200);
+  await ask("DELETE", "/api/member", undefined, leo);
+  assert.deepEqual(emails.map((e) => [e.to, e.subject]), [["priya@example.com", "Leo left your DoorCheck family"]]);
+  assert.match(emails[0].text, /You're the only one who is\.$/);
+  assert.deepEqual([(await getHousehold(HOME)).members.length, (await listPushSubscriptions(HOME, "leo")).length], [1, 0]);
+  assert.notEqual((await ask("DELETE", "/api/member", undefined, { "X-Member-Token": memberToken("owner") })).status, 200);
+  assert.equal((await ask("DELETE", "/api/member", undefined, {})).status, 401);
+});
+
+test("leaving that fails halfway can be finished, and the owner is still told", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2 }] });
+  await turnOn("leo", LEO_PHONE);
+  const leo = { "X-Member-Token": memberToken("leo") };
+  failDelete = [...items.keys()].find((k) => k.includes("PUSH#leo"));
+  assert.equal((await ask("DELETE", "/api/member", undefined, leo)).status, 500);
+  assert.equal((await getHousehold(HOME)).members.length, 2);
+  failDelete = null;
+  assert.equal((await ask("DELETE", "/api/member", undefined, leo)).status, 200);
+  assert.equal(emails.length, 1);
+  assert.deepEqual(await listPushSubscriptions(HOME, "leo"), []);
+});
+
+test("someone removed while an alert to them is being retried gets nothing more", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2 }], alertEveryone: true });
+  await turnOn("leo", LEO_PHONE);
+  pushError = 503;
+  await press();
+  await ask("DELETE", "/api/family/members/leo");
+  pushError = null;
+  await runTimer();
+  assert.deepEqual(pushes, []);
+  assert.ok((await latest()).closedAt);
+});
+
+test("the owner is told once when a doorbell is no longer shared", async () => {
+  await family({ members: [OWNER], doorbells: [{ id: DOORBELL, name: "Front Door", locationId: null }] });
+  const send = (type, id) => handleQueuedEvent(event(type, id, Date.now()), {});
+  await send("device_removed", "gone-1"); // one permission is gone, but Ring still lists it
+  assert.equal(emails.length, 0);
+
+  ringDevices = { data: [] };
+  devicesError = 500;
+  await assert.rejects(send("device_removed", "gone-2")); // tried again later
+  devicesError = null;
+  emailDown = true;
+  await assert.rejects(send("device_removed", "gone-2"));
+  emailDown = false;
+  for (const id of ["gone-2", "gone-3", "gone-4"]) await send("device_removed", id);
+  assert.deepEqual(emails.map((e) => e.subject), ["DoorCheck can't see Rose's doorbell"]);
+  assert.match(emails[0].text, /^Nobody is alerted when someone rings "Front Door"\./);
+  assert.equal((await getHousehold(HOME)).doorbells.length, 1); // sharing it again is all it takes
+
+  await send("device_added", "back-1");
+  await send("device_removed", "gone-5");
+  assert.equal(emails.length, 2);
+  await handleQueuedEvent({ ...event("device_removed", "other", Date.now()), data: { type: "device_removed", attributes: { source: "a-camera" } } }, {});
+  assert.equal(emails.length, 2);
 });
