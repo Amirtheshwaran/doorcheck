@@ -88,6 +88,9 @@ export async function savePhoto({ visitId, ringAt }, { clientId, clientSecret },
   const household = await getHousehold(householdId);
   if (!household) return;
   await storePhoto(key, photo, household.photoDays);
+  // The owner may have just changed how long photos are kept, before this one was there to change.
+  const latest = await getHousehold(householdId);
+  if (latest && latest.photoDays !== household.photoDays) await storePhoto(key, photo, latest.photoDays);
   // If the visit was deleted in the meantime, the photo has to go as well.
   const saved = await updateVisit(visitId, (v) => ({ ...v, photo: { key, takenAt: photo.takenAt } }));
   if (!saved) return deletePhoto(key);

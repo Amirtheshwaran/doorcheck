@@ -206,6 +206,10 @@ export class DoorCheckStack extends Stack {
     table.grantReadWriteData(fn);
     photos.grantRead(fn); // links to photos on the visit page
     photos.grantDelete(fn); // customers deleting their data
+    // Switching between 7 and 30 days changes the tag the bucket's cleanup goes by.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:PutObjectTagging"], resources: [photos.arnForObjects("*")] })
+    );
 
     // Read this stage's secrets. Decryption goes through the AWS managed SSM
     // key, which needs no extra permission.

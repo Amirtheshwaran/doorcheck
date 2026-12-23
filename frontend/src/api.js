@@ -194,6 +194,16 @@ export const fetchHome = async () => (await sendJson("GET", "/api/home")).home;
 // Wait for a test ring, or stop waiting. Returns the same data.
 export const setTestRing = async (on) => (await sendJson("PUT", "/api/home/test-ring", { on })).home;
 
+// Settings, or null if the household hasn't been set up.
+export const fetchSettings = async () => (await sendJson("GET", "/api/settings")).settings;
+// Keep photos for 7 or 30 days. Choosing 7 deletes older ones. err.code can be
+// "photos_changing" or "photos_unfinished".
+export const keepPhotosFor = async (days) => (await sendJson("PUT", "/api/settings/photos", { days })).settings;
+// One page of the last 30 days: { parent, timeZone, photoDays, visits, next }.
+// `visits` is null if the household hasn't been set up.
+export const fetchPastVisits = (after) =>
+  sendJson("GET", `/api/past-visits${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+
 // The account owner's family page. Each returns the whole family.
 export const fetchFamily = () => sendJson("GET", "/api/family");
 export const saveFamily = (changes) => sendJson("PUT", "/api/family", changes);

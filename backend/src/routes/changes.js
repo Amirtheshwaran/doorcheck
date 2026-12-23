@@ -11,6 +11,8 @@ const STATUS = {
   family_full: 409,
   family_changed: 409,
   windows_full: 409,
+  photos_changing: 409,
+  photos_unfinished: 503,
   too_many_emails: 429,
 };
 

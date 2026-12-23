@@ -1,5 +1,6 @@
 import { parentName } from "./household.js";
 import { DECISION_LABELS } from "./messages.js";
+import { isOver } from "./visits.js";
 
 /**
  * "What happened" on the visit page, oldest first: [{ at, text }].
@@ -54,4 +55,17 @@ export function visitHistory(visit, household) {
   return events
     .sort((a, b) => a.at - b.at)
     .filter(({ text }, i, all) => text !== "Motion at the door" || all[i - 1]?.text !== text);
+}
+
+/** How a visit went, in a few words. */
+export function visitOutcome(visit, { members }, now) {
+  const { decision } = visit;
+  if (decision) {
+    const name = members.find((m) => m.id === decision.memberId)?.name ?? "Someone";
+    return `${name} answered: ${DECISION_LABELS[decision.value]}`;
+  }
+  if (visit.arrivedLate) return "We heard about this ring too late to alert anyone";
+  if (visit.status === "expected") return `Expected: ${visit.windowLabel}`;
+  if (visit.status === "snoozed") return "Alerts were paused";
+  return isOver(visit, now) ? "Nobody answered" : "Waiting for an answer";
 }

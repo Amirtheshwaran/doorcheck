@@ -433,6 +433,115 @@ test("a common visitor fills in who's coming", () =>
     assert.equal(await page.inputValue("#label"), "Meal delivery");
   }));
 
+/** Count what the page sends to a path. */
+function calls(page, method, path) {
+  const sent = [];
+  page.on("request", (r) => r.method() === method && new URL(r.url()).pathname === path && sent.push(r.postData()));
+  return sent;
+}
+
+test("photos are only deleted after the owner confirms", () =>
+  open(screen("settings, keep for 7 days"), PHONE, async (page) => {
+    const sent = calls(page, "PUT", "/api/settings/photos");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByText("How long should").waitFor();
+    assert.ok(await page.getByLabel("30 days").isChecked());
+    assert.deepEqual(sent, []);
+    await page.getByText("7 days", { exact: true }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Delete older photos" }).click();
+    await page.getByText("Saved. Older photos are deleted").waitFor();
+    assert.deepEqual(sent, ['{"days":7}']);
+    assert.equal(await focused(page), "settingsStatus");
+    assert.ok(await page.getByLabel("7 days").isChecked());
+  }));
+
+test("the account is only deleted after the owner confirms, and a failure says so", () =>
+  open(screen("settings, delete account"), PHONE, async (page) => {
+    const sent = calls(page, "DELETE", "/api/account");
+    await page.getByRole("button", { name: "Keep my account" }).click();
+    await page.getByRole("button", { name: "Delete my account and data" }).click();
+    assert.deepEqual(sent, []);
+    await page.route("**/api/account", (route) => route.fulfill({ status: 500, json: { error: "delete_failed" } }));
+    await page.getByRole("button", { name: "Delete everything" }).click();
+    await page.getByText("We couldn't finish deleting your account").waitFor();
+    assert.equal(await page.getByText("Your account is deleted").count(), 0);
+    assert.equal(sent.length, 1);
+  }));
+
+test("nothing else can be selected while the account is being deleted", () =>
+  open(screen("settings, delete account"), PHONE, async (page) => {
+    let finish;
+    const deleted = new Promise((resolve) => (finish = resolve));
+    await page.route("**/api/account", async (route) => {
+      await deleted;
+      await route.fulfill({ json: {} });
+    });
+    await page.getByRole("button", { name: "Delete everything" }).click();
+    await page.getByRole("button", { name: "Keep my account" }).click({ force: true });
+    assert.equal(await page.getByRole("heading", { name: "Delete your account?" }).count(), 1);
+    assert.equal(await page.getByText("Deleting…").count(), 1);
+    finish();
+    await page.getByRole("heading", { name: "Your account is deleted" }).waitFor();
+  }));
+
+for (const [status, message] of [[500, "We couldn't finish deleting"], [200, "Your DoorCheck account is deleted"]]) {
+  test(`leaving during a deletion still says how it went (${status})`, () =>
+    open(screen("settings, delete account"), PHONE, async (page) => {
+      let finish;
+      const answered = new Promise((resolve) => (finish = resolve));
+      await page.route("**/api/account", async (route) => {
+        await answered;
+        await route.fulfill({ status, json: status === 200 ? {} : { error: "delete_failed" } });
+      });
+      const said = new Promise((resolve) => page.on("dialog", async (d) => { resolve(d.message()); await d.accept(); }));
+      await page.getByRole("button", { name: "Delete everything" }).click();
+      await page.getByRole("link", { name: "Home", exact: true }).click();
+      await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+      if (status === 200) await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: {} }));
+      finish();
+      assert.ok((await said).startsWith(message));
+      if (status === 200) await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    }));
+}
+
+test("after a save with no answer, the old choice can be saved again", () =>
+  open(screen("settings, saved as 7 days"), PHONE, async (page) => {
+    await page.route("**/api/settings/photos", (route) => route.abort());
+    await page.getByText("30 days", { exact: true }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("That didn't work").waitFor();
+    await page.getByText("7 days", { exact: true }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("heading", { name: "Keep photos for 7 days?" }).waitFor();
+  }));
+
+test("changing your mind about deleting doesn't look like losing the setup", () =>
+  open(screen("settings, not loaded"), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Delete my account and data" }).click();
+    await page.getByRole("button", { name: "Keep my account" }).click();
+    await page.getByText("We couldn't load your settings").waitFor();
+    assert.equal(await page.getByText("Set up DoorCheck").count(), 0);
+  }));
+
+test("signing out from Settings shows the sign-in page", () =>
+  open(screen("settings"), PHONE, async (page) => {
+    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "not authenticated" } }));
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  }));
+
+test("older visits are added below and get the focus", () =>
+  open(screen("past visits"), PHONE, async (page) => {
+    await page.route("**/api/past-visits?after=1%23a", (route) =>
+      route.fulfill({ json: { parent: "Mom", timeZone: "America/New_York", photoDays: 7, next: null, visits: [{ at: 0, rings: 1, outcome: "Alerts were paused", photo: null }] } }));
+    await page.getByRole("button", { name: "Show older visits" }).click();
+    await page.getByText("Alerts were paused").waitFor();
+    assert.equal(await page.locator("#visits > li").count(), 4);
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /Alerts were paused/);
+    assert.equal(await page.getByRole("button", { name: "Show older visits" }).count(), 0);
+  }));
+
 describe("accessibility", AT_ONCE, () => {
   for (const screen of screens) {
     test(screen.name, async () => {

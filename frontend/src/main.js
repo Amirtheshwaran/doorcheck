@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Amazon
 // SPDX-License-Identifier: MIT-0
 
-import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount, fetchHome, openStream, closeStream } from "./api.js";
+import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, fetchHome, openStream, closeStream } from "./api.js";
 import { startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
@@ -9,6 +9,8 @@ import { renderSetupPage } from "./setupPage.js";
 import { renderFamilyPage } from "./familyPage.js";
 import { renderDoorCardPage } from "./doorCardPage.js";
 import { TUTORIAL_SEEN_KEY, forgetEverything, remember, remembered, setUpHome } from "./homePage.js";
+import { renderPastVisitsPage } from "./pastVisitsPage.js";
+import { renderSettingsPage } from "./settingsPage.js";
 import { renderTestRingPage } from "./testRingPage.js";
 import { formatMoment, renderVisitorsPage } from "./visitorsPage.js";
 import { renderConfirmEmailPage, renderJoinPage } from "./joinPage.js";
@@ -89,7 +91,7 @@ async function render({ moved = false } = {}) {
     lastPlan = null; // the next person to sign in may have one
   }
   // renderGrid does this for the dashboard.
-  else if (["/setup", "/family", "/door-card", "/visitors", "/test-ring"].includes(path)) loadPlan();
+  else if (["/setup", "/family", "/door-card", "/visitors", "/test-ring", "/past-visits", "/settings"].includes(path)) loadPlan();
   if (session?.authenticated && path === "/setup") {
     leavePage = renderSetupPage(app);
     return;
@@ -110,9 +112,35 @@ async function render({ moved = false } = {}) {
     leavePage = renderTestRingPage(app, { isPaused: () => Boolean(lastPlan?.paused) });
     return;
   }
+  if (session?.authenticated && path === "/past-visits") {
+    leavePage = renderPastVisitsPage(app);
+    return;
+  }
+  if (session?.authenticated && path === "/settings") {
+    leavePage = renderSettingsPage(app, { onSignOut: signOut, onDeleted: forgetAccount, goHome });
+    return;
+  }
   if (session?.authenticated) renderGrid();
   else renderWelcome();
   if (moved) focusHeading();
+}
+
+function goHome() {
+  window.location.hash = "/";
+  render({ moved: true });
+}
+
+async function signOut() {
+  await logout();
+  goHome();
+}
+
+/** After the account is deleted. The session is no use anymore, so it's fine if this can't end it. */
+async function forgetAccount() {
+  forgetEverything();
+  showPlanBanner();
+  lastPlan = null;
+  await logout().catch(() => {});
 }
 
 const focusHeading = () => app.querySelector("h2").focus();
@@ -212,7 +240,7 @@ function renderWelcome() {
     btn.textContent = "Verifying…";
     try {
       await verifyCode(email, code);
-      if (!["/setup", "/family", "/visitors", "/door-card", "/test-ring"].includes(parseHash().path)) window.location.hash = "/";
+      if (!["/setup", "/family", "/visitors", "/door-card", "/test-ring", "/past-visits", "/settings"].includes(parseHash().path)) window.location.hash = "/";
       render({ moved: true });
     } catch (err) {
       errorEl.textContent = signInErrorMessage(err);
@@ -468,6 +496,7 @@ async function renderGrid() {
         <div id="menuPanel" class="menu-panel" hidden>
           <button id="household" class="menu-item">Household details</button>
           <button id="visitorsMenu" class="menu-item">Visitors and pausing</button>
+          <button id="pastVisitsMenu" class="menu-item">Past visits</button>
           <button id="familyMenu" class="menu-item">Family</button>
           <button id="doorCardMenu" class="menu-item">Door card</button>
           <button id="testRingMenu" class="menu-item">Test ring</button>
@@ -479,8 +508,7 @@ async function renderGrid() {
           <div class="menu-head" id="devicesHead">Connected devices</div>
           <ul id="deviceList" class="device-list" aria-labelledby="devicesHead"></ul>
           <div class="menu-sep"></div>
-          <button id="signout" class="menu-item">Sign out</button>
-          <button id="deleteAccount" class="menu-item danger">Delete my account &amp; data</button>
+          <button id="settingsMenu" class="menu-item">Settings</button>
         </div>
       </div>
     </header>
@@ -1065,43 +1093,11 @@ function wireMenu() {
     showTutorial();
   });
 
-  document.getElementById("signout").addEventListener("click", async () => {
-    await stopAllStreams();
-    await logout();
-    window.location.hash = "/";
-    render({ moved: true });
+  document.getElementById("pastVisitsMenu").addEventListener("click", () => {
+    window.location.hash = "/past-visits";
   });
-
-  // Data deletion (Ring UX guide: in-app account & data deletion).
-  document.getElementById("deleteAccount").addEventListener("click", async () => {
-    // Say exactly what is (and isn't) deleted. One-way-linked apps can't revoke
-    // Ring access themselves, so point to Ring My Apps for that step.
-    const ok = window.confirm(
-      "Delete your DoorCheck account?\n\n" +
-      "This permanently deletes everything DoorCheck stores about you: your Ring sign-in " +
-      "tokens, your DoorCheck account, your household and family details, visits and photos, and any pending sign-in code. Your Ring account, " +
-      "devices, and recordings aren't affected. This can't be undone.\n\n" +
-      "To also end DoorCheck's access to your cameras, remove DoorCheck in Ring My Apps " +
-      "in the Ring app."
-    );
-    if (!ok) return;
-    try {
-      await deleteAccount();
-      forgetEverything();
-      await stopAllStreams();
-      await logout();
-      alert(
-        "Your DoorCheck account has been deleted.\n\n" +
-        "To end DoorCheck's access to your cameras, remove DoorCheck in Ring My Apps in the Ring app."
-      );
-      window.location.hash = "/";
-      render({ moved: true });
-    } catch (err) {
-      alert(
-        "We couldn't finish deleting your DoorCheck account. Please try again in a few minutes.\n\n" +
-        "If it keeps happening, remove DoorCheck in Ring My Apps in the Ring app, which also deletes your DoorCheck data."
-      );
-    }
+  document.getElementById("settingsMenu").addEventListener("click", () => {
+    window.location.hash = "/settings";
   });
 }
 

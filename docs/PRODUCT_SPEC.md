@@ -159,8 +159,8 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
 5. **Parent setup:** name, nickname, phone.
-6. **Settings:** snapshot retention (7 or 30 days), delete all data, sign out.
-7. **Weekly report** (also emailed).
+6. **Settings:** how long photos are kept (7 or 30 days), sign out, delete the account and all data, and links to the owner's alert settings and the privacy page. Switching to 7 days asks first, then deletes older photos right away.
+7. **Past visits** (account owner only): the last 30 days, newest first, with when someone rang, how it went, and the photo while it's kept. No live video, and answers can't be changed. The weekly summary is only an email.
 8. **Door card:** pick who goes on it, type their numbers, and print (4.10).
 
 ### 4.8 Onboarding (target: under 10 minutes to the first test ring)

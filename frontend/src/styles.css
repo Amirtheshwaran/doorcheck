@@ -707,3 +707,16 @@ main > h2 { margin: 0 0 14px; }
 .card h3 { margin: 24px 0 6px; font-size: 20px; }
 .plain-list { margin: 0; padding-left: 24px; line-height: 1.5; }
 .plain-list li { padding: 4px 0; }
+
+/* Settings and past visits */
+.links { list-style: none; margin: 0 0 12px; padding: 0; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+button.danger { background: #b91c1c; }
+.settings section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border); }
+.settings button + button { margin-top: 14px; } /* so nobody hits the red one by accident */
+button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.visits { list-style: none; margin: 0 0 16px; padding: 0; }
+.visits li { padding: 16px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.visits h3 { margin: 0 0 4px; font-size: 18px; }
+.visits p { margin: 0 0 6px; }
+.visits img { display: block; width: 100%; height: auto; margin-top: 10px; border-radius: 8px; }

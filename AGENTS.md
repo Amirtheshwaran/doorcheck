@@ -45,7 +45,7 @@ If the spec and the code disagree, the spec wins. If the spec looks wrong, stop 
 2. **Ring calls are server-to-server only.** The browser never receives Ring tokens, device IDs, account IDs, or subscription IDs.
 3. **Webhooks:** verify the HMAC-SHA256 signature on the raw body with a constant-time compare, dedupe on `meta.request_id`, and return 200 within 5 seconds. Slow work goes on a queue.
 4. **Account linking:** validate the nonce exactly as documented, never claim a token before the user is signed in, and always finish with both the claim POST and the PATCH to `completed`.
-5. **Privacy:** no facial recognition, no identifying or describing who a visitor is, no stored video (snapshots only), snapshots expire after 30 days, and everything is deleted on `app_integration_removed` or a user's delete request, backups included.
+5. **Privacy:** no facial recognition, no identifying or describing who a visitor is, no stored video (snapshots only), snapshots expire after 30 days (7 if the owner chooses), and everything is deleted on `app_integration_removed` or a user's delete request, backups included.
 6. **Positioning:** DoorCheck is "a second check before the door opens." Never call it a security system, alarm, or emergency service. User-facing copy says "If you feel unsafe, call 911" where it fits.
 7. **Copy:** messages come from `backend/src/doorcheck/messages.js`, which mirrors `docs/PRODUCT_SPEC.md` 4.5 word for word. Change the spec first. Parent messages stay under 35 words.
 8. **Accessibility:** the family app meets WCAG 2.2 AA. Body text at least 18px, tap targets at least 44px, never color alone.

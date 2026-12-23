@@ -1,13 +1,12 @@
 import express from "express";
 import { verifySession } from "../crypto.js";
 import { FamilyError } from "../doorcheck/family.js";
+import { visitOutcome } from "../doorcheck/history.js";
 import { OWNER_ID, parentName } from "../doorcheck/household.js";
-import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { currentWindows, nextExpected } from "../doorcheck/schedule.js";
 import { TEST_RING_MS, isWaitingForTest, ownersTurn, testResult } from "../doorcheck/testRing.js";
 import { formatClockTime, localParts, zonedTimeToEpoch } from "../doorcheck/time.js";
 import { memberSetupPath } from "../doorcheck/visitLinks.js";
-import { isOver } from "../doorcheck/visits.js";
 import { SESSION_COOKIE } from "../session.js";
 import { getHousehold, listPushSubscriptions, visitsBetween } from "../visitStore.js";
 import { createLogger } from "../logger.js";
@@ -75,7 +74,7 @@ async function view(household) {
       time: formatClockTime(v.firstRingAt, timeZone),
       rings: v.rings,
       isTest: Boolean(v.isTest),
-      outcome: outcome(v, household, now),
+      outcome: visitOutcome(v, household, now),
     })),
     next,
     steps: {
@@ -91,17 +90,4 @@ async function view(household) {
       ownersTurn: ownersTurn(household),
     },
   };
-}
-
-/** How a visit went, in a few words. */
-function outcome(visit, { members }, now) {
-  const { decision } = visit;
-  if (decision) {
-    const name = members.find((m) => m.id === decision.memberId)?.name ?? "Someone";
-    return `${name} answered: ${DECISION_LABELS[decision.value]}`;
-  }
-  if (visit.arrivedLate) return "We heard about this ring too late to alert anyone";
-  if (visit.status === "expected") return `Expected: ${visit.windowLabel}`;
-  if (visit.status === "snoozed") return "Alerts were paused";
-  return isOver(visit, now) ? "Nobody answered" : "Waiting for an answer";
 }

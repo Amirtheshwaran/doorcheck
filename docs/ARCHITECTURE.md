@@ -8,6 +8,7 @@
 | Webhook receiver, event queue, and worker | Working. Presses start or join visits, motion is added to the open visit, and subscription events update the saved plan. Other events are only logged |
 | Visit logic (`backend/src/doorcheck/`) | Built, used by the visit pipeline (`visitFlow.js`) |
 | Household setup: doorbells, parent details, owner as first member | Built (`backend/src/doorcheck/household.js`, `routes/household.js`) |
+| Settings (how long photos are kept) and past visits | Built (`backend/src/routes/settings.js`, `doorcheck/photoRules.js`) |
 | Family circle: invitations, alert order, member settings | Built, except removing members (`backend/src/doorcheck/family.js`, `routes/family.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
@@ -99,7 +100,7 @@ Items DoorCheck adds:
 
 | PK | SK | Item |
 | --- | --- | --- |
-| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, the test ring it's waiting for and when the last one was, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. |
+| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, how long photos are kept (`photoDays`) and any unfinished change to that (`photoChange`), snooze, the test ring it's waiting for and when the last one was, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. |
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
 | `HH#<householdId>` | `SUMMARY#<date>#<memberId>` | That member got the weekly summary for the week ending on that date. Expires after 14 days |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
