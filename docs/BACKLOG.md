@@ -48,10 +48,12 @@ Status: todo
 - If Ring returns 406 from Lambda, request an allowlisted static egress IP from Ring support and add a NAT path. Otherwise close.
 
 ### DC-006 Daily token refresh job
-Status: todo
-- EventBridge rule, once a day, refreshes every linked household through `getValidToken` (shares the refresh lock).
-- Remove the TOK-02 entry from `.ring-readiness.json` when done.
-- Acceptance: a household with no doorbell activity for 31 days still works.
+Status: done (`backend/src/renewal.js`)
+- [x] EventBridge rule, once a day, refreshes every linked household through `getValidToken` (shares the refresh lock).
+- [x] TOK-02 removed from `.ring-readiness.json`.
+- [x] Acceptance: a household with no doorbell activity for 31 days still works (simulated in `renewal.test.js`).
+- [ ] Tell the owner when Ring rejects their link, so they know to add DoorCheck again. Today only the dashboard says so.
+- [ ] Get told when a run fails (the alarms in docs/ring-integration.md).
 
 ## M1 Core alert loop (Dec 21 to Jan 10)
 

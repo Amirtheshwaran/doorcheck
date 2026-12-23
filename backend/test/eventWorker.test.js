@@ -146,7 +146,7 @@ test("a Ring failure clears the old plan and throws, so the retry works", async 
 
 test("a customer who has to link again keeps no outdated plan", async () => {
   await handleQueuedEvent(event("subscription_activated", "earlier"), config);
-  ring = () => new Response("", { status: 401 }); // access and refresh tokens both rejected
+  ring = () => Response.json({ error: "invalid_grant" }, { status: 401 }); // access and refresh tokens both rejected
   await handleQueuedEvent(event("subscription_deactivated"), config);
   assert.equal(plan(), undefined);
   assert.equal(logged("plan cleared, customer has to link again"), 1);
