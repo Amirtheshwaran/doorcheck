@@ -668,6 +668,40 @@ button.ghost {
 .setup form > button + button { margin-top: -14px; }
 #pause .answers > * { flex: 1 1 150px; width: auto; margin: 0; }
 
+/* Door card: one letter page with half-inch margins, 28pt text or larger */
+.sheet { width: 100%; max-width: 7.5in; }
+.door-card {
+  width: 7.5in;
+  height: 9.9in; /* a little short, so rounding can't add a second page */
+  overflow: hidden;
+  padding: 0.25in;
+  border: 4px solid #000;
+  background: #fff;
+  color: #000;
+  font-size: 28pt;
+  line-height: 1.2;
+}
+.door-card h2 { margin: 0; font-size: 44pt; line-height: 1.1; }
+.door-card p { margin: 0.6em 0 0; }
+.door-card ul { list-style: none; margin: 0.5em 0 0; padding: 0; }
+.door-card li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 16pt; padding: 0.1em 0; }
+.door-card li + li { border-top: 1pt solid #000; }
+.door-card li span { overflow-wrap: anywhere; }
+.door-card li strong { white-space: nowrap; }
+.door-card .blank { flex: 0 0 3in; height: 1.2em; border-bottom: 1pt dashed #000; }
+.door-card .rule { padding-top: 0.4em; border-top: 3pt solid #000; }
+.not-ready { display: none; }
+
+@page { size: letter; margin: 0.5in; }
+@media print {
+  .topbar, .site-links, .no-print { display: none !important; }
+  body { background: #fff; }
+  main, .center { display: block; padding: 0; }
+  .door-card { zoom: 1 !important; }
+  .unready .door-card { display: none; }
+  .unready .not-ready { display: block; color: #000; font-size: 28pt; }
+}
+
 /* Links under every page */
 .site-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; padding: 24px 20px; }
 .site-links a { display: inline-flex; align-items: center; min-height: 44px; color: #93c5fd; }

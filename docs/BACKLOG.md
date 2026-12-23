@@ -143,8 +143,10 @@ Status: not in v1 (D-032)
 - Acceptance: someone who has never made a routine finishes in under 10 minutes (time it in the pilot).
 
 ### DC-023 Door card PDF
-Status: todo
+Status: done
 - Letter size, 28pt+ text, family names and numbers, the cash-or-gold rule, "If you feel unsafe, call 911."
+- Done: printed from the browser at `#/door-card` (`frontend/src/doorCardPage.js`). Phone numbers are typed there and never stored.
+- Not tried on a real iPhone or printer yet. The iPhone Home Screen app likely can't print, so there the page says to use Safari or a computer.
 - Acceptance: prints cleanly in black and white.
 
 ### DC-024 Weekly summary
