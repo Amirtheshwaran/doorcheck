@@ -97,9 +97,8 @@ Items DoorCheck adds:
 
 | PK | SK | Item |
 | --- | --- | --- |
-| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. Windows may move to the item below in DC-012 |
+| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. |
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
-| `HH#<householdId>` | `WINDOW#<windowId>` | Label, type, days or date, start, end, note |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
 | `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
 | `USER#<userId>` | `DELETING` | Blocks saving a household while the account is being deleted. Gone with the link, or ignored after a minute |

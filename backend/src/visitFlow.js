@@ -123,10 +123,11 @@ export async function handlePress(householdId, payload, now = Date.now()) {
   const visits = await recentVisits(householdId);
   let visit = visits.find((v) => v.events.includes(eventHash));
 
-  const open = !visit && visits.find((v) => v.deviceId === deviceId && canMergeRing(v, ringAt));
+  const { status } = classifyRing(ringAt, household);
+  const open = !visit && visits.find((v) => v.deviceId === deviceId && canMergeRing(v, ringAt, status));
   if (open) {
     visit = await updateVisit(open.id, (v) =>
-      !v.events.includes(eventHash) && canMergeRing(v, ringAt)
+      !v.events.includes(eventHash) && canMergeRing(v, ringAt, status)
         ? claimPhoto({ ...addRing(v, ringAt), events: [...v.events, eventHash] }, ringAt, now)
         : v
     );

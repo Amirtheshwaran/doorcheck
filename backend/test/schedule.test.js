@@ -5,6 +5,10 @@ import {
   validateWindow,
   validateWindows,
   snoozeUntil,
+  currentWindows,
+  readQuietHours,
+  readWindow,
+  saveWindow,
   MAX_WINDOWS,
 } from "../src/doorcheck/schedule.js";
 
@@ -133,4 +137,47 @@ test("snooze options", () => {
   // Saturday 22:00 EST, the night before daylight saving starts: 8:00 EDT Sunday.
   assert.equal(snoozeUntil("tomorrow", 1804993200000, NY), 1805025600000);
   assert.throws(() => snoozeUntil("forever", now, LA), /unknown snooze option/);
+});
+
+test("a one-time window is over at its end time, home time", () => {
+  const left = (now) => currentWindows(household(), now).length;
+  assert.equal(left(T.fri0100 - 1), 4); // the plumber's window runs until 1:00 am Friday
+  assert.equal(left(T.fri0100), 3);
+  assert.deepEqual(readWindow(plumber, NY, T.fri0100), { error: "window_past" });
+  assert.ok(readWindow(plumber, NY, T.fri0030).window);
+});
+
+test("a window from the page keeps only its own fields", () => {
+  const sent = { ...aide, id: "sneaky", label: "  Home   aide ", days: [4, 2], date: "2027-01-14", note: " Has a key ", extra: 1 };
+  assert.deepEqual(readWindow(sent, NY, T.tue0945).window, {
+    label: "Home aide", type: "weekly", days: [2, 4], start: "09:30", end: "10:30", note: "Has a key",
+  });
+  assert.equal(readWindow({ ...aide, note: "x".repeat(201) }, NY, T.tue0945).error, "invalid_window");
+  assert.equal(readWindow({ ...aide, days: [] }, NY, T.tue0945).error, "invalid_window");
+  assert.equal(readWindow(undefined, NY, T.tue0945).error, "invalid_window");
+});
+
+test("windows that are over don't count toward the 20", () => {
+  const many = Array.from({ length: MAX_WINDOWS - 1 }, (_, i) => ({ ...aide, id: `w${i}` }));
+  const full = household({ windows: [plumber, ...many] });
+  const add = (now) => saveWindow(full, { ...aide, id: "new" }, { isNew: true, now });
+  assert.equal(add(T.thu2330).error, "windows_full");
+  assert.equal(add(T.fri0100).household.windows.length, MAX_WINDOWS);
+  assert.equal(saveWindow(full, { ...aide, id: "gone" }, { isNew: false, now: T.fri0100 }).error, "not_found");
+});
+
+test("quiet hours need two different times", () => {
+  assert.deepEqual(readQuietHours({ start: "22:00", end: "06:00", x: 1 }), { start: "22:00", end: "06:00" });
+  for (const bad of [undefined, {}, { start: "22:00" }, { start: "9:00", end: "10:00" }, { start: "22:00", end: "22:00" }]) {
+    assert.equal(readQuietHours(bad), null);
+  }
+});
+
+test("when clocks go back, a one-time window lasts until its end time comes around again", () => {
+  const night = { ...plumber, date: "2027-11-06", start: "22:00", end: "01:30" };
+  const second110 = Date.parse("2027-11-07T06:10:00Z"); // the second 1:10 am in New York
+  const home = household({ windows: [night] });
+  assert.equal(classifyRing(second110, home).status, "expected");
+  assert.equal(currentWindows(home, second110).length, 1);
+  assert.equal(currentWindows(home, Date.parse("2027-11-07T06:30:00Z")).length, 0);
 });

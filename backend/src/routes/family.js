@@ -29,23 +29,13 @@ import {
 } from "../doorcheck/visitLinks.js";
 import { sendEmail } from "../email.js";
 import { SESSION_COOKIE } from "../session.js";
-import { getHousehold, listPushSubscriptions, updateHousehold } from "../visitStore.js";
+import { getHousehold, listPushSubscriptions } from "../visitStore.js";
 import { createLogger } from "../logger.js";
+import { changeOwn, changeSaved, handleWith } from "./changes.js";
 
 const log = createLogger("api/family");
 
-const STATUS = {
-  invalid: 400,
-  ring_email: 400,
-  link_expired: 401,
-  relink_required: 403,
-  not_found: 404,
-  not_set_up: 404,
-  invite_used: 404,
-  family_full: 409,
-  family_changed: 409,
-  too_many_emails: 429,
-};
+const handle = handleWith(log);
 
 /**
  * The family circle.
@@ -74,13 +64,6 @@ export function familyRouter() {
     return next();
   });
 
-  // The owner's household. The pretend Echo's made-up family can't be edited here.
-  const change = (req, edit) =>
-    save(req.userId, (household) => {
-      if (household.test) throw new FamilyError("not_set_up");
-      return edit(household);
-    }, "not_set_up");
-
   router.get("/api/family", handle(async (req, res) => {
     const household = await getHousehold(req.userId);
     if (!household || household.test) throw new FamilyError("not_set_up");
@@ -92,7 +75,7 @@ export function familyRouter() {
     if (order === undefined && alertEveryone === undefined) throw new FamilyError("invalid");
     if (order !== undefined && !Array.isArray(order)) throw new FamilyError("invalid");
     if (alertEveryone !== undefined && typeof alertEveryone !== "boolean") throw new FamilyError("invalid");
-    const household = await change(req, (h) => {
+    const household = await changeOwn(req, (h) => {
       const next = order ? reorderMembers(h, order) : h;
       return alertEveryone === undefined ? next : { ...next, alertEveryone };
     });
@@ -102,14 +85,14 @@ export function familyRouter() {
 
   router.put("/api/family/members/:id", json, handle(async (req, res) => {
     const settings = readSettings(req.body);
-    res.json(await view(await change(req, (h) => changeMemberSettings(h, req.params.id, settings))));
+    res.json(await view(await changeOwn(req, (h) => changeMemberSettings(h, req.params.id, settings))));
   }));
 
   router.post("/api/family/invites", json, handle(async (req, res) => {
     const { name, email } = readPerson(req.body);
     const now = Date.now();
     const invite = { id: crypto.randomUUID(), name, email, expiresAt: now + INVITE_TTL_MS };
-    const household = await change(req, (h) => addInvite(h, invite, now));
+    const household = await changeOwn(req, (h) => addInvite(h, invite, now));
     const emailed =
       Boolean(email) &&
       (await sendEmail({
@@ -126,7 +109,7 @@ export function familyRouter() {
 
   router.delete("/api/family/invites/:id", handle(async (req, res) => {
     let canceled = false;
-    const household = await change(req, (h) => {
+    const household = await changeOwn(req, (h) => {
       // Our own write can come back as a conflict if its reply was lost.
       if (canceled && !h.invites?.some((i) => i.id === req.params.id)) return h;
       canceled = true;
@@ -157,7 +140,7 @@ export function familyRouter() {
     const memberId = crypto.randomUUID();
     const now = Date.now();
     let counted;
-    const household = await save(token.householdId, (h) => {
+    const household = await changeSaved(token.householdId, (h) => {
       const next = acceptInvite(h, token.inviteId, { memberId, name, pronoun, email, emailed: token.emailed }, now);
       if (next !== h) counted = next.mail !== h.mail;
       return next;
@@ -176,7 +159,7 @@ export function familyRouter() {
   router.put("/api/member/settings", json, handle(async (req, res) => {
     const { householdId, memberId } = readLink(readMemberToken, req.get("X-Member-Token"));
     const settings = readSettings(req.body);
-    const household = await save(householdId, (h) => changeMemberSettings(h, memberId, settings));
+    const household = await changeSaved(householdId, (h) => changeMemberSettings(h, memberId, settings));
     res.json(memberSettings(household.members.find((m) => m.id === memberId)));
   }));
 
@@ -185,7 +168,7 @@ export function familyRouter() {
     const email = readEmail(req.body?.email);
     if (!email) throw new FamilyError("invalid");
     const now = Date.now();
-    const household = await save(householdId, (h) => requestEmail(h, memberId, email, now));
+    const household = await changeSaved(householdId, (h) => requestEmail(h, memberId, email, now));
     const member = household.members.find((m) => m.id === memberId);
     const sent = member.pendingEmail ? await sendConfirmation(req, household, member) : null;
     res.json({ ...memberSettings(member), confirmationSent: sent });
@@ -193,35 +176,12 @@ export function familyRouter() {
 
   router.post("/api/confirm-email", handle(async (req, res) => {
     const { householdId, memberId, code } = readLink(readConfirmToken, req.get("X-Confirm-Token"));
-    const household = await save(householdId, (h) => confirmEmail(h, memberId, code));
+    const household = await changeSaved(householdId, (h) => confirmEmail(h, memberId, code));
     log.info("email confirmed");
     res.json({ parent: parentName(household) });
   }));
 
   return router;
-}
-
-/** Run a route, turning a FamilyError into its status and anything else into a 500. */
-function handle(route) {
-  return async (req, res) => {
-    try {
-      await route(req, res);
-    } catch (err) {
-      if (err instanceof FamilyError) return res.status(STATUS[err.code] ?? 400).json({ error: err.code });
-      log.error("request failed", { method: req.method, error: err.name });
-      return res.status(500).json({ error: "server_error" });
-    }
-  };
-}
-
-/** Change a household that has to exist already. `missing` is the error if it doesn't. */
-async function save(householdId, edit, missing = "not_found") {
-  const saved = await updateHousehold(householdId, (household) => {
-    if (!household) throw new FamilyError(missing);
-    return edit(household);
-  });
-  if (!saved) throw new FamilyError("relink_required");
-  return saved;
 }
 
 function readLink(read, value) {

@@ -7,6 +7,7 @@ import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
 import { renderSetupPage } from "./setupPage.js";
 import { renderFamilyPage } from "./familyPage.js";
+import { formatMoment, renderVisitorsPage, whenPast } from "./visitorsPage.js";
 import { renderConfirmEmailPage, renderJoinPage } from "./joinPage.js";
 import { renderNotifyPage } from "./notifyPage.js";
 import { renderEchoTestPage } from "./echoTestPage.js";
@@ -70,6 +71,10 @@ async function render() {
   }
   if (session?.authenticated && path === "/family") {
     leavePage = renderFamilyPage(app);
+    return;
+  }
+  if (session?.authenticated && path === "/visitors") {
+    leavePage = renderVisitorsPage(app);
     return;
   }
   if (session?.authenticated) return renderGrid();
@@ -364,6 +369,7 @@ async function renderGrid() {
           <ul id="deviceList" class="device-list"></ul>
           <div class="menu-sep"></div>
           <button id="household" class="menu-item" role="menuitem">Household details</button>
+          <button id="visitorsMenu" class="menu-item" role="menuitem">Visitors and pausing</button>
           <button id="familyMenu" class="menu-item" role="menuitem">Family</button>
           <button id="showTutorial" class="menu-item" role="menuitem">How this works</button>
           <button id="signout" class="menu-item" role="menuitem">Sign out</button>
@@ -388,6 +394,13 @@ async function renderGrid() {
     if (saved === null) {
       showNotice(notice, "DoorCheck isn't watching a doorbell yet.", "Finish setup");
     } else {
+      if (saved?.pausedUntil) {
+        showNotice(notice, `Alerts are paused until ${formatMoment(saved.pausedUntil, saved.timeZone)}. If someone rings, nobody is told.`, "Change", "#/visitors");
+        const shown = notice.firstChild;
+        leavePage = whenPast(saved.pausedUntil, () => {
+          if (shown.isConnected) notice.hidden = true;
+        });
+      }
       maybeShowTutorial();
     }
   });
@@ -489,8 +502,8 @@ async function renderGrid() {
   }
 }
 
-function showNotice(el, text, action) {
-  el.innerHTML = `<span>${escapeHtml(text)}</span><a class="button" href="#/setup">${escapeHtml(action)}</a>`;
+function showNotice(el, text, action, href = "#/setup") {
+  el.innerHTML = `<span>${escapeHtml(text)}</span><a class="button" href="${href}">${escapeHtml(action)}</a>`;
   el.hidden = false;
 }
 
@@ -815,6 +828,9 @@ function wireMenu() {
 
   document.getElementById("household").addEventListener("click", () => {
     window.location.hash = "/setup";
+  });
+  document.getElementById("visitorsMenu").addEventListener("click", () => {
+    window.location.hash = "/visitors";
   });
   document.getElementById("familyMenu").addEventListener("click", () => {
     window.location.hash = "/family";

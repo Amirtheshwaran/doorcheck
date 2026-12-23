@@ -205,6 +205,21 @@ export const saveMySettings = (token, settings) =>
 export const saveMyEmail = (token, email) =>
   sendJson("POST", "/api/member/email", { email }, { "X-Member-Token": token });
 
+// When visitors are expected. Each returns the whole schedule.
+export async function fetchVisitors() {
+  const res = await fetch("/api/visitors", withCreds);
+  if (!res.ok) throw await apiError(res, "load_failed");
+  return res.json();
+}
+
+export const saveWindow = (id, window) =>
+  id
+    ? sendJson("PUT", `/api/visitors/windows/${encodeURIComponent(id)}`, window)
+    : sendJson("POST", "/api/visitors/windows", window);
+export const removeWindow = (id) => sendJson("DELETE", `/api/visitors/windows/${encodeURIComponent(id)}`);
+export const saveQuietHours = (hours) => sendJson("PUT", "/api/visitors/quiet-hours", hours);
+export const pauseAlerts = (option) => sendJson("PUT", "/api/visitors/snooze", { option });
+
 // Staging only: the pretend Echo page (echoTestPage.js).
 export async function fetchEchoMessages() {
   const res = await fetch("/api/test/echo", withCreds);

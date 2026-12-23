@@ -78,10 +78,10 @@ Status: in progress (`doorcheck/family.js`, `routes/family.js`, `familyPage.js`,
 - Acceptance: up to 5 members; order changes apply to the next visit.
 
 ### DC-012 Visitor windows
-Status: in progress
+Status: done (`routes/visitors.js`, `visitorsPage.js`)
 - Done: `validateWindow`, `validateWindows`, `classifyRing`, snooze (`backend/src/doorcheck/schedule.js`) with tests for daylight saving, overnight windows, quiet hours, and snooze.
 - Visits already use the windows and snooze saved on the household.
-- Left: API endpoints to edit them.
+- Done: a Visitors page and API to add, edit, and remove windows, pause alerts, and set quiet hours. The dashboard says when alerts are paused.
 - Acceptance: windows saved through the API classify real rings correctly.
 
 ### DC-013 Visit lifecycle
