@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { putClaimedToken, deleteAccountData } from "../src/db.js";
+import { deleteAccountData } from "../src/db.js";
+import { saveLink } from "./links.js";
 import { readPlan } from "../src/doorcheck/plan.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
 
@@ -96,7 +97,7 @@ beforeEach(async () => {
   ringCalls = 0;
   logs = [];
   ring = () => subscriptions(["trial", "active"]);
-  await putClaimedToken("user-1", {
+  await saveLink("user-1", {
     accountId: ACCOUNT_ID,
     accessToken: "access",
     refreshToken: "refresh",
@@ -160,7 +161,7 @@ test("a customer who has to link again keeps no outdated plan", async () => {
 });
 
 test("events for a customer who removed DoorCheck are dropped", async () => {
-  await deleteAccountData({ userId: "user-1", email: "pat@example.com", accountId: ACCOUNT_ID });
+  await deleteAccountData({ userId: "user-1", email: "pat@example.com" });
   await handleQueuedEvent(event("subscription_activated"), config);
   assert.equal(ringCalls, 0);
   assert.equal(items.size, 0);

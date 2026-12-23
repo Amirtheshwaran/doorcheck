@@ -84,7 +84,7 @@ const privacy = (contact) => `
 <ul>
 <li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, who watched live video, and a weekly summary that includes the visits you're expecting. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
 <li><strong>The account owner</strong> can watch and hear live video at any time from every camera they share with DoorCheck, not only the doorbell.</li>
-<li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts and change your settings. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
+<li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts, change your settings, and take you out of the family. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
 <li><strong>Ring</strong> provides the doorbell events, photos, live view, and billing. When you watch live, your browser connects to Ring, so Ring sees your internet address.</li>
 <li><strong>Amazon Web Services</strong> stores our data in the United States and sends our email.</li>
 <li><strong>Your browser's push service</strong>, such as Apple, Google, Mozilla, or Microsoft, delivers notifications. The content is encrypted on the way to your device.</li>
@@ -106,7 +106,7 @@ const privacy = (contact) => `
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
 <p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
-<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the summary email from your setup link. That link works for 7 days. Every summary email also has a link that stops it, which works for 90 days. After that, ask the person who invited you for a new one, or to turn off your emails. The weekly summary has a new link in it too. To have your details removed, write to ${contact}.</p>
+<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the summary email from your setup link. That link works for 7 days. Every summary email also has a link that stops it, which works for 90 days. To leave, open your setup link and choose <em>Leave this family</em>. The account owner can also remove you on the Family page. Either way, your name, email address, alert settings, and notification addresses are deleted right away. Past visits then say "Someone" instead of your name. If your setup link has expired, ask the person who invited you for a new one, or write to ${contact}. The weekly summary has a new link in it too.</p>
 
 <h2>Your choices</h2>
 <p>You can change your household's details in DoorCheck, and stop sharing Ring data at any time by removing DoorCheck in the Ring app. For a copy of your data or a correction, or if you think you're in a photo and have a question, write to ${contact}.</p>
@@ -141,7 +141,7 @@ ${EMERGENCY}
 <p>We can suspend an account that breaks these rules. <a href="/support#abuse">Report misuse here</a>.</p>
 
 <h2>Paying and cancelling</h2>
-<p>The price and any free trial are shown in the Ring Appstore, which handles all payments. A trial becomes a paid monthly subscription unless you cancel it first. You can cancel at any time in the Ring app, under My Apps, and DoorCheck keeps working until the end of the period you've paid for. If you cancel during a free trial, it stops right away. Without an active plan DoorCheck is paused: nobody is alerted, and rings aren't saved. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
+<p>The price and any free trial are shown in the Ring Appstore, which handles all payments. The price is for each doorbell or camera you share with DoorCheck, so share only the doorbell if that's all you need. A trial becomes a paid monthly subscription unless you cancel it first. You can cancel at any time in the Ring app, under My Apps, and DoorCheck keeps working until the end of the period you've paid for. If you cancel during a free trial, it stops right away. Without an active plan DoorCheck is paused: nobody is alerted, and rings aren't saved. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
 
 <h2>Legal details</h2>
 <p>DoorCheck is an independent app. It isn't made by Ring or Amazon. As far as the law allows, it's provided as is, without warranties, and we aren't responsible for indirect losses. Nothing here limits rights the law gives you.</p>
@@ -163,7 +163,7 @@ ${EMERGENCY}
 </ul>
 
 <h2>Billing</h2>
-<p>Ring handles payments. Change or cancel your subscription in the Ring app, under My Apps. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
+<p>Ring handles payments, and charges for each doorbell or camera you share with DoorCheck. Change or cancel your subscription in the Ring app, under My Apps. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
 
 <h2>Delete your data</h2>
 ${deleting(contact)}

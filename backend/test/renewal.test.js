@@ -2,7 +2,8 @@ import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { getClaimedToken, putClaimedToken } from "../src/db.js";
+import { getClaimedToken } from "../src/db.js";
+import { saveLink } from "./links.js";
 import { renewLinks } from "../src/renewal.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -76,7 +77,7 @@ async function fakeRing(url, { body, signal }) {
 
 async function link(customer, renewedAt = Date.now() - DAY) {
   ring.set(`${customer}:1`, renewedAt);
-  await putClaimedToken(customer, {
+  await saveLink(customer, {
     accountId: `acct-${customer}`, accessToken: "access", refreshToken: `${customer}:1`, expiresIn: 14400, createdAt: renewedAt,
   });
 }

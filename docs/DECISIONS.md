@@ -7,7 +7,7 @@ Settled choices. Don't reopen them without a new entry that says why. Add new on
 | D-001 | 2026-12-10 | Visits start on `button_press` only | Motion would fire every time the parent leaves their own home |
 | D-002 | 2026-12-10 | No "say yes" step for the parent; Alexa announces and checks with family automatically | One less thing for a senior to do under pressure |
 | D-003 | 2026-12-10 | Family gets two choices (OK to open, Don't open) plus a call link | Keeps Alexa setup to four routines |
-| D-004 | 2026-12-10 | $7.99/month per location, 7-day free trial | $4.99 x 100 accounts = $499, short of the $500 MRR minimum. Price changes take 45+ days, so lock it before submitting |
+| D-004 | 2026-12-10 | $7.99/month, 7-day free trial (per device, see D-037) | $4.99 x 100 accounts = $499, short of the $500 MRR minimum. Price changes take 45+ days, so lock it before submitting |
 | D-005 | 2026-12-10 | Start from Ring's Watchtower sample (MIT-0) | Linking, signed webhooks, and live view already work and pass most of Ring's preflight checklist |
 | D-006 | 2026-12-10 | Alexa through a self-hosted smart home skill with four virtual contact sensors that trigger family-made routines | Third-party skills can't speak on demand. Proactive Events only make notifications, and ProactiveNotificationSource only has fixed templates |
 | D-007 | 2026-12-10 | Replaced by D-020. Twilio toll-free number for texts and calls in v1 | Fastest setup. Toll-free verification is needed for texts, so start it early January |
@@ -40,3 +40,6 @@ Settled choices. Don't reopen them without a new entry that says why. Add new on
 | D-034 | 2026-12-22 | Plans are only required on prod, and for one test family on staging | Ring gives staging accounts no subscriptions, so requiring one would pause all our testing |
 | D-035 | 2026-12-23 | A test ring alerts the whole family like a real one, only marked as a test | DoorCheck can't tell who rang. If a stranger rings while the owner is testing, the family still has to hear about it. Trade-off: the family can get an alert they didn't need |
 | D-036 | 2026-12-23 | Past visits and their photos are only for the signed-in account owner | Photos were kept for 30 days, but nobody could open one after the alert link ended. Keeping them has to be useful to someone, and an old alert link must not open a month of photos. Trade-off: other family members have to ask the owner |
+| D-037 | 2026-12-23 | $7.99 a month per camera or doorbell, and we tell people to share only the doorbell | Ring only offers one fixed price per device. Trade-off: a family that also shares an indoor camera pays twice |
+| D-038 | 2026-12-23 | The Ring account ID decides who a customer is, not their email | Ring says emails can change. A new email keeps the home, and someone who takes over an old address never sees the previous owner's home |
+| D-039 | 2026-12-23 | A removal in the Ring app is deleted by the worker, not before the webhook's 200 | The queue tries again if it fails. Trade-off: deletion can take a few seconds, or longer if something is down |

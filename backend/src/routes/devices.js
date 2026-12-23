@@ -10,7 +10,7 @@ import {
   isRingWhepSessionUrl,
   describeSessionUrl,
 } from "../ringClient.js";
-import { getClaimedToken, deleteAccountData } from "../db.js";
+import { getClaimedToken, deleteAccountData, deleteRingAccount } from "../db.js";
 import { checkPause, planForOwner } from "../plan.js";
 import { signSession, verifySession } from "../crypto.js";
 import { SESSION_COOKIE, setSessionCookie } from "../session.js";
@@ -137,8 +137,7 @@ export function devicesRouter(config) {
   });
 
   // Delete the signed-in user's DoorCheck data (Ring UX guide: in-app data
-  // deletion). Removes the stored Ring token, the user record, and any pending
-  // sign-in code. This affects only DoorCheck's data - not the customer's Ring
+  // deletion): everything saved for their Ring account. This affects only DoorCheck's data - not the customer's Ring
   // account. One-way-linked apps can't revoke Ring access themselves (Ring
   // returns 403), so the UI tells the customer to also remove DoorCheck in
   // Ring My Apps.
@@ -147,7 +146,8 @@ export function devicesRouter(config) {
     if (!userId) return;
     try {
       const token = await getClaimedToken(userId);
-      await deleteAccountData({ userId, email: token?.ringEmail });
+      if (token) await deleteRingAccount(token.accountId, { signedIn: token });
+      else await deleteAccountData({ userId }); // an earlier try got as far as the link
       // Record that a deletion request was made and completed (no personal data).
       log.info("account data deleted at customer request", { userId });
       res.json({ status: "deleted" });

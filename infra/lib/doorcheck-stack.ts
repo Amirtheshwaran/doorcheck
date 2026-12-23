@@ -251,10 +251,14 @@ export class DoorCheckStack extends Stack {
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
         SES_FROM_EMAIL: props.sesFromEmail,
+        PHOTO_BUCKET: photos.bucketName,
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
     table.grantReadWriteData(worker);
+    // It deletes everything when a customer removes DoorCheck in the Ring app.
+    photos.grantDelete(worker);
+    worker.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [photos.bucketArn] }));
     worker.addToRolePolicy(readSecrets);
     worker.addToRolePolicy(sendEmail);
     // One event at a time, and at most two workers: new AWS accounts can only

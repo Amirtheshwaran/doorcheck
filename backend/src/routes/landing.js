@@ -267,7 +267,7 @@ ${DOOR}
 <li>A Ring Video Doorbell at your parent's home in the US, with end-to-end encryption turned off</li>
 <li>A Ring subscription for that doorbell, so there are photos to see</li>
 <li>A phone or computer with a web browser for each family member, up to five people. On an iPhone, notifications need iOS 16.4 or later and DoorCheck added to the Home Screen.</li>
-<li>The price we're planning: $7.99 a month for the whole family, after a 7-day free trial</li>
+<li>The price we're planning: $7.99 a month per doorbell for the whole family, after a 7-day free trial. Ring charges the same for every camera you share with DoorCheck, so share only the doorbell.</li>
 </ul>
 </div>
 </div></section>

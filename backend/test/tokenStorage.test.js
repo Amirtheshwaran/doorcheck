@@ -7,10 +7,10 @@ import {
   putUnclaimedToken,
   listUnclaimedTokens,
   openTokens,
-  putClaimedToken,
   getClaimedToken,
   replaceClaimedToken,
 } from "../src/db.js";
+import { saveLink } from "./links.js";
 
 const pair = { accountId: "acct-1", accessToken: "ring-access-1", refreshToken: "ring-refresh-1", expiresIn: 14400 };
 
@@ -52,7 +52,7 @@ beforeEach(() => {
 
 test("tokens are encrypted in the table and readable through the store", async () => {
   await putUnclaimedToken("acct-1", pair);
-  await putClaimedToken("user-1", pair);
+  await saveLink("user-1", pair);
   assert.doesNotMatch(JSON.stringify([...items.values()]), /ring-(access|refresh)-1/);
 
   const unclaimed = openTokens((await listUnclaimedTokens())[0]);
@@ -64,7 +64,7 @@ test("tokens are encrypted in the table and readable through the store", async (
 });
 
 test("a refresh saves only while the stored token is the one it used", async () => {
-  await putClaimedToken("user-1", pair);
+  await saveLink("user-1", pair);
   const record = await getClaimedToken("user-1");
   const next = { ...pair, accessToken: "ring-access-2", refreshToken: "ring-refresh-2" };
 

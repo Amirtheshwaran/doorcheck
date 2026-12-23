@@ -57,8 +57,8 @@ flowchart LR
 | Account linking (`routes/accountLinking.js`) | Token exchange URL, account link URL, nonce check, claim + PATCH completed | Working |
 | Token refresh (`ringClient.js`) | On-demand refresh with a per-account DynamoDB lock and conditional writes | Working |
 | Daily token refresh | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | Built (`renewal.js`) |
-| Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
-| Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and on `subscription_*` saves the plan and tells the family if DoorCheck paused or came back. Four tries, then the DLQ | Working |
+| Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200 | Working |
+| Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and on `subscription_*` saves the plan and tells the family if DoorCheck paused or came back. Deletes everything on `app_integration_removed`, and tells the owner on `device_removed` (`doorbells.js`). Four tries, then the DLQ | Working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
 | Notifier | Sends the family's messages from the visit timeline by push and email, records each send there, and logs the time since the ring. The visit timer retries what failed | Built (`notifier.js`, `push.js`, `email.js`). Alexa is DC-021 |
@@ -102,13 +102,13 @@ Items DoorCheck adds:
 | PK | SK | Item |
 | --- | --- | --- |
 | `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, how long photos are kept (`photoDays`) and any unfinished change to that (`photoChange`), snooze, the test ring it's waiting for and when the last one was, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. |
-| `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
+| `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone or the member leaves |
 | `HH#<householdId>` | `SUMMARY#<date>#<memberId>` | That member got the weekly summary for the week ending on that date. Expires after 14 days |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
 | `WAITLIST#<email hash>` | `SIGNUP` | An email address from the landing page and when it was added. Expires after 170 days. Deleted with the account that has the same address |
 | `WAITLIST#<date>` | `COUNT` | That day's signups, capped at 500 |
 | `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
-| `USER#<userId>` | `DELETING` | Blocks saving a household while the account is being deleted. Gone with the link, or ignored after a minute |
+| `USER#<userId>` | `DELETING` | Blocks saving a household or linking again while the account is being deleted. Gone with the link, or ignored after a minute |
 | `HH#<householdId>` | `DEVICE#<deviceId>` | Ring name, capabilities, E2EE flag, online status |
 | `ALEXA#<alexaUserId>` | `LINK` | Household ID, encrypted Alexa event gateway tokens |
 

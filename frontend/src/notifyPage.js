@@ -56,7 +56,7 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
       return;
     }
     if (stopped) return;
-    renderAlertSettings($("settings"), token, info.settings);
+    renderAlertSettings($("settings"), token, info.settings, showLeft);
 
     if (supported) {
       const working = Notification.permission === "granted" && usesKey(subscription, info.publicKey);
@@ -71,6 +71,14 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
     } else {
       show("Notifications don't work in this browser", "Open this link in Chrome, Edge, Firefox, or Safari.");
     }
+  }
+
+  function showLeft() {
+    if (stopped) return;
+    $("settings").hidden = $("setupButtons").hidden = true;
+    $("setupStatus").textContent = $("setupError").textContent = "";
+    show("You've left", "DoorCheck deleted your details, and you won't get alerts anymore. You can close this page.");
+    $("setup").focus();
   }
 
   function showProblem(err, subscription) {

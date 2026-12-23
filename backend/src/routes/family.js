@@ -12,11 +12,12 @@ import {
   emailCode,
   findInvite,
   inOrder,
+  removeMember,
   reorderMembers,
   requestEmail,
 } from "../doorcheck/family.js";
 import { OWNER_ID, PRONOUNS, isEmail, parentName, readName } from "../doorcheck/household.js";
-import { confirmEmailMessage, inviteEmail } from "../doorcheck/messages.js";
+import { confirmEmailMessage, inviteEmail, memberLeftMessage } from "../doorcheck/messages.js";
 import {
   INVITE_TTL_MS,
   createConfirmToken,
@@ -29,8 +30,9 @@ import {
   visitLinkKey,
 } from "../doorcheck/visitLinks.js";
 import { sendEmail } from "../email.js";
+import { notifyMember } from "../notifier.js";
 import { SESSION_COOKIE } from "../session.js";
-import { getHousehold, listPushSubscriptions } from "../visitStore.js";
+import { deletePushSubscriptions, getHousehold, listPushSubscriptions } from "../visitStore.js";
 import { createLogger } from "../logger.js";
 import { changeOwn, changeSaved, handleWith } from "./changes.js";
 
@@ -45,6 +47,7 @@ const handle = handleWith(log);
  *   GET    /api/family                - members in alert order, and open invites
  *   PUT    /api/family                - { order: [memberId] } and/or { alertEveryone }
  *   PUT    /api/family/members/:id    - any of { emailAlerts, expectedAlerts, weeklySummary }
+ *   DELETE /api/family/members/:id    - removes them and everything saved about them
  *   POST   /api/family/invites        - { name, email }; the email is optional
  *   DELETE /api/family/invites/:id
  *
@@ -52,6 +55,7 @@ const handle = handleWith(log);
  *   GET  /api/invite            - X-Invite-Token: who invited them, and for whom
  *   POST /api/invite            - X-Invite-Token: { name, pronoun, email } joins the family
  *   PUT  /api/member/settings   - X-Member-Token: any of { emailAlerts, expectedAlerts, weeklySummary }
+ *   DELETE /api/member          - X-Member-Token: leaves the family; the owner is told
  *   POST /api/member/email      - X-Member-Token: { email } sends a confirmation link
  *   POST /api/confirm-email     - X-Confirm-Token: starts alert emails to that address
  *   POST /api/stop-summary      - X-Stop-Token: stops the summary emails to that member
@@ -88,6 +92,12 @@ export function familyRouter() {
   router.put("/api/family/members/:id", json, handle(async (req, res) => {
     const settings = readSettings(req.body);
     res.json(await view(await changeOwn(req, (h) => changeMemberSettings(h, req.params.id, settings))));
+  }));
+
+  router.delete("/api/family/members/:id", handle(async (req, res) => {
+    const { household } = await takeOut(req.params.id, (edit) => changeOwn(req, edit));
+    log.info("member removed", { members: household.members.length });
+    res.json(await view(household));
   }));
 
   router.post("/api/family/invites", json, handle(async (req, res) => {
@@ -165,6 +175,25 @@ export function familyRouter() {
     res.json(memberSettings(household.members.find((m) => m.id === memberId)));
   }));
 
+  router.delete("/api/member", handle(async (req, res) => {
+    const { householdId, memberId } = readLink(readMemberToken, req.get("X-Member-Token"));
+    const { household, member } = await takeOut(memberId, (edit) => changeSaved(householdId, edit));
+    if (member) {
+      log.info("member left", { members: household.members.length });
+      const owner = household.members.find((m) => m.id === OWNER_ID);
+      const alone = household.members.length === 1;
+      const told =
+        owner &&
+        (await notifyMember(
+          household.id,
+          owner,
+          memberLeftMessage({ parent: parentName(household), member: member.name, alone })
+        ));
+      if (!told) log.warn("owner not told that a member left");
+    }
+    res.json({ status: "left" });
+  }));
+
   router.post("/api/member/email", json, handle(async (req, res) => {
     const { householdId, memberId } = readLink(readMemberToken, req.get("X-Member-Token"));
     const email = readEmail(req.body?.email);
@@ -191,6 +220,32 @@ export function familyRouter() {
   }));
 
   return router;
+}
+
+/**
+ * Remove a member with `save`, which changes the household, and forget their
+ * browsers. The browsers go first, so if that fails they're still a member and
+ * can try again. Returns { household, member }, without a member if they were
+ * already gone, which isn't an error.
+ */
+async function takeOut(memberId, save) {
+  let member;
+  const { id } = await save((h) => {
+    removeMember(h, memberId); // only to check that they can be removed
+    return h;
+  });
+  await deletePushSubscriptions(id, memberId);
+  const household = await save((h) => {
+    const found = h.members.find((m) => m.id === memberId);
+    if (!found) return h;
+    member = found;
+    return removeMember(h, memberId);
+  });
+  // In case they turned notifications on in between.
+  await deletePushSubscriptions(id, memberId).catch((err) =>
+    log.error("could not forget a phone", { error: err.name })
+  );
+  return { household, member };
 }
 
 function readLink(read, value) {

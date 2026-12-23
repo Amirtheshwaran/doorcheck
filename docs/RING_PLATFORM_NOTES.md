@@ -61,7 +61,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - `GET /v1/devices/{id}`, `/status`, `/capabilities`, `/location` (coarse `country` and `state`, like `US` and `GA`; the location ID tells homes apart), `/configurations` (motion zones, privacy zones, image settings)
 - Doorbells return `capabilities.button_press.supported: true` (since Nov 4, 2026). Other devices omit `button_press`.
 - `configurations.e2e_encryption.enabled === true` (JSON boolean): video requests succeed but return unreadable content (TAKE). E2EE devices aren't returned by any API.
-- Removed devices return 404; `device_removed` may not arrive.
+- Removed devices return 404; `device_removed` may not arrive. Ring sends none when the customer deletes the device from their Ring account (a known issue).
 - Capability values are read-only; partners can't control device settings.
 
 ## Webhooks
@@ -71,6 +71,8 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Retries on 5xx or timeout: immediate, 1s, 5s, 30s, 2m, 10m, 1h (7 attempts total), then a dead letter queue kept 72 hours (replay through your Ring contact). 4xx isn't retried; persistent 4xx can disable your endpoint.
 - Envelope: `meta.version`, `meta.time` (ISO 8601), `meta.request_id` (idempotency key), `meta.account_id`; `data.id` = `<device_id>_<event_type>_<timestamp>`; `data.type`; `data.attributes.source` (device ID), `source_type` (`devices`), `timestamp` (epoch ms).
 - Types: `button_press`, `motion_detected`, `device_added`, `device_removed`, `device_online` (heartbeat), `device_offline` (can lag), `app_integration_added`, `app_integration_removed`, `subscription_activated`, `subscription_deactivated`.
+- `device_removed` comes once for each scope that gave access to the device, each with its own `request_id`. Confirm with `GET /v1/devices` before cleaning up: if the device is still listed, we still have access.
+- `app_integration_removed` has the account ID in `source` and `source_type: "users"`. The tokens are already revoked, so make no Ring calls.
 - Subscription events have `source: "subscriptions"` (not a device ID), `source_id`, `sub_type` (`paid` or `trial`), and `plan_id` (null for trials). `expires_at` is only on activation. A paid renewal also sends `subscription_activated`. Ring recommends confirming with the Subscriptions API before revoking access.
 - `motion_detected.attributes.sub_type`: `motion` when Smart Alerts are off; with Smart Alerts on, `human`, `vehicle`, `package_delivery`, `other_motion`. Treat as open-ended.
 - Motion only fires inside configured motion zones.

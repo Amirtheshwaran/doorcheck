@@ -39,9 +39,9 @@ function visitKey(id) {
 
 const timerKey = (timerId) => ({ PK: `TIMER#${timerId}`, SK: "VISIT" });
 
-// Present while an account is being deleted, so nothing can save a household in
-// between. It expires in case the deletion fails and is never retried.
-const deletionKey = (userId) => ({ PK: `USER#${userId}`, SK: "DELETING" });
+// Present while an account is being deleted, so nothing can save a household or
+// link the account in between. It expires in case the deletion fails and is never retried.
+export const deletionKey = (userId) => ({ PK: `USER#${userId}`, SK: "DELETING" });
 const DELETION_BLOCK_MS = 60 * 1000;
 
 function withoutKeys({ PK, SK, ...item }) {
@@ -365,6 +365,7 @@ export async function listPushSubscriptions(householdId, memberId) {
       TableName: TABLE,
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
       ExpressionAttributeValues: { ":pk": `HH#${householdId}`, ":sk": `PUSH#${memberId}#` },
+      ConsistentRead: true,
     })
   );
   return (res.Items || []).map(withoutKeys);
@@ -383,7 +384,13 @@ export async function deletePushSubscription(householdId, memberId, endpoint) {
   );
 }
 
-/** Block new households for this user until db.js deleteLink removes the block, or for a minute. */
+/** Forget every browser where this member turned notifications on. */
+export async function deletePushSubscriptions(householdId, memberId) {
+  const subscriptions = await listPushSubscriptions(householdId, memberId);
+  await Promise.all(subscriptions.map((s) => deletePushSubscription(householdId, memberId, s.endpoint)));
+}
+
+/** Block new households and links for this user until db.js deleteLink removes the block, or for a minute. */
 export async function blockHousehold(userId) {
   const blockedUntil = Date.now() + DELETION_BLOCK_MS;
   await docClient.send(
@@ -392,6 +399,10 @@ export async function blockHousehold(userId) {
       Item: { ...deletionKey(userId), blockedUntil, ttl: Math.ceil(blockedUntil / 1000) },
     })
   );
+}
+
+export async function unblockHousehold(userId) {
+  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: deletionKey(userId) }));
 }
 
 /**

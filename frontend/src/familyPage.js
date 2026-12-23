@@ -1,5 +1,5 @@
 import { settingValue, summaryChoice } from "./alertSettings.js";
-import { cancelInvite, fetchFamily, inviteMember, saveFamily, saveMember } from "./api.js";
+import { cancelInvite, fetchFamily, inviteMember, removeMember, saveFamily, saveMember } from "./api.js";
 import { escapeHtml, markWrong } from "./html.js";
 
 const PROBLEMS = {
@@ -50,6 +50,7 @@ export function renderFamilyPage(app) {
   const $ = (selector) => app.querySelector(selector);
   let stopped = false;
   let family;
+  let removing = null; // the member we're asking about
 
   async function load() {
     try {
@@ -104,6 +105,16 @@ export function renderFamilyPage(app) {
     const button = (move, label, disabled) =>
       `<button type="button" class="ghost" data-move="${move}" data-member="${escapeHtml(id)}"
         aria-label="Move ${label}, ${escapeHtml(name)}" ${disabled ? "disabled" : ""}>Move ${label}</button>`;
+    if (id === removing) {
+      return `<li class="person">
+        <h3>Remove ${escapeHtml(name)}?</h3>
+        <p>They won't get alerts anymore, and their links stop working. DoorCheck deletes their name, email, and settings. Past visits say "Someone" instead of their name.</p>
+        <div class="answers">
+          <button type="button" class="danger" data-remove="${escapeHtml(id)}">Remove ${escapeHtml(name)}</button>
+          <button type="button" class="ghost" id="keep">Cancel</button>
+        </div>
+      </li>`;
+    }
     return `<li class="person">
       <h3>${escapeHtml(name)}${isOwner ? " (you)" : ""}</h3>
       <p>${escapeHtml(whenAlerted(i))}</p>
@@ -116,7 +127,8 @@ export function renderFamilyPage(app) {
         ${
           isOwner
             ? `<a class="button ghost" href="${escapeHtml(member.link)}&back">Notifications on this device</a>`
-            : `<button type="button" class="ghost" data-copy="${escapeHtml(member.link)}" data-for="${escapeHtml(name)}'s setup link" aria-label="Copy setup link, ${escapeHtml(name)}">Copy setup link</button>`
+            : `<button type="button" class="ghost" data-copy="${escapeHtml(member.link)}" data-for="${escapeHtml(name)}'s setup link" aria-label="Copy setup link, ${escapeHtml(name)}">Copy setup link</button>
+              <button type="button" class="ghost" data-ask="${escapeHtml(id)}" aria-label="Remove, ${escapeHtml(name)}">Remove</button>`
         }
       </div>
     </li>`;
@@ -195,7 +207,23 @@ export function renderFamilyPage(app) {
   $("#family").addEventListener("click", async (e) => {
     const button = e.target.closest("button");
     if (!button) return;
-    const { move, member, copy, cancel } = button.dataset;
+    const { move, member, copy, cancel, ask, remove } = button.dataset;
+    if (ask || button.id === "keep") {
+      // In line with the saves, so it doesn't draw over one that isn't done.
+      const back = `[data-ask="${CSS.escape(removing ?? "")}"]`;
+      return run(async () => {
+        removing = ask ?? null;
+        return family;
+      }, "", ask ? "#keep" : back);
+    }
+    if (remove) {
+      const { name } = family.members.find((m) => m.id === remove);
+      return run(async () => {
+        const saved = await removeMember(remove);
+        removing = null;
+        return saved;
+      }, `${name} was removed.`);
+    }
     if (copy) return copyLink(copy, button.dataset.for);
     if (cancel) return run(() => cancelInvite(cancel), "Invitation canceled. Its link no longer works.");
     if (!move) return;
@@ -234,7 +262,7 @@ export function renderFamilyPage(app) {
     $("#familyError").textContent = "";
     try {
       await navigator.clipboard.writeText(link);
-      $("#familyStatus").textContent = `Copied ${what}. Send it only to them: whoever opens it gets their alerts.`;
+      $("#familyStatus").textContent = `Copied ${what}. Send it only to them: whoever opens it can get their alerts and change their settings.`;
     } catch {
       $("#familyStatus").innerHTML = `Copy this link: <span class="link">${escapeHtml(link)}</span>`;
     }
