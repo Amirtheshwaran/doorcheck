@@ -10,7 +10,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
 import { signSession } from "../src/crypto.js";
-import { deleteAccountData, putClaimedToken } from "../src/db.js";
+import { deleteAccountData, getClaimedToken, putClaimedToken } from "../src/db.js";
 import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
 import { visitHistory } from "../src/doorcheck/history.js";
@@ -34,6 +34,7 @@ let timers;
 let queued;
 let pushes; // { to: endpoint, title, body, tag, url }
 let emails; // { to, subject, text }
+let lastTtl;
 let pushError; // status code the push service answers with
 let emailDown;
 let failTimer;
@@ -48,6 +49,9 @@ let liveError;
 let ringDevices; // what Ring lists for the account
 let devicesError;
 let deviceCalls;
+let subscriptions; // what Ring lists, an error status, or a whole answer
+let planCalls;
+let beforePlan; // Ring waits for this before it answers
 let beforePut;
 let loseReply; // the next write is saved, but its retry sees a conflict
 let logs;
@@ -64,6 +68,10 @@ function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeV
   if (condition === "attribute_not_exists(PK)") return !stored;
   if (condition.endsWith("blockedUntil < :now")) return !stored || stored.blockedUntil < values[":now"];
   if (condition === "attribute_exists(PK) AND attribute_not_exists(version)") return stored && !stored.version;
+  if (condition === "accountId = :account") return stored?.accountId === values[":account"];
+  if (condition === "attribute_not_exists(PK) OR checkedAt <= :asked") return !stored || stored.checkedAt <= values[":asked"];
+  if (condition === "refreshToken = :old") return stored?.refreshToken === values[":old"];
+  if (condition.includes("expiresAt")) return !stored || stored.expiresAt < values[":now"]; // the refresh lock
   if (condition === "version = :read") return stored?.version === values[":read"];
   throw new Error(`Unexpected condition ${condition}`);
 }
@@ -158,12 +166,21 @@ const JPEG = { status: 200, headers: { "Content-Type": "image/jpeg", "X-Media-Ti
 async function fakeFetch(address, options) {
   const { hostname } = new URL(address);
   if (hostname === "127.0.0.1") return realFetch(address, options);
+  if (hostname === "oauth.ring.com") {
+    await beforePlan;
+    return Response.json({ access_token: "access-2", refresh_token: "refresh-2", expires_in: 14400 });
+  }
   if (hostname === "api.amazonvision.com") {
     if (address.includes("/whep/sessions")) {
       liveCalls.push({ method: options.method, path: address.split("/v1/devices/")[1], body: options.body });
       if (liveError) return new Response("{}", { status: liveError, headers: { "Retry-After": "7" } });
       if (options.method === "DELETE") return new Response(null, { status: 200 });
       return new Response("v=0 answer", { status: 201, headers: { Location: `${address}/s-1?location=us-east-1` } });
+    }
+    if (address.endsWith("/subscriptions")) {
+      planCalls += 1;
+      await beforePlan;
+      return typeof subscriptions === "number" ? new Response("{}", { status: subscriptions }) : Response.json(Array.isArray(subscriptions) ? { data: subscriptions } : subscriptions);
     }
     if (address.includes("/devices?")) {
       deviceCalls.push(address);
@@ -249,7 +266,8 @@ before(async () => {
     queued.push(JSON.parse(input.MessageBody));
     return {};
   });
-  mock.method(pushService, "send", async ({ endpoint }, payload) => {
+  mock.method(pushService, "send", async ({ endpoint }, payload, { TTL }) => {
+    lastTtl = TTL;
     if (pushError) throw Object.assign(new Error(endpoint), { statusCode: pushError });
     pushes.push({ to: endpoint, ...JSON.parse(payload) });
   });
@@ -292,6 +310,9 @@ beforeEach(async () => {
   ringDevices = { data: [{ id: DOORBELL }] };
   devicesError = null;
   deviceCalls = [];
+  subscriptions = [];
+  planCalls = 0;
+  beforePlan = null;
   loseReply = false;
   await putClaimedToken(HOME, {
     accountId: ACCOUNT_ID,
@@ -775,10 +796,10 @@ test("an answer is never covered up by an older alert", async () => {
   const visit = await latest();
   pushes = [];
   const send = pushService.send;
-  const spy = mock.method(pushService, "send", async (subscription, payload) => {
+  const spy = mock.method(pushService, "send", async (subscription, payload, options) => {
     spy.mock.restore();
     await answer(visit, "maya", "DONT_OPEN", NOON + 31 * MINUTE + SECOND);
-    return send(subscription, payload);
+    return send(subscription, payload, options);
   });
   await runTimer();
   const toLeo = pushes.filter((p) => p.to === LEO_PHONE).map((p) => p.title + " " + p.body);
@@ -1685,4 +1706,317 @@ test("a second ring inside the same visitor window joins the visit", async () =>
   await press();
   await press(NOON + MINUTE, "press-2");
   assert.deepEqual((await visits()).map((v) => [v.status, v.rings]), [["expected", 2]]);
+});
+
+// ── Plans (PRODUCT_SPEC 4.11) ────────────────────────────────────────────────
+
+const DAY = 24 * 60 * MINUTE;
+const ringPlan = (sub_type, status, { days = 5, devices = [], locations = [] } = {}) => ({
+  id: "sub-private-9",
+  attributes: { sub_type, status, plan_id: "plan-private-3", expires_at: new Date(Date.now() + days * DAY).toISOString() },
+  relationships: { devices: { data: devices.map((id) => ({ id })) }, locations: { data: locations.map((id) => ({ id })) } },
+});
+const config = { clientId: "client", clientSecret: "secret" };
+const pressWithPlan = (id = "press-1", at = NOON) => handlePress(HOME, event("button_press", id, at), at, config);
+const planEvent = (id, type = "subscription_deactivated") => handleQueuedEvent(event(type, id), config);
+const savedPlan = () => items.get(`USER#${HOME} PLAN`);
+const withMembers = (changes) =>
+  family({
+    planRequired: true,
+    members: [
+      { id: "maya", name: "Maya", pronoun: "she", order: 1, email: "maya@example.com", emailAlerts: false },
+      { id: "leo", name: "Leo", pronoun: "he", order: 2 },
+    ],
+    ...changes,
+  });
+async function phoneFor(memberId) {
+  await putPushSubscription(HOME, memberId, { endpoint: `https://push.test/${memberId}`, keys: {} });
+}
+const ownerHeaders = () => ({ cookie: `${SESSION_COOKIE}=${signSession(HOME)}`, "Content-Type": "application/sdp" });
+const ownerPlan = async () => (await fetch(`${url}/api/subscription`, { headers: ownerHeaders() })).json();
+const titles = () => pushes.map((p) => `${p.to.split("/").pop()}: ${p.title}`);
+
+test("without a plan nothing is saved, and the family hears about it once", async () => {
+  await withMembers();
+  await phoneFor("leo");
+  await pressWithPlan("a");
+  await pressWithPlan("b", NOON + 10 * MINUTE);
+  assert.deepEqual(await visits(), []);
+  assert.equal(photoRequests.length + timers.size, 0);
+  assert.deepEqual(titles(), ["leo: DoorCheck is paused"]);
+  assert.ok(lastTtl >= 7 * 24 * 60 * 60); // it's only sent once, so it waits for a phone that's off
+  assert.deepEqual(emails.map((e) => [e.to, e.subject]), [["maya@example.com", "DoorCheck is paused"]]);
+
+  subscriptions = [ringPlan("paid", "active")];
+  await planEvent("resumed", "subscription_activated");
+  assert.deepEqual(titles(), ["leo: DoorCheck is paused", "leo: DoorCheck is back on"]);
+  await pressWithPlan("c", NOON + 20 * MINUTE);
+  assert.equal((await visits()).length, 1);
+  assert.equal(emails.length, 2);
+});
+
+test("a new customer with a trial isn't told DoorCheck is back on", async () => {
+  await withMembers();
+  subscriptions = [ringPlan("trial", "active")];
+  await planEvent("trial", "subscription_activated");
+  await pressWithPlan();
+  assert.equal((await visits()).length, 1);
+  assert.equal(emails.length, 0);
+});
+
+test("a saved plan is enough to alert, until its end date passes", async () => {
+  await withMembers();
+  subscriptions = [ringPlan("paid", "active")];
+  await pressWithPlan("a");
+  assert.equal(planCalls, 1);
+  await pressWithPlan("b", NOON + 20 * MINUTE);
+  assert.equal(planCalls, 1);
+
+  savedPlan().records[0].expiresAt = new Date(Date.now() - 1000).toISOString();
+  subscriptions = [];
+  await pressWithPlan("c", NOON + 40 * MINUTE);
+  assert.equal(planCalls, 2);
+  assert.equal((await visits()).length, 2);
+});
+
+test("a saved 'no plan' is checked with Ring before a ring is ignored", async () => {
+  await withMembers();
+  await planEvent("ended");
+  savedPlan().checkedAt -= MINUTE;
+  subscriptions = [ringPlan("paid", "active")]; // and its event never came
+  await pressWithPlan();
+  assert.equal((await visits()).length, 1);
+  assert.equal(emails.at(-1).subject, "DoorCheck is back on");
+});
+
+test("if Ring can't say, alerts go on and nobody hears about a pause", async () => {
+  await withMembers();
+  await phoneFor("maya");
+  for (const [i, status] of [500, 404, 403, 429, {}, [{ attributes: { sub_type: "paid", status: "odd" } }]].entries()) {
+    subscriptions = status;
+    await pressWithPlan(`press-${i}`, NOON + i * 20 * MINUTE);
+  }
+  assert.equal((await visits()).length, 6);
+  assert.deepEqual(new Set(titles()), new Set(["maya: Someone's at Rose's door"]));
+  assert.equal(emails.length, 0);
+});
+
+test("a slow answer doesn't hold up the alert, and is still used", async () => {
+  await withMembers();
+  await phoneFor("maya");
+  let answerNow;
+  beforePlan = new Promise((resolve) => (answerNow = resolve));
+  // The token has to be renewed first, and cutting that off would break the link.
+  await putClaimedToken(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresIn: 14400, createdAt: Date.now() - DAY });
+  const started = Date.now();
+  const pressed = pressWithPlan();
+  while (!pushes.length) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(Date.now() - started < 4000);
+  assert.deepEqual(titles(), ["maya: Someone's at Rose's door"]);
+  answerNow();
+  await pressed;
+  assert.equal((await getClaimedToken(HOME)).refreshToken, "refresh-2");
+  assert.deepEqual(titles(), ["maya: Someone's at Rose's door", "maya: DoorCheck is paused"]);
+});
+
+test("a visit that's open when the plan ends goes on to its end", async () => {
+  await withMembers();
+  subscriptions = [ringPlan("trial", "active")];
+  await pressWithPlan("a");
+  subscriptions = [ringPlan("trial", "inactive")];
+  await planEvent("ended");
+  await pressWithPlan("b", NOON + MINUTE);
+  const [visit] = await visits();
+  assert.equal(visit.rings, 2);
+  assert.equal((await answer(visit, "maya", "OK_TO_OPEN", NOON + 2 * MINUTE)).accepted, true);
+  await pressWithPlan("c", NOON + 3 * MINUTE); // someone new, after the answer
+  assert.equal((await visits()).length, 1);
+});
+
+test("news that didn't get through is sent again, but only to those who missed it", async () => {
+  await withMembers();
+  await phoneFor("leo");
+  emailDown = true;
+  await assert.rejects(planEvent("ended"));
+  emailDown = false;
+  await planEvent("ended"); // the queue's retry
+  await planEvent("ended-again");
+  assert.deepEqual(titles(), ["leo: DoorCheck is paused"]);
+  assert.equal(emails.length, 1);
+  assert.equal((await getHousehold(HOME)).planNews, undefined);
+});
+
+test("a plan for a different home doesn't count", async () => {
+  await withMembers({ doorbells: [{ id: DOORBELL, name: "Front", locationId: "home-1" }] });
+  const livesAt = (id) => (ringDevices = { data: [{ id: DOORBELL, relationships: { location: { data: { id, type: "location" } } } }] });
+  livesAt("home-1");
+  subscriptions = [ringPlan("paid", "active", { locations: ["home-2"], devices: ["other"] })];
+  await pressWithPlan("a");
+  assert.equal((await visits()).length, 0);
+  assert.equal((await ownerPlan()).state, "OTHER_HOME");
+  subscriptions = [ringPlan("paid", "active", { locations: ["home-1"] })];
+  await planEvent("moved", "subscription_activated");
+  await pressWithPlan("b", NOON + MINUTE);
+  assert.equal((await visits()).length, 1);
+});
+
+test("free access works without a plan until it runs out", async () => {
+  await withMembers();
+  await putClaimedToken(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", ringEmail: "Reviewer@Example.com", expiresAt: Date.now() + 60 * MINUTE });
+  const PK = `FREE#${crypto.createHash("sha256").update("reviewer@example.com").digest("hex")}`;
+  const until = (ms) => items.set(`${PK} ACCESS`, { PK, SK: "ACCESS", ttl: Math.floor((Date.now() + ms) / 1000) });
+  until(DAY);
+  await pressWithPlan("a");
+  await planEvent("none");
+  assert.equal((await visits()).length, 1);
+  assert.equal((await ownerPlan()).paused, false);
+  assert.equal(emails.length, 0);
+  until(-DAY);
+  await pressWithPlan("b", NOON + 20 * MINUTE);
+  assert.equal((await visits()).length, 1);
+});
+
+test("where plans aren't required, Ring isn't asked. PLAN_REQUIRED turns it on for everyone", async () => {
+  await pressWithPlan("a");
+  assert.equal(planCalls, 0);
+  assert.equal((await visits()).length, 1);
+  assert.deepEqual([(await ownerPlan()).state, (await ownerPlan()).paused], ["NONE", false]);
+  process.env.PLAN_REQUIRED = "yes";
+  try {
+    await pressWithPlan("b", NOON + 20 * MINUTE);
+    assert.equal((await visits()).length, 1);
+  } finally {
+    delete process.env.PLAN_REQUIRED;
+  }
+});
+
+test("the owner sees the plan without Ring's IDs, and can't stream while paused", async () => {
+  await withMembers();
+  const headers = ownerHeaders();
+  const plan = ownerPlan;
+  const stream = async () => (await fetch(`${url}/api/devices/${DOORBELL}/stream`, { method: "POST", headers, body: "v=0" })).status;
+
+  subscriptions = [ringPlan("paid", "active")];
+  const paid = await plan();
+  assert.deepEqual(Object.keys(paid).sort(), ["paused", "state", "until"]);
+  assert.deepEqual([paid.state, paid.paused], ["PAID", false]);
+  assert.equal(await stream(), 201);
+
+  subscriptions = [ringPlan("trial", "inactive", { days: -1 })];
+  assert.deepEqual([(await plan()).state, (await plan()).paused], ["TRIAL_ENDED", true]);
+  assert.equal(await stream(), 402);
+  assert.equal(liveCalls.length, 1);
+
+  subscriptions = 500;
+  assert.deepEqual(await plan(), { state: "UNKNOWN", until: null, paused: false });
+});
+
+test("runs that overlap tell the family once between them", async () => {
+  await withMembers();
+  await phoneFor("leo");
+  await Promise.allSettled([pressWithPlan("a"), planEvent("ended"), ownerPlan()]);
+  await planEvent("ended"); // the queue's retry
+  assert.deepEqual(titles(), ["leo: DoorCheck is paused"]);
+  assert.equal(emails.length, 1);
+});
+
+test("an answer from before a change doesn't replace or announce the old plan", async () => {
+  await withMembers();
+  subscriptions = [ringPlan("trial", "active")];
+  let answerNow;
+  beforePlan = new Promise((resolve) => (answerNow = resolve));
+  const slow = ownerPlan();
+  while (!planCalls) await new Promise((resolve) => setTimeout(resolve, 10));
+  const oldAnswer = subscriptions;
+  subscriptions = [ringPlan("trial", "inactive")];
+  beforePlan = null;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await planEvent("cancelled");
+  subscriptions = oldAnswer; // what the slow request gets
+  answerNow();
+  assert.equal((await slow).paused, true);
+  assert.equal(savedPlan().records[0].status, "inactive");
+  assert.deepEqual(emails.map((e) => e.subject), ["DoorCheck is paused"]);
+});
+
+test("linking again forgets the plan, and an answer for the old account isn't saved", async () => {
+  await withMembers();
+  const link = (accountId) => putClaimedToken(HOME, { accountId, accessToken: "access", refreshToken: "refresh" });
+  subscriptions = [ringPlan("paid", "active")];
+  await planEvent("paid");
+  assert.ok(savedPlan());
+  await link("acct-2");
+  assert.equal(savedPlan(), undefined);
+
+  let answerNow;
+  beforePlan = new Promise((resolve) => (answerNow = resolve));
+  const calls = planCalls;
+  const slow = ownerPlan();
+  while (planCalls === calls) await new Promise((resolve) => setTimeout(resolve, 10));
+  await link("acct-3");
+  answerNow();
+  assert.equal((await slow).state, "UNKNOWN");
+  assert.equal(savedPlan(), undefined);
+});
+
+test("the owner opening DoorCheck corrects what the family was told, if Ring's event was lost", async () => {
+  await withMembers();
+  await planEvent("ended");
+  const leo = async (method, body) => (await setUp(method, { token: memberToken("leo"), body })).json();
+  assert.equal((await leo("GET")).noPlan, true);
+  await leo("POST", { subscription: { endpoint: LEO_PHONE, keys: KEYS } });
+  assert.match(pushes.at(-1).body, /^DoorCheck is paused right now/);
+
+  subscriptions = [ringPlan("paid", "active")];
+  assert.equal((await ownerPlan()).paused, false);
+  await ownerPlan();
+  assert.equal((await leo("GET")).noPlan, false);
+  assert.equal(pushes.filter((p) => p.title === "DoorCheck is back on").length, 1);
+  assert.deepEqual(emails.map((e) => e.subject), ["DoorCheck is paused", "DoorCheck is back on"]);
+});
+
+test("Ring's IDs stay out of the logs", async () => {
+  await withMembers({ doorbells: [{ id: DOORBELL, name: "Front", locationId: "home-private-1" }] });
+  const covers = { devices: [DOORBELL], locations: ["home-private-1"] };
+  for (const [i, status] of ["active", "inactive"].entries()) {
+    subscriptions = [ringPlan("paid", status, covers)];
+    await planEvent(`change-${status}`);
+    await pressWithPlan(`press-${status}`, NOON + i * 20 * MINUTE);
+    await ownerPlan();
+  }
+  assert.ok(logs.length);
+  assert.doesNotMatch(logs.join("\n"), /private/);
+});
+
+test("a doorbell that moved is looked up before its home counts as not covered", async () => {
+  await withMembers({ doorbells: [{ id: DOORBELL, name: "Front", locationId: "home-1" }] });
+  subscriptions = [ringPlan("paid", "active", { locations: ["home-2"] })];
+
+  devicesError = 500; // can't tell, so the alert goes out
+  await pressWithPlan("a");
+  assert.equal((await visits()).length, 1);
+
+  devicesError = null;
+  ringDevices = { data: [{ id: DOORBELL, relationships: { location: { data: { id: "home-2", type: "location" } } } }] };
+  await pressWithPlan("b", NOON + 20 * MINUTE);
+  assert.equal((await visits()).length, 2);
+  assert.deepEqual((await getHousehold(HOME)).doorbells, [{ id: DOORBELL, name: "Front", locationId: "home-2" }]);
+  assert.equal(emails.length, 0);
+});
+
+test("a household doesn't wait for another one with the same Ring account", async () => {
+  await withMembers();
+  await phoneFor("maya");
+  await putClaimedToken("user-0", { accountId: ACCOUNT_ID, accessToken: "a", refreshToken: "r" });
+  await putHousehold({ ...(await getHousehold(HOME)), id: "user-0", version: undefined });
+  items = new Map([...items].sort(([a], [b]) => (a < b ? -1 : 1))); // user-0 comes first
+  subscriptions = [ringPlan("paid", "active")];
+  let answerNow;
+  beforePlan = new Promise((resolve) => (answerNow = resolve));
+  const handled = handleQueuedEvent(event("button_press", "press-both", Date.now()), config);
+  await new Promise((resolve) => setTimeout(resolve, 3500)); // Ring still hasn't answered for either
+  assert.equal((await visits()).length, 1);
+  assert.equal((await recentVisits("user-0")).length, 1);
+  answerNow();
+  await handled;
 });

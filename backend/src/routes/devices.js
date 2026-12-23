@@ -6,13 +6,13 @@ import {
   getValidToken,
   withRingToken,
   listDevices,
-  listSubscriptions,
   startWhepSession,
   closeWhepSession,
   isRingWhepSessionUrl,
   describeSessionUrl,
 } from "../ringClient.js";
 import { getClaimedToken, deleteAccountData } from "../db.js";
+import { checkPause, planForOwner } from "../plan.js";
 import { verifySession } from "../crypto.js";
 import { SESSION_COOKIE } from "../session.js";
 import { createLogger } from "../logger.js";
@@ -64,15 +64,15 @@ export function devicesRouter(config) {
   });
 
   // Subscription + trial status for the signed-in user (Subscriptions Query API).
-  // Surfaced in the dashboard's menu so the customer can see their plan/trial
-  // state at a glance.
+  // Shown in the menu, and as a banner on every page while DoorCheck is paused.
   router.get("/api/subscription", async (req, res) => {
     const userId = requireUser(req, res);
     if (!userId) return;
     try {
-      res.json(await ring(userId, (auth) => listSubscriptions(auth)));
+      res.json(await planForOwner(userId, config));
     } catch (err) {
-      sendRingError(res, err, "could not load subscription status", log);
+      log.error("could not load subscription status", { error: err.name });
+      res.status(500).json({ error: "load_failed" });
     }
   });
 
@@ -98,6 +98,8 @@ export function devicesRouter(config) {
       // Optional ?component_id=<n> selects a specific lens on Elite 360 cameras.
       const componentId = req.query.component_id;
       try {
+        const { paused } = await checkPause(userId, config);
+        if (paused) return res.status(402).json({ error: "plan_required" });
         const { answerSdp, sessionUrl } = await ring(userId, (auth) =>
           startWhepSession(auth, req.params.id, req.body, componentId)
         );

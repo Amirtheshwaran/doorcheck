@@ -139,7 +139,7 @@ ${EMERGENCY}
 <p>We can suspend an account that breaks these rules. <a href="/support#abuse">Report misuse here</a>.</p>
 
 <h2>Paying and cancelling</h2>
-<p>The price and any free trial are shown in the Ring Appstore, which handles all payments. A trial becomes a paid monthly subscription unless you cancel it first. You can cancel at any time in the Ring app, under My Apps, and DoorCheck keeps working until the end of the period you've paid for. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
+<p>The price and any free trial are shown in the Ring Appstore, which handles all payments. A trial becomes a paid monthly subscription unless you cancel it first. You can cancel at any time in the Ring app, under My Apps, and DoorCheck keeps working until the end of the period you've paid for. If you cancel during a free trial, it stops right away. Without an active plan DoorCheck is paused: nobody is alerted, and rings aren't saved. Cancel the subscription instead of removing DoorCheck: removing it stops alerts and deletes your data right away.</p>
 
 <h2>Legal details</h2>
 <p>DoorCheck is an independent app. It isn't made by Ring or Amazon. As far as the law allows, it's provided as is, without warranties, and we aren't responsible for indirect losses. Nothing here limits rights the law gives you.</p>
@@ -151,11 +151,11 @@ ${EMERGENCY}
 
 <h2>Common problems</h2>
 <ul>
-<li><strong>No alerts:</strong> check that alerts aren't paused on the Visitors page, that the ring wasn't during an expected visit, and that notifications are on for your phone.</li>
+<li><strong>No alerts:</strong> check that alerts aren't paused on the Visitors page, that the ring wasn't during an expected visit, that notifications are on for your phone, and that your DoorCheck plan and your Ring plan are both active in the Ring app.</li>
 <li><strong>Notifications on iPhone:</strong> you need iOS 16.4 or later. Open your setup link in Safari, tap Share, then Add to Home Screen. Open DoorCheck from the new icon and turn on notifications there. Account owners can find their link under Household details, as <em>Notifications on this device</em>. If yours has expired, ask the person who invited you for a new one.</li>
 <li><strong>No photo:</strong> Ring only has a picture if the doorbell recorded one. That needs a Ring subscription, with the doorbell online.</li>
 <li><strong>Your doorbell isn't listed:</strong> turn off end-to-end encryption for it in the Ring app, and check that you shared it when you added DoorCheck.</li>
-<li><strong>Live view won't start:</strong> from an alert, it only works while the visit is open. Otherwise, check in the Ring app that the camera is online and that live view isn't turned off by the current Mode or in Privacy Settings.</li>
+<li><strong>Live view won't start:</strong> from an alert, it only works while the visit is open. Otherwise, check in the Ring app that the camera is online and that live view isn't turned off by the current Mode or in Privacy Settings. It also needs an active DoorCheck plan.</li>
 <li><strong>"Reconnect" message:</strong> add DoorCheck again from the Ring Appstore in the Ring app.</li>
 </ul>
 

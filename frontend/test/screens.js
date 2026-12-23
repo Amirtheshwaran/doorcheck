@@ -18,9 +18,8 @@ const devices = {
     }),
   ],
 };
-const subscription = {
-  records: [{ type: "trial", status: "active", expiresAt: new Date(NOW + 5 * DAY).toISOString() }],
-};
+const plan = (state, days, paused = false) => ({ state, until: days && new Date(NOW + days * DAY).toISOString(), paused });
+const noPlan = { "GET /api/subscription": plan("NONE", null, true) };
 const household = {
   doorbells: [{ id: "d1", name: "Front Door" }],
   parent: { name: "Rose", nickname: "Mom", phone: "+12025550143" },
@@ -78,7 +77,7 @@ const echo = {
 export const defaults = {
   "GET /api/session": { authenticated: true },
   "GET /api/devices": devices,
-  "GET /api/subscription": subscription,
+  "GET /api/subscription": plan("TRIAL", 5),
   "GET /api/household": { household },
   "GET /api/household/devices": setupDevices,
   "PUT /api/household": { household },
@@ -148,6 +147,34 @@ export const screens = [
       }),
   },
   { name: "dashboard, paused", path: "/", heading: "Your cameras", ready: "text=Live view isn't available", api: { "GET /api/household": { household: { ...household, pausedUntil: NOW + DAY } } } },
+  {
+    name: "dashboard, no plan", path: "/", heading: "Your cameras", ready: "text=There's no live video while",
+    api: { ...noPlan, "POST /api/devices/d1/stream": error(402, "plan_required") },
+    async act(page) {
+      await page.getByText("DoorCheck is paused, so nobody").waitFor();
+      await button(page, "Menu").click();
+      await page.getByText("No subscription or free trial").waitFor();
+    },
+  },
+  {
+    name: "dashboard, paid", path: "/", heading: "Your cameras", ready: "text=Live view isn't available", api: { "GET /api/subscription": plan("PAID", 20) },
+    async act(page) {
+      await button(page, "Menu").click();
+      await page.getByText("Paid through ").first().waitFor();
+    },
+  },
+  ...["TRIAL_ENDED", "PAID_ENDED"].map((state) => ({
+    name: `dashboard, ${state === "PAID_ENDED" ? "plan" : "trial"} cut short`, path: "/", heading: "Your cameras", ready: "text=There's no live video while",
+    api: { "GET /api/subscription": plan(state, 5, true), "POST /api/devices/d1/stream": error(402, "plan_required") },
+    async act(page) {
+      await button(page, "Menu").click();
+      await page.getByText(/^Your (plan|free trial) has ended$/).waitFor(); // not a date in the future
+    },
+  })),
+  { name: "setup, no plan", path: "/#/setup", heading: "Household details", ready: "text=DoorCheck is paused, so nobody", api: noPlan },
+  { name: "family, no plan", path: "/#/family", heading: "Family", ready: "text=DoorCheck is paused, so nobody", api: noPlan },
+  { name: "visitors, different home", path: "/#/visitors", heading: "Visitors", ready: "text=Your plan is for a different home", api: { "GET /api/subscription": plan("OTHER_HOME", 20, true) } },
+  { name: "door card, no plan", path: "/#/door-card", heading: "Door card", ready: "text=DoorCheck is paused, so nobody", api: noPlan },
   { name: "dashboard, not set up", path: "/", heading: "Your cameras", ready: "text=Live view isn't available", api: { "GET /api/household": { household: null } } },
   { name: "dashboard, no cameras", path: "/", heading: "Your cameras", ready: "text=No Ring devices", api: { "GET /api/devices": { devices: [] } } },
   { name: "dashboard, Ring link ended", path: "/", heading: "Your cameras", ready: "text=Reconnect DoorCheck", api: { "GET /api/devices": error(409, "relink_required") } },
@@ -214,6 +241,7 @@ export const screens = [
   { name: "visit, answer not sent", path: "/#/visit?t=x", heading: "Someone's at Mom's door", ready: "text=OK to open", api: { "POST /api/visit/answer": error(500, "failed") }, act: (page) => button(page, "Don't open").click() },
   { name: "visit, link expired", path: "/#/visit?t=x", heading: "Link expired", api: { "GET /api/visit": error(401, "expired") } },
   { name: "notifications", path: "/#/notify?t=x&back", ready: "text=Other alert settings", heading: /^(Hi Maya|Notifications)/ },
+  { name: "notifications, no plan", path: "/#/notify?t=x", ready: "text=there's no active plan", heading: /^(Hi Maya|Notifications)/, api: { "GET /api/notifications": { member: "Maya", parent: "Mom", publicKey: "key", on: false, settings, noPlan: true } } },
   { name: "notifications, link expired", path: "/#/notify?t=x", heading: "Link expired", api: { "GET /api/notifications": error(401, "expired") } },
   { name: "join", path: "/#/join?t=x", heading: "Help look out for Mom" },
   { name: "join, problem", path: "/#/join?t=x", ready: "#joinName", heading: "Help look out for Mom", async act(page) { await page.fill("#joinName", ""); await button(page, "Join").click(); } },

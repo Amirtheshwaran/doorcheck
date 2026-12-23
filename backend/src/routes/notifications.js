@@ -47,6 +47,7 @@ export function notificationsRouter() {
         parent: parentName(req.household),
         publicKey: vapidPublicKey(),
         settings: memberSettings(req.member),
+        noPlan: req.household.toldPaused === true,
         on: Boolean(endpoint) && (await hasPushSubscription(req.household.id, req.member.id, endpoint)),
       });
     } catch (err) {
@@ -62,7 +63,9 @@ export function notificationsRouter() {
       if (!saved) return res.status(404).json({ error: "not_found" });
       const test = await sendPush(subscription, {
         title: "DoorCheck notifications are on",
-        body: `You'll hear from us when someone rings ${parentName(req.household)}'s doorbell.`,
+        body: req.household.toldPaused
+          ? "DoorCheck is paused right now. We'll tell you when it's back on."
+          : `You'll hear from us when someone rings ${parentName(req.household)}'s doorbell.`,
         tag: "doorcheck-test",
         url: null,
       });

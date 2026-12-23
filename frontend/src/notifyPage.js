@@ -103,9 +103,10 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
     }
     show(
       `Hi ${info.member}`,
-      on
+      (on
         ? "Notifications are on in this browser."
-        : `Get a notification here when someone rings ${info.parent}'s doorbell.`
+        : `Get a notification here when someone rings ${info.parent}'s doorbell.`) +
+        (info.noPlan ? " DoorCheck is paused right now because there's no active plan, so nobody is alerted. We'll tell you when it's back on." : "")
     );
     $("setupButtons").hidden = false;
     $("turnOn").textContent = on ? "Send a test" : "Turn on notifications";

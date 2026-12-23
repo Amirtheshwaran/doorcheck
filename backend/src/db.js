@@ -107,20 +107,24 @@ export async function deleteUnclaimedToken(accountId) {
 
 export async function putClaimedToken(userId, token) {
   const PK = `USER#${userId}`;
+  const Item = {
+    PK,
+    SK: "TOKEN",
+    status: "CLAIMED",
+    userId,
+    accountId: token.accountId,
+    ...sealTokens(PK, token),
+    expiresIn: token.expiresIn,
+    ringEmail: token.ringEmail ?? null,
+    createdAt: token.createdAt ?? Date.now(),
+  };
   await docClient.send(
-    new PutCommand({
-      TableName: TABLE,
-      Item: {
-        PK,
-        SK: "TOKEN",
-        status: "CLAIMED",
-        userId,
-        accountId: token.accountId,
-        ...sealTokens(PK, token),
-        expiresIn: token.expiresIn,
-        ringEmail: token.ringEmail ?? null,
-        createdAt: token.createdAt ?? Date.now(),
-      },
+    new TransactWriteCommand({
+      TransactItems: [
+        { Put: { TableName: TABLE, Item } },
+        // This may be a different Ring account, with its own plan.
+        { Delete: { TableName: TABLE, Key: { PK, SK: "PLAN" } } },
+      ],
     })
   );
 }
@@ -318,16 +322,47 @@ export async function deleteAccountData({ userId, email, accountId }) {
 
 // ── Plans ────────────────────────────────────────────────────────────────────
 
+/** The saved plan, { records, checkedAt }, or null if Ring has to be asked. */
+export async function getPlan(userId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "PLAN" }, ConsistentRead: true })
+  );
+  return res.Item ?? null;
+}
+
 /**
- * Save a customer's subscription status, as summarized by listSubscriptions.
- * Written only while their Ring link still exists, so an event that was in
- * progress when they removed DoorCheck can't leave data behind. Returns false
- * if the link is gone.
+ * May this customer use DoorCheck without a plan? For Ring's reviewers and our
+ * own test accounts. `npm run free-access` adds them by a hash of their Ring
+ * email, and each entry ends on its own.
+ */
+export async function hasFreeAccess(userId) {
+  const link = await docClient.send(
+    new GetCommand({
+      TableName: TABLE,
+      Key: { PK: `USER#${userId}`, SK: "TOKEN" },
+      ProjectionExpression: "ringEmail", // the tokens aren't needed
+    })
+  );
+  const ringEmail = link.Item?.ringEmail;
+  if (!ringEmail) return false;
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: { PK: `FREE#${emailHash(ringEmail)}`, SK: "ACCESS" } })
+  );
+  return Boolean(res.Item) && res.Item.ttl * 1000 > Date.now(); // DynamoDB can take days to remove it
+}
+
+const emailHash = (email) => crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+
+/**
+ * Save a customer's subscriptions, as returned by listSubscriptions.
+ * Returns "saved", or why it wasn't: "not_linked" if they removed DoorCheck or
+ * linked another Ring account since `askedAt`, "outdated" if an answer from a
+ * later request is already there.
  *
  * No saved plan means "not known yet", not "no plan": Ring may report a trial
  * before the customer finishes linking. Ask Ring in that case.
  */
-export async function savePlan(userId, { activePaid, activeTrials, records }) {
+export async function savePlan(userId, records, { accountId, askedAt }) {
   const PK = `USER#${userId}`;
   try {
     await docClient.send(
@@ -337,7 +372,8 @@ export async function savePlan(userId, { activePaid, activeTrials, records }) {
             ConditionCheck: {
               TableName: TABLE,
               Key: { PK, SK: "TOKEN" },
-              ConditionExpression: "attribute_exists(PK)",
+              ConditionExpression: "accountId = :account",
+              ExpressionAttributeValues: { ":account": accountId },
             },
           },
           {
@@ -346,18 +382,21 @@ export async function savePlan(userId, { activePaid, activeTrials, records }) {
               Item: {
                 PK,
                 SK: "PLAN",
-                active: activePaid + activeTrials > 0,
                 records,
-                checkedAt: Date.now(),
+                checkedAt: askedAt,
               },
+              ConditionExpression: "attribute_not_exists(PK) OR checkedAt <= :asked",
+              ExpressionAttributeValues: { ":asked": askedAt },
             },
           },
         ],
       })
     );
-    return true;
+    return "saved";
   } catch (err) {
-    if (err.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed") return false;
+    const [link, plan] = (err.CancellationReasons ?? []).map((r) => r.Code === "ConditionalCheckFailed");
+    if (link) return "not_linked";
+    if (plan) return "outdated";
     throw err;
   }
 }

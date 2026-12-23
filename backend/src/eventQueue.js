@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
+import { ChangeMessageVisibilityCommand, SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
 
 /**
  * Puts verified Ring events on the SQS FIFO queue. The worker
@@ -38,6 +38,22 @@ export async function enqueueEvent(payload) {
       // Hashed because Ring IDs can be longer than SQS's 128-character limit.
       MessageGroupId: sha256(groupFor(payload)),
       MessageDeduplicationId: sha256(payload.meta?.request_id || body),
+    })
+  );
+}
+
+const RETRY_SECONDS = 30;
+
+/**
+ * Try a failed event again soon. Otherwise it, and its doorbell's later events,
+ * would wait until the queue is sure that the worker isn't still running.
+ */
+export async function retrySoon(receiptHandle) {
+  await client.send(
+    new ChangeMessageVisibilityCommand({
+      QueueUrl: process.env.EVENT_QUEUE_URL,
+      ReceiptHandle: receiptHandle,
+      VisibilityTimeout: RETRY_SECONDS,
     })
   );
 }

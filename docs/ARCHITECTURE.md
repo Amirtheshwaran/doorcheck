@@ -57,7 +57,7 @@ flowchart LR
 | Token refresh (`ringClient.js`) | On-demand refresh with a per-account DynamoDB lock and conditional writes | Working |
 | Daily token refresh | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | Built (`renewal.js`) |
 | Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
-| Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and saves the plan on `subscription_*`. Four tries, then the DLQ | Working |
+| Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and on `subscription_*` saves the plan and tells the family if DoorCheck paused or came back. Four tries, then the DLQ | Working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
 | Notifier | Sends the family's messages from the visit timeline by push and email, records each send there, and logs the time since the ring. The visit timer retries what failed | Built (`notifier.js`, `push.js`, `email.js`). Alexa is DC-021 |
@@ -87,6 +87,7 @@ Existing items (from the Watchtower foundation):
 | `UNCLAIMED#<accountId>` | `TOKEN` | Token waiting for the account link, 15-minute TTL |
 | `USER#<userId>` | `TOKEN` | Claimed Ring token pair, `status = CLAIMED` |
 | `USER#<userId>` | `PLAN` | Subscription status from Ring. Missing means "ask Ring" |
+| `FREE#<hash of Ring email>` | `ACCESS` | Works without a plan until its TTL (`npm run free-access`) |
 | `EMAIL#<email>` | `USER` | App user |
 | `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
 | `WEBHOOK#<requestId>` | `SEEN` | Dedupe marker, 24-hour TTL |

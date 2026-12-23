@@ -269,6 +269,49 @@ test("a camera that drops and can't reconnect says so, and can be tried again", 
     await page.getByRole("button", { name: "Reconnect Front Door" }).click({ timeout: 2000 });
   }));
 
+test("the paused banner goes away once there's a plan again, or after leaving", () =>
+  open(screen("family, no plan"), PHONE, async (page) => {
+    const banner = page.locator("#planBanner");
+    const comeBack = async (answer) => { // from the Ring app
+      await page.route("**/api/subscription", (route) => route.fulfill(answer));
+      const answered = page.waitForResponse("**/api/subscription");
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await answered;
+      await page.waitForTimeout(100);
+    };
+    await comeBack({ status: 500, json: {} });
+    assert.ok(await banner.isVisible(), "a failed check doesn't mean there's a plan");
+    await comeBack({ json: { state: "UNKNOWN", until: null, paused: false } });
+    assert.ok(await banner.isVisible(), "neither does a check Ring didn't answer");
+    await comeBack({ json: { state: "PAID", until: null, paused: false } });
+    await banner.waitFor({ state: "hidden" });
+    await page.unroute("**/api/subscription");
+    await page.evaluate(() => (window.location.hash = "/visitors"));
+    await banner.waitFor();
+    await page.evaluate(() => (window.location.hash = "/notify?t=x"));
+    await banner.waitFor({ state: "hidden" });
+  }));
+
+test("a slow answer about the plan doesn't put the banner on a family member's page", () =>
+  open(screen("family, no plan"), PHONE, async (page) => {
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route("**/api/subscription", async (route) => {
+      await held;
+      await route.fulfill({ json: { state: "NONE", until: null, paused: true } });
+    });
+    const asked = page.waitForRequest("**/api/subscription");
+    await page.evaluate(() => (window.location.hash = "/visitors"));
+    await asked;
+    await page.evaluate(() => (window.location.hash = "/notify?t=x"));
+    await page.locator("#planBanner").waitFor({ state: "hidden" });
+    const answered = page.waitForResponse("**/api/subscription");
+    answer();
+    await answered;
+    await page.waitForTimeout(200);
+    assert.ok(!(await page.locator("#planBanner").isVisible()));
+  }));
+
 test("the main video button follows what each camera is doing", () =>
   open(screen("dashboard", oneCamera), PHONE, async (page) => {
     await page.getByRole("button", { name: "Stop all video" }).click();

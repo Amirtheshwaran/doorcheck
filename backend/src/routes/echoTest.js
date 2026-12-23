@@ -52,6 +52,7 @@ const SCENARIOS = {
     snoozeUntil: null,
   }),
   paused: () => ({ windows: [], snoozeUntil: Date.now() + 60 * 60 * 1000 }),
+  noPlan: () => ({ windows: [], snoozeUntil: null, planRequired: true }), // plan.js
 };
 
 export function echoTestRouter({ clientId, clientSecret }) {

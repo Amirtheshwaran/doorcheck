@@ -1,5 +1,5 @@
-import { findClaimedTokensByAccountId, deletePlan, isWebhookSeen, markWebhookSeen, savePlan } from "./db.js";
-import { listSubscriptions, withRingToken, RelinkRequiredError } from "./ringClient.js";
+import { findClaimedTokensByAccountId, isWebhookSeen, markWebhookSeen } from "./db.js";
+import { planChanged } from "./plan.js";
 import { handleMotion, handlePress } from "./visitFlow.js";
 import { createLogger } from "./logger.js";
 
@@ -33,33 +33,18 @@ export async function handleQueuedEvent(payload, config) {
     return;
   }
 
-  for (const { userId } of customers) {
-    if (type === "button_press") await handlePress(userId, payload);
-    if (type === "motion_detected") await handleMotion(userId, payload);
-    if (type.startsWith("subscription_")) await refreshPlan(userId, config);
-    // Everything else is only logged for now.
-  }
+  // Together, so one household never waits for another's.
+  const results = await Promise.allSettled(
+    customers.map(async ({ userId }) => {
+      if (type === "button_press") await handlePress(userId, payload, Date.now(), config);
+      if (type === "motion_detected") await handleMotion(userId, payload);
+      if (type.startsWith("subscription_")) await planChanged(userId, config);
+      // Everything else is only logged for now.
+    })
+  );
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
 
   if (requestId) await markWebhookSeen(requestId);
   log.info("event handled", { type });
-}
-
-/**
- * Save the customer's current plan. The event is only a prompt to ask Ring:
- * events can arrive late or out of order, and another subscription may still
- * cover the customer when one ends.
- *
- * If Ring can't be asked, the old plan is deleted, because it may now be wrong.
- * No saved plan means "ask Ring".
- */
-async function refreshPlan(userId, { clientId, clientSecret }) {
-  try {
-    const subscriptions = await withRingToken(userId, clientId, clientSecret, listSubscriptions);
-    const saved = await savePlan(userId, subscriptions);
-    if (!saved) log.info("plan not saved, customer removed DoorCheck");
-  } catch (err) {
-    await deletePlan(userId);
-    if (!(err instanceof RelinkRequiredError)) throw err;
-    log.warn("plan cleared, customer has to link again");
-  }
 }

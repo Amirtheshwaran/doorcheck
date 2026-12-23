@@ -672,8 +672,11 @@ button.ghost {
 .not-ready { display: none; }
 
 @page { size: letter; margin: 0.5in; }
+/* On every signed-in page while there's no plan */
+.plan-banner p { margin: 0; padding: 14px max(20px, 50% - 35ch); border-bottom: 2px solid #fbbf24; background: var(--panel); font-size: 18px; }
+
 @media print {
-  .topbar, .site-links, .no-print { display: none !important; }
+  .plan-banner, .topbar, .site-links, .no-print { display: none !important; }
   body { background: #fff; }
   main, .center { display: block; padding: 0; }
   .door-card { zoom: 1 !important; }

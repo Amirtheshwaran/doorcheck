@@ -1,3 +1,4 @@
+import { retrySoon } from "./src/eventQueue.js";
 import { handleQueuedEvent } from "./src/eventWorker.js";
 import { loadSecrets } from "./src/secrets.js";
 
@@ -11,6 +12,11 @@ const config = {
 
 export async function handler({ Records }) {
   for (const record of Records) {
-    await handleQueuedEvent(JSON.parse(record.body), config);
+    try {
+      await handleQueuedEvent(JSON.parse(record.body), config);
+    } catch (err) {
+      await retrySoon(record.receiptHandle).catch(() => {}); // then it's tried again later
+      throw err;
+    }
   }
 }

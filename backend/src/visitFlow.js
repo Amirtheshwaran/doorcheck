@@ -4,6 +4,7 @@ import { classifyRing } from "./doorcheck/schedule.js";
 import { watchesDoorbell } from "./doorcheck/household.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
+import { checkPauseForRing } from "./plan.js";
 import { claimPhoto, requestPhoto } from "./snapshot.js";
 import { RETRY_AFTER_MS, deliver, hasUnsent, messageFields } from "./notifier.js";
 import {
@@ -108,8 +109,12 @@ function readEvent(payload, now) {
   };
 }
 
-/** A doorbell press: join the open visit or start a new one. Safe to repeat. */
-export async function handlePress(householdId, payload, now = Date.now()) {
+/**
+ * A doorbell press: join the open visit or start a new one. Safe to repeat.
+ * Without a plan (plan.js) it starts nothing, but a visit that's already open
+ * goes on to its end.
+ */
+export async function handlePress(householdId, payload, now = Date.now(), config = {}) {
   const household = await getHousehold(householdId);
   if (!household) {
     log.info("press ignored, household not set up");
@@ -134,11 +139,25 @@ export async function handlePress(householdId, payload, now = Date.now()) {
     // It may have closed in the meantime. Then this press starts a new visit.
     if (!visit?.events.includes(eventHash)) visit = null;
   }
-  visit ??= await createVisit(
-    claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, now }), ringAt, now)
-  );
-  if (!visit) return; // household deleted a moment ago
+  if (visit) return runVisit(visit, household, ringAt, now);
 
+  const plan = await checkPauseForRing(household, config);
+  try {
+    if (plan.paused) {
+      log.info("press ignored, no plan");
+      return;
+    }
+    visit = await createVisit(
+      claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, now }), ringAt, now)
+    );
+    if (visit) await runVisit(visit, household, ringAt, now); // or the household was deleted a moment ago
+  } finally {
+    await plan.finish();
+  }
+}
+
+/** Send what a press set off, get its photo, and keep the visit's timer running. */
+async function runVisit(visit, household, ringAt, now) {
   const photoRequested = requestPhoto(visit, ringAt); // alongside the alerts
   try {
     visit = await deliver(visit, household, now);
