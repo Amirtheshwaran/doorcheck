@@ -704,6 +704,7 @@ main > h2 { margin: 0 0 14px; }
 .step-mark.done { border-color: #15803d; background: #15803d; color: #fff; }
 .today li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
 .today li span:first-child { flex: 0 0 84px; color: #a5aebc; }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .card h3 { margin: 24px 0 6px; font-size: 20px; }
 .plain-list { margin: 0; padding-left: 24px; line-height: 1.5; }
 .plain-list li { padding: 4px 0; }

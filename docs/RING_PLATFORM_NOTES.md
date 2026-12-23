@@ -149,6 +149,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - At most one routine email or text per day; critical alerts are exempt. Let users "opt down," not just opt out.
 - WCAG 2.2 AA.
 - Listing: plain benefit-first description, screenshots of onboarding, device dashboard, and notifications; short setup video; privacy and deletion policy links; support contact.
+- Listing limits (read 2026-12-23): name 50 characters, short description 125, detailed description 500, latest release 300, features 400, requirements 500, developer info 400. Icon, main image, and 1 to 5 more images are 1024x1024 PNG or JPEG, at most 2 MB each. The video is optional: MP4, up to 30 seconds, at least 720p, at most 5 MB, with the Ring Appstore badge in its first and last frames.
 
 ## Content policy and program rules that matter here
 

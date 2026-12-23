@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "listing": "node scripts/listing.mjs",
     "test:accessibility": "node --test --test-timeout=300000 test/accessibility.test.js"
   },
   "devDependencies": {

@@ -198,7 +198,7 @@ Status: in progress
 - Acceptance: a deletion test proves no household data remains (tables, S3, logs scrubbed of personal data).
 
 ### DC-034 Listing assets
-Status: todo
+Status: in progress. The text and images are in `docs/listing`, and `npm run listing` checks the lengths and makes the images again. Still to do: the setup video, the category and device choices in the portal, and the production links (DC-036).
 - Name, benefit-first description, screenshots (onboarding, dashboard, alert), setup video, support contact.
 - Acceptance: matches Ring's UX guide listing list and Marketing Guidelines.
 
