@@ -3,6 +3,7 @@
 
 export * from "./time.js";
 export * from "./household.js";
+export * from "./family.js";
 export * from "./schedule.js";
 export * from "./messages.js";
 export * from "./visitLinks.js";

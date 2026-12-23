@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { setTimeout } from "timers/promises";
 import {
   DeleteCommand,
   GetCommand,
@@ -86,9 +87,10 @@ async function writeHousehold(household, condition) {
     );
     return item;
   } catch (err) {
-    const [link, deletion, saved] = (err.CancellationReasons || []).map((r) => r.Code);
-    if ([link, deletion].includes("ConditionalCheckFailed")) return "not_linked";
-    if (saved === "ConditionalCheckFailed" || saved === "TransactionConflict") return "changed";
+    const reasons = (err.CancellationReasons || []).map((r) => r.Code);
+    if (reasons.slice(0, 2).includes("ConditionalCheckFailed")) return "not_linked";
+    // A conflict means another save was touching the same records.
+    if (reasons[2] === "ConditionalCheckFailed" || reasons.includes("TransactionConflict")) return "changed";
     throw err;
   }
 }
@@ -103,15 +105,19 @@ export async function putHousehold(household) {
 /**
  * Change a household with a pure function, which gets the saved one or null.
  * It runs again if someone else saved in between, so two people editing
- * different things don't undo each other. Returns the saved household, or null
- * if the account isn't linked.
+ * different things don't undo each other. Return the same object from `change`
+ * to leave it as it is, or throw to give up. Returns the saved household, or
+ * null if the account isn't linked.
  */
 export async function updateHousehold(householdId, change) {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const current = await getHousehold(householdId);
-    const saved = await writeHousehold(change(current), unchangedSince(current));
+    const next = change(current);
+    if (next === current) return current;
+    const saved = await writeHousehold(next, unchangedSince(current));
     if (saved === "not_linked") return null;
     if (saved !== "changed") return saved;
+    await setTimeout(Math.random() * 50 * (attempt + 1)); // so two savers don't keep colliding
   }
   throw new Error("Household kept changing; try again");
 }

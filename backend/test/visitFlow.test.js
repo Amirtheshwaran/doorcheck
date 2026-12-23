@@ -1254,7 +1254,7 @@ test("a new account sets up a household, and the next press alerts its owner", a
   const { household: saved } = await (await household()).json();
   assert.deepEqual(saved.parent, { name: "Rose", nickname: "Mom", phone: "+12025550143", channel: "alexa" });
   assert.deepEqual(saved.doorbells, [{ id: DOORBELL, name: "Front Door" }]);
-  assert.deepEqual(saved.you, { name: "Priya", pronoun: "she", email: "priya@example.com" });
+  assert.deepEqual(saved.you, { name: "Priya", pronoun: "she", email: "priya@example.com", emailAlerts: true });
   assert.equal((await setUp("GET", { token: saved.notifyLink.match(/t=(\S+)/)[1] })).status, 200);
 
   await press();
@@ -1361,4 +1361,205 @@ test("setup replaces the made-up family", async () => {
   await household("PUT", SETUP);
   const saved = await getHousehold(HOME);
   assert.deepEqual([saved.test, saved.hasEcho, saved.members.map((m) => m.id)], [undefined, false, ["owner"]]);
+});
+
+const OWNER = { id: "owner", name: "Priya", pronoun: "she", order: 1, email: "priya@example.com", expectedAlerts: false };
+const tokenIn = (link) => link.match(/t=(\S+)/)[1];
+
+/** Call the family API: as the signed-in owner, or with a link's token header. */
+async function ask(method, path, body, headers = { Cookie: `${SESSION_COOKIE}=${signSession(HOME)}` }) {
+  const res = await fetch(url + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...headers },
+    body: body && JSON.stringify(body),
+  });
+  return { status: res.status, ...(await res.json()) };
+}
+const asInvited = (link) => ({ "X-Invite-Token": tokenIn(link) });
+const asMember = (link) => ({ "X-Member-Token": tokenIn(link) });
+const emailedTo = () => emails.map((e) => e.to);
+
+test("someone invited by email joins with it, and is alerted next in line", async () => {
+  await family({ members: [OWNER] });
+  const created = await ask("POST", "/api/family/invites", { name: "Leo", email: "leo@example.com" });
+  assert.deepEqual([created.status, created.invited.emailed, created.members.length], [201, true, 1]);
+  assert.equal(emails[0].to, "leo@example.com");
+  assert.equal(emails[0].subject, "You're invited to DoorCheck");
+  assert.match(emails[0].text, /^Priya wants you to get an alert when someone rings Rose's doorbell/);
+
+  // Nobody waits for an answer from someone who hasn't joined.
+  await press();
+  assert.deepEqual((await latest()).schedule, [{ memberId: "owner", afterMs: 0 }]);
+
+  const link = emails[0].text;
+  const invited = await ask("GET", "/api/invite", undefined, asInvited(link));
+  assert.deepEqual(invited, { status: 200, name: "Leo", email: "leo@example.com", invitedBy: "Priya", parent: "Rose" });
+  const joined = await ask("POST", "/api/invite", { name: "Leonard", pronoun: "he", email: "leo@example.com" }, asInvited(link));
+  assert.deepEqual([joined.status, joined.confirmationSent], [201, null]);
+  assert.equal((await ask("POST", "/api/invite", { name: "Eve", pronoun: "she" }, asInvited(link))).error, "invite_used");
+  assert.equal((await ask("GET", "/api/invite", undefined, asInvited(link))).status, 404);
+
+  const { members, invites } = await ask("GET", "/api/family");
+  assert.deepEqual(members.map((m) => [m.name, m.email, m.devices]), [["Priya", "priya@example.com", 0], ["Leonard", "leo@example.com", 0]]);
+  assert.deepEqual(invites, []);
+  assert.equal((await setUp("GET", { token: tokenIn(joined.link) })).status, 200);
+
+  emails = [];
+  await press(NOON + 20 * MINUTE, "press-2");
+  await runTimer(NOON + 21 * MINUTE);
+  assert.deepEqual(emailedTo(), ["priya@example.com", "leo@example.com"]);
+});
+
+test("a typed email gets no alerts until it's confirmed", async () => {
+  await family({ members: [OWNER], alertEveryone: true });
+  const { invites, invited } = await ask("POST", "/api/family/invites", { name: "Leo" });
+  assert.deepEqual([invited.emailed, emails.length], [false, 0]);
+  const shown = await ask("GET", "/api/invite", undefined, asInvited(invites[0].link));
+  assert.equal(shown.email, null);
+  const joined = await ask("POST", "/api/invite", { name: "Leo", pronoun: "he", email: "leo@example.com" }, asInvited(invites[0].link));
+  assert.equal(joined.confirmationSent, true);
+  assert.deepEqual(emailedTo(), ["leo@example.com"]);
+  const confirm = { "X-Confirm-Token": tokenIn(emails[0].text) };
+
+  await press();
+  assert.deepEqual(emailedTo(), ["leo@example.com", "priya@example.com"]);
+
+  assert.deepEqual(await ask("POST", "/api/confirm-email", {}, confirm), { status: 200, parent: "Rose" });
+  assert.equal((await ask("POST", "/api/confirm-email", {}, confirm)).status, 200);
+  emails = [];
+  await press(NOON + 20 * MINUTE, "press-2");
+  assert.deepEqual(emailedTo().sort(), ["leo@example.com", "priya@example.com"]);
+});
+
+test("the copied link of an emailed invitation doesn't prove the address", async () => {
+  await family({ members: [OWNER] });
+  const { invites } = await ask("POST", "/api/family/invites", { name: "Leo", email: "leo@example.com" });
+  const headers = asInvited(invites[0].link);
+  assert.equal((await ask("GET", "/api/invite", undefined, headers)).email, null);
+  await ask("POST", "/api/invite", { name: "Leo", pronoun: "he", email: "leo@example.com" }, headers);
+  const { members } = await ask("GET", "/api/family");
+  assert.deepEqual([members[1].email, members[1].pendingEmail], [null, "leo@example.com"]);
+});
+
+test("a new order and alerting everyone apply from the next visit", async () => {
+  await press();
+  const saved = await ask("PUT", "/api/family", { order: ["leo", "maya"], alertEveryone: true });
+  assert.deepEqual([saved.members.map((m) => m.id), saved.alertEveryone], [["leo", "maya"], true]);
+  await runTimer(NOON + MINUTE);
+  assert.deepEqual(story(await latest()), ["0 parent VISITOR", "0 maya FAMILY_ALERT", "60 leo FAMILY_ALERT"]);
+
+  await press(NOON + 20 * MINUTE, "press-2");
+  assert.deepEqual(story(await latest()), ["0 parent VISITOR", "0 leo FAMILY_ALERT", "0 maya FAMILY_ALERT"]);
+
+  await ask("PUT", "/api/family", { alertEveryone: false });
+  await press(NOON + 40 * MINUTE, "press-3");
+  assert.deepEqual(story(await latest()), ["0 parent VISITOR", "0 leo FAMILY_ALERT"]);
+});
+
+test("members and the owner can change what a member gets", async () => {
+  const leo = { id: "leo", name: "Leo", pronoun: "he", order: 2, email: "leo@example.com" };
+  await family({ members: [OWNER, leo], alertEveryone: true });
+  const { members } = await ask("GET", "/api/family");
+  const mine = await ask("PUT", "/api/member/settings", { emailAlerts: false }, asMember(members[1].link));
+  assert.deepEqual(mine, {
+    status: 200,
+    email: "leo@example.com",
+    pendingEmail: null,
+    emailAlerts: false,
+    expectedAlerts: false,
+    ownEmail: true,
+  });
+  await press();
+  assert.deepEqual(emailedTo(), ["priya@example.com"]);
+
+  await ask("PUT", "/api/family/members/leo", { emailAlerts: true, expectedAlerts: true });
+  const setup = await setUp("GET", { token: tokenIn(members[1].link) });
+  assert.deepEqual((await setup.json()).settings, {
+    email: "leo@example.com",
+    pendingEmail: null,
+    emailAlerts: true,
+    expectedAlerts: true,
+    ownEmail: true,
+  });
+  const change = await ask("POST", "/api/member/email", { email: "new@example.com" }, asMember(members[1].link));
+  assert.deepEqual([change.email, change.pendingEmail, change.confirmationSent], ["leo@example.com", "new@example.com", true]);
+  // Typing the confirmed address again only turns it back on.
+  emails = [];
+  await ask("PUT", "/api/member/settings", { emailAlerts: false }, asMember(members[1].link));
+  const same = await ask("POST", "/api/member/email", { email: "LEO@example.com" }, asMember(members[1].link));
+  assert.deepEqual([same.emailAlerts, same.pendingEmail, same.confirmationSent, emails.length], [true, null, null, 0]);
+  const owner = await ask("POST", "/api/member/email", { email: "x@example.com" }, asMember(members[0].link));
+  assert.equal(owner.error, "ring_email");
+});
+
+test("the family API refuses bad requests and links", async () => {
+  await family({ members: [OWNER] });
+  const invite = (body) => ask("POST", "/api/family/invites", body);
+  for (const body of [{}, { name: " " }, { name: "x".repeat(41) }, { name: { a: 1 } }]) {
+    assert.deepEqual([(await invite(body)).status, (await invite(body)).error], [400, "invalid_name"]);
+  }
+  for (const email of ["leo", "a@b,c@d", "a@b\nBcc: c@d", 5, ["a@b.c"]]) {
+    assert.equal((await invite({ name: "Leo", email })).error, "invalid_email");
+  }
+  for (const body of [{}, { order: "owner" }, { alertEveryone: "yes" }]) {
+    assert.equal((await ask("PUT", "/api/family", body)).status, 400);
+  }
+  assert.equal((await ask("PUT", "/api/family", { order: [] })).status, 409);
+  assert.equal((await ask("PUT", "/api/family/members/owner", { email: "x@example.com" })).status, 400);
+  assert.equal((await ask("PUT", "/api/family/members/nobody", { emailAlerts: true })).status, 404);
+
+  const { invites } = await invite({ name: "Leo" });
+  const headers = asInvited(invites[0].link);
+  assert.equal((await ask("POST", "/api/invite", { name: "Leo", pronoun: "it" }, headers)).status, 400);
+  assert.equal((await ask("DELETE", `/api/family/invites/${invites[0].id}`)).invites.length, 0);
+  assert.equal((await ask("DELETE", `/api/family/invites/${invites[0].id}`)).error, "invite_used");
+  assert.equal((await ask("POST", "/api/invite", { name: "Leo", pronoun: "he" }, headers)).status, 404);
+  assert.equal((await ask("GET", "/api/invite", undefined, {})).status, 401);
+  assert.equal((await ask("PUT", "/api/member/settings", { emailAlerts: true }, {})).status, 401);
+  assert.equal((await ask("POST", "/api/confirm-email", {}, {})).status, 401);
+  for (const [method, path] of [["GET", "/api/family"], ["PUT", "/api/family"], ["POST", "/api/family/invites"]]) {
+    assert.equal((await ask(method, path, method === "GET" ? undefined : {}, {})).status, 401);
+  }
+
+  emailDown = true;
+  const unsent = await invite({ name: "Leo", email: "leo@example.com" });
+  assert.deepEqual([unsent.status, unsent.invited.emailed, unsent.invites.length], [201, false, 1]);
+  for (const line of logs) assert.ok(!/Leo|Priya|Rose|example\.com|t=/.test(line), line);
+
+  items.delete(`USER#${HOME} TOKEN`);
+  assert.equal((await invite({ name: "Leo" })).error, "relink_required");
+  items.delete(`HH#${HOME} META`);
+  assert.equal((await ask("GET", "/api/family")).error, "not_set_up");
+  assert.equal((await invite({ name: "Leo" })).error, "not_set_up");
+  assert.equal(await getHousehold(HOME), null);
+});
+
+test("editing setup keeps invitations and the alert order", async () => {
+  await family({ members: [OWNER, { id: "leo", name: "Leo", pronoun: "he", order: 2 }] });
+  await ask("PUT", "/api/family", { order: ["leo", "owner"] });
+  await ask("POST", "/api/family/invites", { name: "Sam" });
+  shareDevices(ringDevice(DOORBELL, "Front Door"));
+  assert.equal((await household("PUT", SETUP)).status, 200);
+  const { members, invites } = await ask("GET", "/api/family");
+  assert.deepEqual([members.map((m) => m.id), invites[0].name], [["leo", "owner"], "Sam"]);
+});
+
+test("a save that collides with another one is tried again", async () => {
+  await family({ members: [OWNER] });
+  const send = DynamoDBDocumentClient.prototype.send;
+  let collisions = 2;
+  const colliding = mock.method(DynamoDBDocumentClient.prototype, "send", async (command) => {
+    if (command.constructor.name === "TransactWriteCommand" && collisions-- > 0) {
+      throw Object.assign(new Error("cancelled"), {
+        CancellationReasons: [{ Code: "TransactionConflict" }, { Code: "None" }, { Code: "None" }],
+      });
+    }
+    return fakeDynamo(command);
+  });
+  try {
+    assert.equal((await ask("POST", "/api/family/invites", { name: "Leo" })).status, 201);
+  } finally {
+    colliding.mock.restore();
+    if (DynamoDBDocumentClient.prototype.send !== send) mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
+  }
 });

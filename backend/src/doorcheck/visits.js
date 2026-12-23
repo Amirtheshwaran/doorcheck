@@ -12,6 +12,7 @@
  *     status: "expected" | "unexpected" | "snoozed",
  *     late, windowLabel,
  *     firstRingAt, lastRingAt, rings,
+ *     schedule: who to alert and when, fixed when the visit starts,
  *     alerted: [memberId], noAnswerSentAt, decision: { value, memberId, at } | null,
  *     closedAt
  *   }
@@ -70,6 +71,16 @@ export function alertSchedule(members, { alertEveryone = false } = {}) {
 }
 
 /**
+ * The visit's own schedule, so changing the order or the "alert everyone"
+ * setting applies from the next visit. Visits saved before schedules use the
+ * current order. People who have left the family are skipped.
+ */
+function scheduleOf(visit, members, settings) {
+  const schedule = visit.schedule ?? alertSchedule(members, settings);
+  return schedule.filter(({ memberId }) => members.some((m) => m.id === memberId));
+}
+
+/**
  * Everything that should have happened by `now` and hasn't yet:
  *   { type: "ALERT_MEMBER", memberId }   push + email to that member
  *   { type: "NO_ANSWER" }                parent hears NO_ANSWER, family gets FAMILY_NO_ANSWER
@@ -82,7 +93,7 @@ export function dueActions(visit, members, settings, now) {
   const actions = [];
 
   if (visit.status === "unexpected" && visit.decision == null) {
-    for (const { memberId, afterMs } of alertSchedule(members, settings)) {
+    for (const { memberId, afterMs } of scheduleOf(visit, members, settings)) {
       if (!visit.alerted.includes(memberId) && now >= visit.firstRingAt + afterMs) {
         actions.push({ type: "ALERT_MEMBER", memberId });
       }
@@ -101,7 +112,7 @@ export function nextDueAt(visit, members, settings) {
   if (visit.closedAt != null) return null;
   const times = [visit.lastRingAt + CLOSE_AFTER_LAST_RING_MS];
   if (visit.status === "unexpected" && visit.decision == null) {
-    for (const { memberId, afterMs } of alertSchedule(members, settings)) {
+    for (const { memberId, afterMs } of scheduleOf(visit, members, settings)) {
       if (!visit.alerted.includes(memberId)) times.push(visit.firstRingAt + afterMs);
     }
     if (visit.noAnswerSentAt == null) times.push(visit.firstRingAt + NO_ANSWER_AFTER_MS);

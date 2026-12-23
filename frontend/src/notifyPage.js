@@ -1,4 +1,5 @@
 import { fetchNotificationSetup, turnOffNotifications, turnOnNotifications } from "./api.js";
+import { renderAlertSettings } from "./alertSettings.js";
 import { escapeHtml } from "./html.js";
 
 // iPads say they are Macs, but Macs have no touch screen.
@@ -16,7 +17,7 @@ const isApplePhone =
 export function renderNotifyPage(app, token, { back = false } = {}) {
   app.innerHTML = `
     <header class="topbar"><h1>DoorCheck</h1>${back ? `<a href="#/">Dashboard</a>` : ""}</header>
-    <main class="center"><div class="card visit">
+    <main class="center stack"><div class="card visit">
       <div id="setup" aria-live="polite"><p>Loading…</p></div>
       <div id="setupButtons" class="answers" hidden>
         <button type="button" id="turnOn">Turn on notifications</button>
@@ -24,7 +25,8 @@ export function renderNotifyPage(app, token, { back = false } = {}) {
       </div>
       <p id="setupStatus" role="status"></p>
       <p id="setupError" class="error" role="alert"></p>
-    </div></main>`;
+    </div>
+    <section id="settings" class="card setup" hidden></section></main>`;
 
   const $ = (id) => app.querySelector(`#${id}`);
   let stopped = false;
@@ -53,6 +55,7 @@ export function renderNotifyPage(app, token, { back = false } = {}) {
       return;
     }
     if (stopped) return;
+    renderAlertSettings($("settings"), token, info.settings);
 
     if (supported) {
       const working = Notification.permission === "granted" && usesKey(subscription, info.publicKey);

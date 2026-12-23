@@ -66,8 +66,15 @@ Status: done on staging (`doorcheck/household.js`, `routes/household.js`, `setup
 - Acceptance: a new linked account can finish setup; non-doorbell and E2EE devices get clear explanations.
 
 ### DC-011 Family circle
-Status: todo
-- Invite by email or share link, accept flow, pronoun, escalation order, channels, "alert everyone at once."
+Status: in progress (`doorcheck/family.js`, `routes/family.js`, `familyPage.js`, `joinPage.js`)
+- [x] Invite by email or share link. Links last 7 days and work once. Open invitations count toward the 5 people.
+- [x] Accept flow with name, pronoun, and an optional email. A typed email gets alerts only after it's confirmed (D-029).
+- [x] Alert order and "alert everyone at once". Each visit keeps the order it started with.
+- [x] Email and expected-visitor alerts per member, changed by the member or the owner. Notifications are turned on per device.
+- [ ] Remove a member, or leave. It deletes their contact details, so it needs a plan first.
+- [ ] Tell the owner when someone joins.
+- [ ] When a second person joins, the Alexa routine phrases change to "your family" (DC-021 has to ask the owner to update them).
+- [ ] Try joining on a real iPhone, including the Home Screen icon.
 - Acceptance: up to 5 members; order changes apply to the next visit.
 
 ### DC-012 Visitor windows

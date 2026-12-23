@@ -63,6 +63,7 @@ Within 5 seconds of the webhook, in parallel:
 
 Decision rules:
 
+- A visit keeps the alert order and settings it started with. Changes apply to the next visit.
 - First member to tap wins. Choices: `OK_TO_OPEN`, `DONT_OPEN`.
 - Relay to the parent through Alexa: OK or DONT_OPEN. With no Echo, the visit page asks the member who answered to call {Parent}.
 - Tell the other members with FAMILY_ANSWERED.
@@ -116,6 +117,13 @@ Notifications leave out `{link}`, because tapping them opens it. Titles, also us
 | FAMILY_NO_ANSWER | {Parent} is still waiting |
 
 An alert that can't be delivered within 5 minutes is dropped. Once someone answers, alerts that haven't gone out are dropped too, so the answer is always the last thing on the phone.
+
+**Emails about joining** go to addresses that aren't confirmed yet, so they use `{Member}` and `{Parent}` only if they look like plain names. Otherwise they say "Someone in your family" and "your relative".
+
+| Subject | Text |
+| --- | --- |
+| You're invited to DoorCheck | {Member} wants you to get an alert when someone rings {Parent}'s doorbell, so you can say if it's OK to open. Join here: {link} The link works for 7 days. If you weren't expecting this, ignore this email. |
+| Confirm your email for DoorCheck | Open this link to get an email when someone rings {Parent}'s doorbell: {link} The link works for 7 days. If you didn't ask for this, ignore this email. |
 
 ### 4.6 Expected visitor windows
 

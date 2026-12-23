@@ -15,6 +15,7 @@ import crypto from "crypto";
 
 export const VISIT_LINK_TTL_MS = 30 * 60 * 1000;
 export const MEMBER_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const MIN_KEY_BYTES = 32;
 const DERIVED_KEY_LABEL = "doorcheck-visit-link-key-v1";
@@ -94,6 +95,36 @@ export function readMemberToken(token, key, now = Date.now()) {
   const data = open(token, key, now);
   if (typeof data?.h !== "string" || typeof data.m !== "string") return null;
   return { householdId: data.h, memberId: data.m, expiresAt: data.e };
+}
+
+/**
+ * Create a token to join a family. `emailed` marks the copy we send to the
+ * invited address, so using it proves the address is theirs.
+ */
+export function createInviteToken({ householdId, inviteId, emailed, expiresAt }, key) {
+  return seal({ h: householdId, i: inviteId, s: emailed ? "email" : "link", e: expiresAt }, key);
+}
+
+/** Check an invite token. Returns { householdId, inviteId, emailed } or null. */
+export function readInviteToken(token, key, now = Date.now()) {
+  const data = open(token, key, now);
+  if (typeof data?.h !== "string" || typeof data.i !== "string") return null;
+  return { householdId: data.h, inviteId: data.i, emailed: data.s === "email" };
+}
+
+/**
+ * Create a token that confirms a member's email address. The member is `p`, not
+ * `m`, so whoever gets this email can't use it to change the member's settings.
+ */
+export function createConfirmToken({ householdId, memberId, code, expiresAt }, key) {
+  return seal({ h: householdId, p: memberId, c: code, e: expiresAt }, key);
+}
+
+/** Check a confirmation token. Returns { householdId, memberId, code } or null. */
+export function readConfirmToken(token, key, now = Date.now()) {
+  const data = open(token, key, now);
+  if (typeof data?.h !== "string" || typeof data.p !== "string" || typeof data.c !== "string") return null;
+  return { householdId: data.h, memberId: data.p, code: data.c };
 }
 
 /**

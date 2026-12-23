@@ -176,6 +176,35 @@ async function notifications(method, token, body, headers) {
   return res.json();
 }
 
+// Send JSON and return the JSON answer, or throw the server's error.
+async function sendJson(method, path, body, headers) {
+  const res = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json", ...headers },
+    ...withCreds,
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw await apiError(res, "request_failed");
+  return res.json();
+}
+
+// The account owner's family page. Each returns the whole family.
+export const fetchFamily = () => sendJson("GET", "/api/family");
+export const saveFamily = (changes) => sendJson("PUT", "/api/family", changes);
+export const saveMember = (id, settings) =>
+  sendJson("PUT", `/api/family/members/${encodeURIComponent(id)}`, settings);
+export const inviteMember = (person) => sendJson("POST", "/api/family/invites", person);
+export const cancelInvite = (id) => sendJson("DELETE", `/api/family/invites/${encodeURIComponent(id)}`);
+
+// Behind signed links, without signing in.
+export const fetchInvite = (token) => sendJson("GET", "/api/invite", undefined, { "X-Invite-Token": token });
+export const joinFamily = (token, person) => sendJson("POST", "/api/invite", person, { "X-Invite-Token": token });
+export const confirmEmail = (token) => sendJson("POST", "/api/confirm-email", {}, { "X-Confirm-Token": token });
+export const saveMySettings = (token, settings) =>
+  sendJson("PUT", "/api/member/settings", settings, { "X-Member-Token": token });
+export const saveMyEmail = (token, email) =>
+  sendJson("POST", "/api/member/email", { email }, { "X-Member-Token": token });
+
 // Staging only: the pretend Echo page (echoTestPage.js).
 export async function fetchEchoMessages() {
   const res = await fetch("/api/test/echo", withCreds);

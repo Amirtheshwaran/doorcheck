@@ -32,6 +32,17 @@ export function toPhone(value) {
   return /^[2-9]\d{2}[2-9]\d{6}$/.test(local) ? `+1${local}` : null;
 }
 
+/** A plausible single address, with nothing that could add a second one. */
+export const isEmail = (value) =>
+  typeof value === "string" && /^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}$/.test(value);
+
+/** Tidy a name. `problem` is "required" or "too_long", or null if it's fine. */
+export function readName(value) {
+  const name = typeof value === "string" ? value.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
+  const problem = !name ? "required" : name.length > MAX_NAME_LENGTH ? "too_long" : null;
+  return { name: name || null, problem };
+}
+
 /** What the family calls the parent in every message. */
 export const parentName = (household) => household.parent.nickname || household.parent.name;
 
@@ -46,10 +57,9 @@ export function readSetup(body) {
   const errors = {};
 
   const name = (value, field, { optional = false } = {}) => {
-    const clean = typeof value === "string" ? value.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
-    if (!clean && !optional) errors[field] = "required";
-    else if (clean.length > MAX_NAME_LENGTH) errors[field] = "too_long";
-    return clean || null;
+    const { name, problem } = readName(value);
+    if (problem && !(optional && problem === "required")) errors[field] = problem;
+    return name;
   };
   const choice = (value, options, field) => {
     if (!options.includes(value)) errors[field] = "required";
