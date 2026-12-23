@@ -170,7 +170,7 @@ function visitHtml(visit) {
     if (!visit.parentHears && visit.answer.byYou) lines.push(`<p>Call ${parent} now to pass this on.</p>`);
   } else if (visit.closed) {
     lines.push(`<p class="answered">This visit has ended. Call ${parent} if you're worried.</p>`);
-  } else if (!visit.parentHears) {
+  } else if (!visit.parentHears && !visit.windowLabel) {
     lines.push(`<p>${parent} hasn't been told to wait. Call them now.</p>`);
   }
   return lines.join("");

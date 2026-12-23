@@ -118,7 +118,7 @@ export function familyMessage(key, fields = {}) {
       return `${required(member, "member")} answered the ${time()} ring: ${label}.`;
     }
     case "FAMILY_NO_ANSWER":
-      return `Nobody has answered for ${required(parent, "parent")} yet. ${required(link, "link")}`;
+      return `Nobody has answered for ${required(parent, "parent")} yet.${callNow()} ${required(link, "link")}`;
     default:
       throw new Error(`unknown family message: ${key}`);
   }
@@ -136,7 +136,7 @@ export function alertTitle(key, { parent } = {}) {
     case "FAMILY_ANSWERED":
       return `${possessive(parent)} door`;
     case "FAMILY_NO_ANSWER":
-      return `${parent} is still waiting`;
+      return `No answer yet for ${possessive(parent)} door`;
     default:
       throw new Error(`unknown family message: ${key}`);
   }

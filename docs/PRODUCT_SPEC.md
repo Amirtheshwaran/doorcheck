@@ -6,9 +6,10 @@ v1 scope is locked for certification submission on Feb 1, 2027. Any change needs
 
 When someone rings an older adult's Ring Video Doorbell and nobody is expected, DoorCheck:
 
-1. Tells the parent to wait, through an Alexa announcement on their Echo.
-2. Sends the family a snapshot, a live view link, and two choices: OK to open or Don't open.
-3. Relays the family's answer back to the parent.
+1. Alerts the family, with a snapshot, a live view link, and two choices: OK to open or Don't open.
+2. Asks whoever answers to call the parent, and tells the rest of the family it's handled.
+
+Alexa announcements aren't in v1 (D-032). Rules below that mention Alexa or an Echo apply only once a home has one connected, which v1 never does.
 
 DoorCheck is a second check before the door opens. It is not a security system, alarm, or emergency service, and it never identifies visitors.
 
@@ -16,7 +17,7 @@ DoorCheck is a second check before the door opens. It is not a security system, 
 
 | Role | Who | Uses DoorCheck through |
 | --- | --- | --- |
-| Parent | Older adult living in the home with the doorbell | Their Echo, the printed door card, and a call from family. Never needs the app. |
+| Parent | Older adult living in the home with the doorbell | The printed door card and a call from family. Never needs the app. |
 | Family member | Adult child, sibling, or caregiver. 1 to 5 per household. | Push notifications, email, the family web app |
 | Account owner | Whoever owns the Ring account at the parent's home (often a family member) | Installs DoorCheck from the Ring Appstore and links it |
 
@@ -24,7 +25,7 @@ DoorCheck is a second check before the door opens. It is not a security system, 
 
 - US Ring account with a Ring Video Doorbell (`capabilities.button_press.supported: true`) covered by a Ring Protect plan.
 - End-to-end encryption off on that doorbell (E2EE devices are invisible to the API). Setup detects this and explains it.
-- An Echo in the parent's home for spoken messages. Without one, the family still gets alerts and calls the parent themselves; setup and the listing say so plainly.
+- DoorCheck doesn't talk to the parent in v1. The family gets the alert and calls them; setup and the listing say so plainly.
 - Each family member turns on notifications. On iPhone that means iOS 16.4 or later with DoorCheck added to the Home Screen.
 - Optional: the parent's phone number, for the Call {Parent} button.
 
@@ -52,7 +53,7 @@ Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time
 - Fetch the snapshot.
 - Send the quiet note (FAMILY_EXPECTED) to members who opted in. Default: push only, no email.
 - No parent announcement.
-- The visit page still offers both buttons. If the snapshot doesn't look like the expected visitor, a "Don't open" is relayed to the parent.
+- The visit page still offers both buttons. If the snapshot doesn't look like the expected visitor, whoever answers "Don't open" is asked to call {Parent}.
 
 ### 4.4 Unexpected visits
 
@@ -108,6 +109,8 @@ Decision rules:
 
 `{time}` is home time, like "9:42 AM".
 
+In homes without an Echo, which is every home in v1, FAMILY_ALERT, FAMILY_LATE, and FAMILY_NO_ANSWER also say "{Parent} hasn't been told to wait. Call them now." before the link.
+
 Notifications leave out `{link}`, because tapping them opens it. Titles, also used as email subjects:
 
 | Key | Title |
@@ -115,7 +118,7 @@ Notifications leave out `{link}`, because tapping them opens it. Titles, also us
 | FAMILY_ALERT | Someone's at {Parent}'s door |
 | FAMILY_LATE | Late ring at {Parent}'s door |
 | FAMILY_EXPECTED, FAMILY_ANSWERED | {Parent}'s door |
-| FAMILY_NO_ANSWER | {Parent} is still waiting |
+| FAMILY_NO_ANSWER | No answer yet for {Parent}'s door |
 
 An alert that can't be delivered within 5 minutes is dropped. Once someone answers, alerts that haven't gone out are dropped too, so the answer is always the last thing on the phone.
 
@@ -138,7 +141,7 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 2. **Home:** today's visits, next expected visitor, doorbell online/offline, subscription banner.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
-5. **Parent setup:** name, nickname, phone, Echo yes/no, Alexa setup guide, door card download.
+5. **Parent setup:** name, nickname, phone, door card download.
 6. **Settings:** snapshot retention (7 or 30 days), delete all data, sign out.
 7. **Weekly report** (also emailed).
 
@@ -148,12 +151,11 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 2. Ring Appstore: the user picks the doorbell and confirms.
 3. Account link page: "Create account" with the email prefilled from Ring's Users API. Verify later; never block.
 4. Confirmation: linked doorbell by its Ring name, online status, what happens next.
-5. Parent: name, nickname, phone, time zone (prefilled from the device's state), Echo yes/no.
+5. Parent: name, nickname, phone, time zone (prefilled from the device's state).
 6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
-8. Test: "Ring the doorbell now." A TEST alert arrives; no parent announcement unless they choose to hear it.
-9. Alexa setup (can do later, but the parent hears nothing until it's done).
-10. Door card download.
+8. Test: "Ring the doorbell now." A TEST alert arrives.
+9. Door card download.
 
 ### 4.9 Weekly summary (Sunday 6:00 pm home time, email)
 
@@ -163,7 +165,7 @@ Body: rings, expected vs unexpected, decisions, median answer time, any unanswer
 
 ### 4.10 Door card (PDF, letter size, 28pt text or larger)
 
-- "Not expecting anyone? Wait for Alexa or a call from {Member}."
+- "Not expecting anyone? Don't open yet. Wait for a call from {Member}, or call them."
 - "A real bank, government office, or tech company will never send someone to collect cash or gold."
 - Family names and phone numbers.
 - "If you feel unsafe, call 911."
@@ -187,7 +189,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 - Never stored: video, face data, anything identifying a visitor.
 - Delete everything (including backups) on `app_integration_removed` or the in-app delete request.
 - Visitor photos are never used for marketing.
-- Public privacy policy, data deletion policy, abuse report link, and support contact.
+- Public pages at `/privacy` (with the data deletion policy), `/terms`, and `/support` (with the abuse report link). They open without signing in. Update `/privacy` whenever we store, share, or keep something new.
 
 ### 4.13 Accessibility
 
@@ -203,4 +205,4 @@ WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible fo
 
 ### 4.15 Not in v1
 
-Text messages, automated phone calls, contact sensor features, AI visit notes, chime tones, motion-started visits, native iOS/Android apps.
+Alexa announcements (D-032), text messages, automated phone calls, contact sensor features, AI visit notes, chime tones, motion-started visits, native iOS/Android apps.

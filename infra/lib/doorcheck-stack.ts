@@ -31,6 +31,8 @@ export interface DoorCheckStackProps extends StackProps {
   ringClientId: string;
   /** Verified SES "From" address used to send passwordless sign-in codes. */
   sesFromEmail: string;
+  /** Contact address on the public privacy, terms, and support pages. */
+  supportEmail: string;
 }
 
 /**
@@ -167,6 +169,7 @@ export class DoorCheckStack extends Stack {
         PHOTO_BUCKET: photos.bucketName,
         // Verified SES sender for passwordless sign-in code emails.
         SES_FROM_EMAIL: props.sesFromEmail,
+        SUPPORT_EMAIL: props.supportEmail,
         // The Lambda serves the SPA itself, so the frontend origin is "" (same origin).
         FRONTEND_URL: "",
       },

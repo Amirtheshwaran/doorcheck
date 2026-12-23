@@ -87,7 +87,10 @@ export function visitsRouter({ clientId, clientSecret }) {
   router.post("/api/visit/stream", express.text({ type: "application/sdp" }), async (req, res) => {
     const token = readToken(req);
     if (!token) return res.status(401).json({ error: "link_expired" });
-    if (typeof req.body !== "string" || !req.body.startsWith("v=0")) {
+    // Family members get video only (D-027). The page never asks for sound, so an
+    // offer that does wasn't made by the page.
+    const offer = typeof req.body === "string" ? req.body : "";
+    if (!offer.startsWith("v=0") || /^\s*m\s*=\s*audio/im.test(offer)) {
       return res.status(400).json({ error: "invalid_offer" });
     }
     try {
@@ -95,7 +98,7 @@ export function visitsRouter({ clientId, clientSecret }) {
       if (!found) return res.status(404).json({ error: "not_found" });
       const { visit } = found;
       if (isOver(visit, Date.now())) return res.status(409).json({ error: "visit_ended" });
-      const { answerSdp, sessionUrl } = await ring(visit, (auth) => startWhepSession(auth, visit.deviceId, req.body));
+      const { answerSdp, sessionUrl } = await ring(visit, (auth) => startWhepSession(auth, visit.deviceId, offer));
       if (sessionUrl) res.set("X-Stream-Session", whepSessionId(sessionUrl));
       log.info("live view started");
       return res.status(201).type("application/sdp").send(answerSdp);

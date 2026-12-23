@@ -936,6 +936,17 @@ const stream = (visit, { method = "POST", body = "v=0 offer", type = "applicatio
 const stopStream = (visit, session) =>
   stream(visit, { method: "DELETE", type: "application/json", body: JSON.stringify({ session }) });
 
+test("an alert link can't ask Ring for sound", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  for (const line of ["\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111", "\nm=audio 9 x 0", "\rM = AUDIO 9 x 0"]) {
+    const res = await stream(visit, { body: `v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96${line}` });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "invalid_offer" });
+  }
+  assert.equal((await stream(visit, { body: "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96" })).status, 201);
+});
+
 test("live video goes through the visit's own camera, without showing its ID", async () => {
   await press(Date.now());
   const visit = await latest();
@@ -1175,7 +1186,7 @@ test("notification setup refuses bad links and addresses that aren't push servic
   assert.deepEqual([pushes.length, (await listPushSubscriptions(HOME, "maya")).length], [0, 0]);
 });
 
-test("the pretend Echo page: made-up family, a press, and the exact words", async () => {
+test("the staging test page: made-up family, a press, and the exact words", async () => {
   const cookie = `${SESSION_COOKIE}=${signSession(HOME)}`;
   items.delete(`HH#${HOME} META`);
   assert.equal((await call("/api/test/echo")).status, 401);
@@ -1197,13 +1208,13 @@ test("the pretend Echo page: made-up family, a press, and the exact words", asyn
   await handleQueuedEvent(queued[0], {});
 
   const { messages } = await (await call("/api/test/echo", { cookie })).json();
-  assert.deepEqual(messages.map((m) => m.to), ["parent", "Maya"]);
-  assert.match(messages[0].text, /^Someone's at the door, and I wasn't told anyone was coming\./);
-  const link = messages[1].text.match(/\/#\/visit\?t=(\S+)/)[1];
+  assert.deepEqual(messages.map((m) => m.to), ["Maya"]);
+  assert.match(messages[0].text, /Rose hasn't been told to wait\. Call them now\./);
+  const link = messages[0].text.match(/\/#\/visit\?t=(\S+)/)[1];
   assert.equal((await call("/api/visit", { token: link })).status, 200);
 });
 
-test("the pretend Echo can't replace a real household and only exists on staging", async () => {
+test("the staging test page can't replace a real household and only exists on staging", async () => {
   const cookie = `${SESSION_COOKIE}=${signSession(HOME)}`;
   assert.equal((await call("/api/test/household", { cookie, body: { scenario: "paused" } })).status, 409);
   assert.equal((await getHousehold(HOME)).test, undefined);

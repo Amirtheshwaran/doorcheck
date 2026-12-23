@@ -667,3 +667,7 @@ button.ghost {
 .setup input[type="date"], .setup input[type="time"] { color-scheme: dark; }
 .setup form > button + button { margin-top: -14px; }
 #pause .answers > * { flex: 1 1 150px; width: auto; margin: 0; }
+
+/* Links under every page */
+.site-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; padding: 24px 20px; }
+.site-links a { display: inline-flex; align-items: center; min-height: 44px; color: #93c5fd; }
