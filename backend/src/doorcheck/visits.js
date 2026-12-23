@@ -68,7 +68,7 @@ export function alertSchedule(members, { alertEveryone = false } = {}) {
 
 /**
  * Everything that should have happened by `now` and hasn't yet:
- *   { type: "ALERT_MEMBER", memberId }   text + push to that member
+ *   { type: "ALERT_MEMBER", memberId }   push + email to that member
  *   { type: "NO_ANSWER" }                parent hears NO_ANSWER, family gets FAMILY_NO_ANSWER
  *   { type: "CLOSE" }                    15 minutes after the last ring
  * Escalation stops as soon as anyone answers. Expected and snoozed visits

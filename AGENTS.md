@@ -6,7 +6,7 @@ Instructions for coding agents working in this repo. The same rules apply to peo
 
 When someone rings an older adult's Ring Video Doorbell and nobody is expected, DoorCheck:
 
-1. Tells the parent to wait, through an Alexa announcement or a phone call.
+1. Tells the parent to wait, through an Alexa announcement.
 2. Sends the family a snapshot, a live view link, and two choices: OK to open or Don't open.
 3. Relays the first answer back to the parent.
 
@@ -40,7 +40,7 @@ If the spec and the code disagree, the spec wins. If the spec looks wrong, stop 
 
 ## Hard rules
 
-1. **No secrets in git, logs, or chat.** Ring Client Secret, HMAC signing key, Twilio and Alexa credentials live in a gitignored `.env` locally and in AWS Secrets Manager once DC-003 lands. `.env.example` holds names only.
+1. **No secrets in git, logs, or chat.** Ring Client Secret, HMAC signing key, web push and Alexa credentials live in a gitignored `.env` locally and in SSM Parameter Store on AWS (`npm run secrets`). `.env.example` holds names only.
 2. **Ring calls are server-to-server only.** The browser never receives Ring tokens, device IDs, account IDs, or subscription IDs.
 3. **Webhooks:** verify the HMAC-SHA256 signature on the raw body with a constant-time compare, dedupe on `meta.request_id`, and return 200 within 5 seconds. Slow work goes on a queue.
 4. **Account linking:** validate the nonce exactly as documented, never claim a token before the user is signed in, and always finish with both the claim POST and the PATCH to `completed`.
@@ -59,6 +59,7 @@ npm test                 # unit tests (backend, node:test)
 npm run dev              # backend on :3000 + dashboard on :5173 (needs .env and a deployed table)
 npm run build            # build the dashboard
 npm run typecheck:infra  # type-check the CDK app
+npm run secrets          # save the stage's secrets from .env to Parameter Store
 npm run deploy           # deploy the stage in DOORCHECK_STAGE (default staging)
 ```
 

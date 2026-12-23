@@ -30,7 +30,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Cloud datacenter IPs can get 406 (WAF). Ring support can allowlist a static egress IP.
 - Rate limit 100 TPS per `client_id`. On 429 honor `Retry-After`, then exponential backoff from 1s with jitter.
 - No official SDK.
-- Client ID, Client Secret, and HMAC signing key are shown once and can't be regenerated on an existing app. Save them immediately.
+- Client ID, Client Secret, and HMAC signing key are shown once. Save them immediately. If they're lost or leaked, Ring support can reissue them. Staging and production share the same set.
 - Staging and production have separate endpoint settings.
 
 ## Account linking (one-way, Ring-driven)
@@ -85,7 +85,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 
 ## Sensors and chimes (Early Access)
 
-- Scopes picked at app creation: Cameras and Doorbells, Sensors, Chimes. Account and Lifecycle are always granted. Ring: "Dynamic-scope apps can publish only after general availability."
+- Scopes picked at app creation: Cameras and Doorbells, Sensors, Chimes. They can be changed until certification; after that they can be added but only Ring support can remove one. Account and Lifecycle are always granted. Ring: "Dynamic-scope apps can publish only after general availability."
 - Contact sensor: `contact_detection.faulted` true means open. Events `contact_sensor_faulted` and `contact_sensor_cleared`. Also `tamper_detected` / `tamper_cleared`.
 - Battery: `battery_status.percentage`; no battery webhook. Sensor events can't be queried later, so persist on receipt.
 - Chimes: identify by `audio.customizable_slots` > 0. Play with `POST /v1/devices/{id}/media/audio/playback`, `data.type: "audio"`, `data.attributes.audio_ref` from the slot. Chime Pro slots: `ring-appstore-event-1`, `ring-appstore-event-2`. Preset audio only; the user assigns slot audio in the Ring app.
@@ -97,14 +97,16 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Sell only through the Ring Billing System. Ring fee: 10% of the price. Payouts via Stripe; needs a US legal entity and a US bank account.
 - Setup arrives by email: billing onboarding form, tax interview, Stripe onboarding. A paid app can't be approved and published until billing setup is complete.
 - `GET /v1/accounts/me/subscriptions` (relationships include `devices` and `locations`). Webhooks `subscription_activated` / `subscription_deactivated`.
-- Subscriptions can't be fully tested before certification: staging users get no subscription webhooks. Send yourself signed sample payloads, describe behavior in reviewer notes, then run a beta rollout (up to 10 testers) through the real trial and purchase flow.
+- Subscriptions can't be fully tested before certification: staging users get no subscription webhooks. Trigger them from Ring Emulator, describe behavior in reviewer notes, then run a beta rollout (up to 10 testers) through the real trial and purchase flow.
 - Cancellation takes effect at period end. Don't build subscription management; send users to Ring's My Apps.
 
 ## Testing, private apps, rollout
 
-- Staging users authorize on the Test page with no purchase, but each needs a Ring Protect plan or trial.
-- The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page.
-- Private apps skip certification and listing, allow up to 10 Ring accounts (each with a paid Ring plan or active trial), and can't be converted to public. A public app is a new app that can reuse the same backend.
+- Staging users (up to 10) authorize on the Test page with no purchase, but each needs a US Ring account and a Ring Protect plan. Authorizing alone didn't call our Token Exchange URL (seen 2026-12-22); the user still has to install the app from the Ring Appstore.
+- Ring Emulator (Test page) creates virtual users, cameras, and doorbells, links them through our staging URLs, and sends signed events on demand, including subscription and trial events. It doesn't create real subscriptions. No Ring account or device needed.
+- Virtual user emails must be unique across all developers. In our first emulator test, one triggered `button_press` came with a `motion_detected` about a second earlier, so visit logic can't treat them as two visitors.
+- The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page. The tab was not showing on 2026-12-22 with only staging URLs saved.
+- Private apps skip certification and listing, allow up to 5 Ring accounts (each with a paid Ring plan or active trial; checked 2026-12-22), and can't be converted to public. A public app is a new app that can reuse the same backend.
 - Rollout options: Beta (up to 10 testers via link), Gradual (10/30/70/100%), Full. US only, nationwide or chosen states.
 - Weekly metrics reports (engagement, trials, subscriptions, revenue, cancellation reasons) are for public apps only.
 - Who can buy: the Ring account's country (set at creation, can't change) must be US, it needs a US location, and devices must be on a Ring Protect plan.

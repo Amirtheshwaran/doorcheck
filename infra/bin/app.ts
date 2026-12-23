@@ -9,7 +9,7 @@ import * as dotenv from "dotenv";
 import * as cdk from "aws-cdk-lib";
 import { DoorCheckStack } from "../lib/doorcheck-stack";
 
-// Load the project-root .env so Ring credentials flow into the Lambda env.
+// Load the project-root .env for the settings below. Secrets don't pass through here.
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 // The example values from .env.example. Deploying with one of them left in
@@ -17,8 +17,6 @@ dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 // here instead. (Defined before the stack below, which reads it.)
 const PLACEHOLDERS: Record<string, string> = {
   RING_CLIENT_ID: "your_client_id",
-  RING_CLIENT_SECRET: "your_client_secret",
-  RING_HMAC_SIGNING_KEY: "your_hmac_signing_key",
   SES_FROM_EMAIL: "noreply@your-verified-domain.com",
 };
 
@@ -28,14 +26,11 @@ const stage = resolveStage();
 new DoorCheckStack(app, `DoorCheck-${stage}`, {
   env: {
     account: process.env.CDK_DEFAULT_ACCOUNT,
-    region: process.env.CDK_DEFAULT_REGION || process.env.AWS_REGION || "us-east-1",
+    region: process.env.CDK_DEFAULT_REGION || process.env.AWS_REGION || "us-east-2",
   },
   stage,
   ringClientId: requireEnv("RING_CLIENT_ID"),
-  ringClientSecret: requireEnv("RING_CLIENT_SECRET"),
-  ringHmacSigningKey: requireEnv("RING_HMAC_SIGNING_KEY"),
   sesFromEmail: requireEnv("SES_FROM_EMAIL"),
-  sessionSecret: optionalSessionSecret(),
 });
 
 // Which copy of the app to deploy. Staging and prod get separate stacks,
@@ -60,20 +55,6 @@ function requireEnv(name: string): string {
   if (value === PLACEHOLDERS[name]) {
     throw new Error(
       `${name} is still the example value from .env.example. Replace it in .env (see Setup in the README).`
-    );
-  }
-  return value;
-}
-
-// Optional. By default the backend derives the session-cookie key from
-// RING_CLIENT_SECRET, so most setups never set this. If it is set, it must
-// be long enough to be a real key.
-function optionalSessionSecret(): string | undefined {
-  const value = process.env.SESSION_SECRET?.trim();
-  if (!value) return undefined;
-  if (value.length < 32) {
-    throw new Error(
-      "SESSION_SECRET must be at least 32 random characters, or remove it from .env to use the default."
     );
   }
   return value;

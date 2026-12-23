@@ -83,14 +83,30 @@ export class RelinkRequiredError extends Error {
 /**
  * Build an Error for a failed Ring call that keeps the HTTP status and, for
  * 429 responses, Ring's Retry-After value (seconds), so callers can retry or
- * back off. The response body goes into the message for server logs only.
+ * back off. The message is for server logs only.
  */
 async function ringError(label, res) {
-  const err = new Error(`${label} failed: ${res.status} ${await res.text()}`);
+  const err = new Error(`${label} failed: ${summarizeRingError(res.status, await res.text())}`);
   err.status = res.status;
   const retryAfter = res.headers.get("Retry-After");
   if (retryAfter) err.retryAfter = retryAfter;
   return err;
+}
+
+/**
+ * Describe a failed Ring response for logs: the HTTP status plus the JSON:API
+ * error title or the OAuth error code. The rest of the body is dropped because
+ * it can name accounts and devices.
+ */
+export function summarizeRingError(status, body) {
+  let reason;
+  try {
+    const parsed = JSON.parse(body);
+    reason = parsed?.errors?.[0]?.title ?? parsed?.error;
+  } catch {
+    // Not JSON (for example, a firewall page). The status is enough.
+  }
+  return typeof reason === "string" && reason ? `${status} ${reason}` : String(status);
 }
 
 /** Exchange an authorization code for an access/refresh token pair. */
@@ -109,7 +125,7 @@ export async function exchangeAuthorizationCode(code, clientId, clientSecret) {
     }),
   });
   if (!res.ok) {
-    throw new Error(`Token exchange failed: ${res.status} ${await res.text()}`);
+    throw await ringError("Token exchange", res);
   }
   return res.json(); // { access_token, refresh_token, expires_in, ... }
 }
@@ -223,7 +239,7 @@ async function refreshSerialized(userId, clientId, clientSecret, rejectedAccessT
           ringEmail: record.ringEmail,
           createdAt: Date.now(),
         };
-        if (await replaceClaimedToken(userId, updated, record.refreshToken)) {
+        if (await replaceClaimedToken(userId, updated, record.sealedRefreshToken)) {
           return authFor(updated.accessToken, updated.accountId);
         }
         // Only possible if our lease ran out mid-refresh and another request
@@ -403,8 +419,7 @@ export async function completeAppIntegration(auth, accountIdentifier, nonce) {
   // Step 1 of 2: nonce verification moves the integration to "awaiting".
   log.info("app-integration nonce verification", { step: "POST", status: post.status });
   if (!post.ok) {
-    log.error("app-integration POST failed", { status: post.status, body: postBody });
-    throw new Error(`app-integrations POST failed: ${post.status} ${postBody}`);
+    throw new Error(`app-integrations POST failed: ${summarizeRingError(post.status, postBody)}`);
   }
 
   const patch = await fetch(`${AVA_BASE_URL}/v1/accounts/me/app-integrations`, {
@@ -417,8 +432,7 @@ export async function completeAppIntegration(auth, accountIdentifier, nonce) {
   // step is skipped or fails, the app stays "awaiting" and never goes active.
   log.info("app-integration finalize", { step: "PATCH", status: patch.status });
   if (!patch.ok) {
-    log.error("app-integration PATCH failed", { status: patch.status, body: patchBody });
-    throw new Error(`app-integrations PATCH failed: ${patch.status} ${patchBody}`);
+    throw new Error(`app-integrations PATCH failed: ${summarizeRingError(patch.status, patchBody)}`);
   }
   return patchBody ? JSON.parse(patchBody) : {};
 }
@@ -479,7 +493,7 @@ export function isRingWhepSessionUrl(sessionUrl) {
 
 /**
  * Describe a session URL for logs without echoing it verbatim: origin, the
- * path with long ID segments shortened, and query parameter NAMES only.
+ * path with device, session, and other long IDs hidden, and query parameter NAMES only.
  * Used when a URL is rejected, so the log shows its shape.
  */
 export function describeSessionUrl(sessionUrl) {
@@ -494,7 +508,10 @@ export function describeSessionUrl(sessionUrl) {
     origin: url.origin,
     path: url.pathname
       .split("/")
-      .map((seg) => (seg.length > 24 ? `<${seg.length} chars>` : seg))
+      .map((seg, i, all) => {
+        const isId = all[i - 1] === "devices" || all[i - 1] === "sessions";
+        return seg && (isId || seg.length > 24) ? `<${seg.length} chars>` : seg;
+      })
       .join("/"),
     queryKeys: [...url.searchParams.keys()],
     hasHash: Boolean(url.hash),

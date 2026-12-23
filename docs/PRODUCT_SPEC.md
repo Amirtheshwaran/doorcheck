@@ -6,7 +6,7 @@ v1 scope is locked for certification submission on Feb 1, 2027. Any change needs
 
 When someone rings an older adult's Ring Video Doorbell and nobody is expected, DoorCheck:
 
-1. Tells the parent to wait (Alexa announcement, or a phone call if there's no Echo).
+1. Tells the parent to wait, through an Alexa announcement on their Echo.
 2. Sends the family a snapshot, a live view link, and two choices: OK to open or Don't open.
 3. Relays the family's answer back to the parent.
 
@@ -16,15 +16,17 @@ DoorCheck is a second check before the door opens. It is not a security system, 
 
 | Role | Who | Uses DoorCheck through |
 | --- | --- | --- |
-| Parent | Older adult living in the home with the doorbell | Their Echo, their phone, the printed door card. Never needs the app. |
-| Family member | Adult child, sibling, or caregiver. 1 to 5 per household. | Texts, push notifications, the family web app |
+| Parent | Older adult living in the home with the doorbell | Their Echo, the printed door card, and a call from family. Never needs the app. |
+| Family member | Adult child, sibling, or caregiver. 1 to 5 per household. | Push notifications, email, the family web app |
 | Account owner | Whoever owns the Ring account at the parent's home (often a family member) | Installs DoorCheck from the Ring Appstore and links it |
 
 ## 3. Requirements
 
 - US Ring account with a Ring Video Doorbell (`capabilities.button_press.supported: true`) covered by a Ring Protect plan.
 - End-to-end encryption off on that doorbell (E2EE devices are invisible to the API). Setup detects this and explains it.
-- Optional: an Echo in the parent's home, and the parent's phone number.
+- An Echo in the parent's home for spoken messages. Without one, the family still gets alerts and calls the parent themselves; setup and the listing say so plainly.
+- Each family member turns on notifications. On iPhone that means iOS 16.4 or later with DoorCheck added to the Home Screen.
+- Optional: the parent's phone number, for the Call {Parent} button.
 
 ## 4. Visit flow
 
@@ -41,12 +43,12 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 2. **Expected:** the ring falls inside an active visitor window.
 3. Otherwise **unexpected**.
 
-Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time) is marked late. An unexpected late ring uses the FAMILY_LATE text. A visitor window still wins over quiet hours, so a family can expect a night aide.
+Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time) is marked late. An unexpected late ring uses the FAMILY_LATE message. A visitor window still wins over quiet hours, so a family can expect a night aide.
 
 ### 4.3 Expected visits
 
 - Fetch the snapshot.
-- Send the quiet note (FAMILY_EXPECTED) to members who opted in. Default: push only, no text.
+- Send the quiet note (FAMILY_EXPECTED) to members who opted in. Default: push only, no email.
 - No parent announcement.
 - The visit page still offers both buttons. If the snapshot doesn't look like the expected visitor, a "Don't open" is relayed to the parent.
 
@@ -54,16 +56,16 @@ Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time
 
 Within 5 seconds of the webhook, in parallel:
 
-- **Parent:** send VISITOR through the household's parent channel (Alexa, phone call, or both).
-- **Family:** alert member #1 in the escalation order (text + push). No decision in 60 seconds: alert member #2, and so on. With "alert everyone at once" on, all members get it immediately.
+- **Parent:** send VISITOR through Alexa. If the household has no Echo, skip this step and the family alert adds "{Parent} hasn't been told to wait. Call them now."
+- **Family:** alert member #1 in the escalation order (push + email). No decision in 60 seconds: alert member #2, and so on. With "alert everyone at once" on, all members get it immediately.
 - **Snapshot:** request it right away. If the media isn't ready, retry with backoff for up to 30 seconds. The visit page shows "Photo loading" until it lands.
 
 Decision rules:
 
 - First member to tap wins. Choices: `OK_TO_OPEN`, `DONT_OPEN`.
-- Relay to the parent: OK or DONT_OPEN.
+- Relay to the parent through Alexa: OK or DONT_OPEN. With no Echo, the visit page asks the member who answered to call {Parent}.
 - Tell the other members with FAMILY_ANSWERED.
-- No decision 120 seconds after the first ring: the parent gets NO_ANSWER and all members get FAMILY_NO_ANSWER. A later decision is still relayed.
+- No decision 120 seconds after the first ring: the parent gets NO_ANSWER (Echo households) and all members get FAMILY_NO_ANSWER. A later decision is still relayed.
 - Escalation stops as soon as anyone answers.
 - The visit closes 15 minutes after its last ring. Answers after that are refused.
 
@@ -80,7 +82,7 @@ Decision rules:
 | DONT_OPEN | {Member} says please don't open the door. {They}'ll call you. |
 | NO_ANSWER | {Member} hasn't answered yet. You can talk through the door. A real bank, government office, or tech company will never send someone to collect cash or gold. |
 
-**Phone calls** use the same words: `Hello {Parent}, this is DoorCheck. {message} Once more: {message}`
+**Phone calls** are not in v1 (D-020). If they come back, they use the same words: `Hello {Parent}, this is DoorCheck. {message} Once more: {message}`
 
 **Alexa routine phrases** are static, so setup generates them once per household. One family member: the messages above with that person's name. Two or more:
 
@@ -95,11 +97,11 @@ Decision rules:
 
 | Key | Channel | Text |
 | --- | --- | --- |
-| FAMILY_ALERT | Text + push | Someone rang {Parent}'s doorbell at {time}. Nobody's expected. See who's there: {link} |
-| FAMILY_LATE | Text + push | Late ring at {Parent}'s door, {time}. Nobody's expected. See who's there: {link} |
-| FAMILY_EXPECTED | Push (text optional) | Doorbell at {time}, during {window label}'s window. {link} |
+| FAMILY_ALERT | Push + email | Someone rang {Parent}'s doorbell at {time}. Nobody's expected. See who's there: {link} |
+| FAMILY_LATE | Push + email | Late ring at {Parent}'s door, {time}. Nobody's expected. See who's there: {link} |
+| FAMILY_EXPECTED | Push (email optional) | Doorbell at {time}, during {window label}'s window. {link} |
 | FAMILY_ANSWERED | Push | {Member} answered: {OK to open / Don't open}. |
-| FAMILY_NO_ANSWER | Text + push | Nobody has answered for {Parent} yet. {link} |
+| FAMILY_NO_ANSWER | Push + email | Nobody has answered for {Parent} yet. {link} |
 
 `{time}` is home time, like "9:42 AM".
 
@@ -126,10 +128,10 @@ Decision rules:
 3. Account link page: "Create account" with the email prefilled from Ring's Users API. Verify later; never block.
 4. Confirmation: linked doorbell by its Ring name, online status, what happens next.
 5. Parent: name, nickname, phone, time zone (prefilled from the device's state), Echo yes/no.
-6. Family: invite members, set the order.
+6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).
 8. Test: "Ring the doorbell now." A TEST alert arrives; no parent announcement unless they choose to hear it.
-9. Alexa setup (optional, can do later).
+9. Alexa setup (can do later, but the parent hears nothing until it's done).
 10. Door card download.
 
 ### 4.9 Weekly summary (Sunday 6:00 pm home time, email)
@@ -160,7 +162,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 
 ### 4.12 Privacy
 
-- Stored: household details, family names and contact info, visitor windows, visit log, snapshots (30 days by default, 7-day option), Ring and Alexa tokens (encrypted with KMS).
+- Stored: household details, family names and contact info, visitor windows, visit log, snapshots (30 days by default, 7-day option), Ring and Alexa tokens (encrypted before they're stored).
 - Never stored: video, face data, anything identifying a visitor.
 - Delete everything (including backups) on `app_integration_removed` or the in-app delete request.
 - Visitor photos are never used for marketing.
@@ -180,4 +182,4 @@ WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible fo
 
 ### 4.15 Not in v1
 
-Contact sensor features, AI visit notes, chime tones, motion-started visits, native iOS/Android apps.
+Text messages, automated phone calls, contact sensor features, AI visit notes, chime tones, motion-started visits, native iOS/Android apps.

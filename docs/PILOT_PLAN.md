@@ -3,24 +3,24 @@
 Goal: 5 to 10 real households using DoorCheck for 2 weeks before submission, so the app is tested on real people and you have real stories for the judges.
 
 ## Who
-- Families where a parent 70+ lives alone (or with a spouse) and already has a Ring Video Doorbell on a Ring Protect plan.
+- Families where a parent 70+ lives alone (or with a spouse) and already has a Ring Video Doorbell on a Ring Protect plan and an Echo.
 - Recruit through people you know in Charlotte, UNC Charlotte faculty and staff, a senior center, or a church. Pilot users won't count toward prize numbers if they're connected to you, and that's fine: this is for learning.
-- Ring private apps allow up to 10 accounts.
+- Ring private apps allow up to 5 accounts, so a bigger pilot needs another route (staging allows 10 test users).
 
 ## Setup visit (30 to 45 minutes, in person or video)
 1. Get consent in writing: what DoorCheck collects, that it's a test, that they can quit any time, and whether you can quote them.
 2. Watch the family member install and set up without helping. Time it. Note every place they hesitate.
-3. Set up Alexa routines or the phone call path together.
+3. Set up Alexa routines and turn on notifications together.
 4. Put the door card by the door.
 5. Do one test ring with the parent present. Watch their face when Alexa speaks.
 
 ## During the 2 weeks
-- Check the visit logs daily for false alarms, slow alerts, failed calls.
+- Check the visit logs daily for false alarms, slow alerts, failed notifications.
 - Message the family on day 3 and day 10: "Anything annoying or confusing?"
 
 ## Exit interview (15 minutes each)
 Parent:
-- What did you think when Alexa (or the phone) spoke?
+- What did you think when Alexa spoke?
 - Did it ever feel annoying or scary?
 - Would you want it to keep running?
 

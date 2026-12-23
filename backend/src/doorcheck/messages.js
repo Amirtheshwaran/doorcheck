@@ -4,7 +4,7 @@ import { formatClockTime } from "./time.js";
  * Every message DoorCheck sends, word for word. The source of truth is
  * docs/PRODUCT_SPEC.md 4.5; change the spec first, then this file.
  *
- * Parent messages are spoken (Alexa or a phone call), so they stay short,
+ * Parent messages are spoken by Alexa, so they stay short,
  * calm, and under 35 words.
  */
 
@@ -53,7 +53,10 @@ export function parentMessage(key, { member, pronoun } = {}) {
   }
 }
 
-/** A phone call to the parent: greeting, the message, then the message once more. */
+/**
+ * A phone call to the parent: greeting, the message, then the message once
+ * more. Not used in v1 (DECISIONS.md D-020).
+ */
 export function phoneScript(key, { parent, member, pronoun } = {}) {
   required(parent, "parent");
   const message = parentMessage(key, { member, pronoun });
@@ -90,7 +93,7 @@ export function alexaPhrases(members) {
 }
 
 /**
- * Texts and push notifications to the family.
+ * Push notifications and emails to the family.
  * keys: FAMILY_ALERT, FAMILY_LATE, FAMILY_EXPECTED, FAMILY_ANSWERED, FAMILY_NO_ANSWER
  *
  * fields: { parent, at (epoch ms), timeZone, link, windowLabel, member, decision }

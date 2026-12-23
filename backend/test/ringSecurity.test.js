@@ -90,4 +90,8 @@ test("only Ring WHEP session URLs get a Ring token attached", () => {
   const described = describeSessionUrl(`https://api.amazonvision.com/v1/devices/${"x".repeat(40)}/sessions?token=1`);
   assert.equal(described.path.includes("<40 chars>"), true);
   assert.deepEqual(described.queryKeys, ["token"]);
+  assert.equal(
+    describeSessionUrl(good.replace("https:", "http:")).path,
+    "/v1/devices/<6 chars>/media/streaming/whep/sessions/<7 chars>"
+  );
 });

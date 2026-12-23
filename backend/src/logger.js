@@ -15,7 +15,7 @@
  *
  * Log level is controlled by LOG_LEVEL (error | warn | info | debug);
  * defaults to "info". Never log secrets (tokens, signing keys, raw request
- * bodies, full emails) - helpers like maskEmail exist for that reason.
+ * bodies, full emails) or Ring account and device IDs.
  */
 
 const LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
