@@ -1,6 +1,6 @@
 # DoorCheck backlog
 
-Work top to bottom. One ticket per branch and PR. Update `Status` in the same PR.
+Work top to bottom. One ticket at a time, with all tests passing. Commit to `main`; use a branch only for big or risky changes, and delete it once merged. Update `Status` in the same commit.
 
 Status values: `todo`, `in progress`, `done`, `blocked`.
 
