@@ -171,7 +171,7 @@ function renderWelcome() {
       <div class="card">
         <h2 tabindex="-1">Help your parent answer the door safely</h2>
         <p>When someone rings your parent's Ring doorbell and nobody's expected, DoorCheck alerts your family.
-           You see who's there and say if it's OK to open. Then you call your parent.</p>
+           You see who's there and say if it's OK to open. Then you call your parent. <a href="/about">See how it works</a>.</p>
         <button type="button" id="haveAccount" class="ghost">I already have an account</button>
         <h3>Create your account</h3>
         <ol class="plain-list">

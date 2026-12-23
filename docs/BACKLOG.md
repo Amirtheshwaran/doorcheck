@@ -215,7 +215,11 @@ Status: todo
 ## M4 Launch and growth (Jan 15 to May 1)
 
 ### DC-040 Landing page and waitlist, by Jan 15
-Status: todo
+Status: in progress (on staging)
+- Done: `/about` (`backend/src/routes/landing.js`), plain HTML from the server with a doorbell demo, and a waitlist (`backend/src/waitlist.js`) that holds an email address for at most 6 months.
+- Don't share or advertise the page until Ring approves DoorCheck, or says in writing that a waitlist page is fine. The Ring Appstore Schedule (section 4) doesn't allow promoting an app before approval. Until then the page asks search engines to leave it out.
+- Left: put it at a permanent address (needs prod, DC-036, and the domain, DC-000). Staging loses its data when it's torn down, so don't collect real signups there. At launch, email the list once, delete it, and replace the form with the Ring Appstore badge and link.
+- Acceptance: the page follows Ring's Marketing Guidelines, says nothing DoorCheck doesn't do, and passes the accessibility checks.
 
 ### DC-041 Funnel analytics, by Feb 15
 Status: todo

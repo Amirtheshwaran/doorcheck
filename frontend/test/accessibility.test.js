@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import express from "express";
 import { chromium } from "playwright-core";
+import { landingRouter } from "../../backend/src/routes/landing.js";
 import { policiesRouter } from "../../backend/src/routes/policies.js";
 import { defaults, screens } from "./screens.js";
 
@@ -25,6 +26,7 @@ let origin;
 before(async () => {
   const app = express();
   app.use(policiesRouter({ supportEmail: "help@example.com" }));
+  app.use(landingRouter({ supportEmail: "help@example.com" }));
   app.use(express.static(new URL("../dist", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")));
   server = await new Promise((resolve) => {
     const listening = app.listen(0, "127.0.0.1", () => resolve(listening));
@@ -541,6 +543,23 @@ test("older visits are added below and get the focus", () =>
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Alerts were paused/);
     assert.equal(await page.getByRole("button", { name: "Show older visits" }).count(), 0);
   }));
+
+test("the doorbell demo works from the keyboard", () =>
+  open(screen("landing page"), PHONE, async (page) => {
+    const alert = page.getByRole("group", { name: "Example alert" });
+    assert.equal(await alert.isVisible(), false);
+    await page.getByRole("button", { name: "Ring the doorbell" }).press("Enter");
+    assert.equal(await focused(page), "title");
+    await alert.getByRole("button", { name: "Don't open" }).press("Enter");
+    await alert.getByText("You answered: Don't open").waitFor();
+    await alert.getByText("Now call Mom and tell her not to open.").waitFor();
+    await alert.getByRole("button", { name: "Start again" }).press("Enter");
+    assert.equal(await focused(page), "bell");
+    assert.equal(await alert.isVisible(), false);
+  }));
+
+test("a wrong waitlist address puts you back in the field", () =>
+  open(screen("landing page, wrong email"), PHONE, async (page) => assert.equal(await focused(page), "email")));
 
 describe("accessibility", AT_ONCE, () => {
   for (const screen of screens) {

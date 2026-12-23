@@ -160,6 +160,8 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Provide an abuse report path (2.14) and an easy deletion request (2.11).
 - Product name can't include or resemble "Ring" or "Amazon."
 - Press releases or videos describing the Ring integration go to Ring PR (rbks-pr-team@amazon.com) 10 to 12 business days before publishing. Follow the Marketing Guidelines for badges.
+- Marketing Guidelines (read 2026-12-23). Write "compatible with Ring cameras", "integrates with Ring devices", or "in the Ring Appstore" (never "on"). Don't write "built with Ring" or "powered with Ring", or claim to be "first", "best", or "only". Use Ring's own product images if a Ring device is shown. One unmodified badge per page, linked to the listing with UTM parameters, and only once we're listed.
+- Ring Appstore Schedule, section 4 (read 2026-12-23): an in-app product can't be sold, made available, or promoted before Ring approves it. The docs don't say whether a waitlist page counts, so assume it does.
 
 ## Challenge dates and counting rules
 

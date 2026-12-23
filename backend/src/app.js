@@ -16,6 +16,7 @@ import { settingsRouter } from "./routes/settings.js";
 import { visitsRouter } from "./routes/visits.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { echoTestRouter } from "./routes/echoTest.js";
+import { landingRouter } from "./routes/landing.js";
 import { policiesRouter } from "./routes/policies.js";
 import { cookieParser } from "./session.js";
 
@@ -60,6 +61,7 @@ export function createApp() {
   app.use(visitsRouter(config));
   app.use(notificationsRouter());
   app.use(policiesRouter(config));
+  app.use(landingRouter(config));
   if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter(config));
 
   // Serve the built SPA (frontend/dist) when present, with a history fallback.

@@ -32,9 +32,9 @@ export function toPhone(value) {
   return /^[2-9]\d{2}[2-9]\d{6}$/.test(local) ? `+1${local}` : null;
 }
 
-/** A plausible single address, with nothing that could add a second one. */
+/** A plausible single address with a full domain, and nothing that could add a second one. */
 export const isEmail = (value) =>
-  typeof value === "string" && /^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,190}$/.test(value);
+  typeof value === "string" && value.length <= 254 && /^[^\s\p{Cc}@,;<>]{1,64}@[^\s\p{Cc}@,;<>.]+(\.[^\s\p{Cc}@,;<>.]+)+$/u.test(value);
 
 /** Tidy a name. `problem` is "required" or "too_long", or null if it's fine. */
 export function readName(value) {

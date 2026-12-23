@@ -708,6 +708,8 @@ main > h2 { margin: 0 0 14px; }
 .plain-list { margin: 0; padding-left: 24px; line-height: 1.5; }
 .plain-list li { padding: 4px 0; }
 
+.card p a:not(.button) { color: var(--link); }
+
 /* Settings and past visits */
 .links { list-style: none; margin: 0 0 12px; padding: 0; }
 .links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }

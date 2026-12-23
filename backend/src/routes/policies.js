@@ -36,7 +36,7 @@ a:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
 </style>
 </head>
 <body>
-<nav aria-label="DoorCheck"><a href="/">DoorCheck</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
+<nav aria-label="DoorCheck"><a href="/">DoorCheck</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
 <main>
 <h1>${title}</h1>
 ${body}
@@ -65,6 +65,7 @@ const privacy = (contact) => `
 <li><strong>When someone rings:</strong> the time, motion during the visit, a photo from the doorbell if Ring has one, who was alerted, and what your family answered.</li>
 <li><strong>From you:</strong> your relative's name, nickname, phone number, and time zone, the visits you're expecting, and the name and, if you enter it, email address of anyone you invite.</li>
 <li><strong>About each family member:</strong> first name, how to refer to them, email address, alert settings, and, for each browser with notifications on, the address its push service gives us.</li>
+<li><strong>If you join the waitlist:</strong> your email address and when you joined.</li>
 <li><strong>Technical logs:</strong> what the service did and any errors. They can include random IDs, but we keep names, email addresses, phone numbers, and photos out of them.</li>
 </ul>
 <p>We use one cookie, to keep you signed in for up to 7 days. Your browser also remembers that you've seen the introduction. We don't use tracking or advertising cookies.</p>
@@ -77,7 +78,7 @@ const privacy = (contact) => `
 </ul>
 
 <h2>How we use it</h2>
-<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, email them a weekly summary, sign you in, and fix problems.</p>
+<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, email them a weekly summary, sign you in, and fix problems. If you join the waitlist, we email you once, when DoorCheck is ready.</p>
 
 <h2>Who else handles it</h2>
 <ul>
@@ -94,6 +95,7 @@ const privacy = (contact) => `
 <h2>How long we keep it</h2>
 <ul>
 <li>Photos: 30 days, or 7 if the account owner chooses that in Settings. It can take up to 2 days more until they're deleted. Switching to 7 days deletes older photos right away.</li>
+<li>Waitlist addresses: until we've sent that one email, and never longer than 6 months. They're kept apart from DoorCheck accounts. To leave the list sooner, write to ${contact}.</li>
 <li>Technical logs: 30 days.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after.</li>
