@@ -362,6 +362,43 @@ export class DoorCheckStack extends Stack {
       targets: [new LambdaFunction(renewal)],
     });
 
+    // ── Weekly summary email ─────────────────────────────────────────────────
+    const weekly = new NodejsFunction(this, "WeeklyFunction", {
+      functionName: `${name}-weekly`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      logGroup: new logs.LogGroup(this, "WeeklyLogs", {
+        logGroupName: `/doorcheck/${stage}/weekly`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy,
+      }),
+      entry: path.join(backendDir, "weekly.js"),
+      handler: "handler",
+      memorySize: 256,
+      timeout: Duration.minutes(10),
+      environment: {
+        DYNAMODB_TABLE: table.tableName,
+        RING_CLIENT_ID: props.ringClientId,
+        SECRETS_PATH: secretsPath,
+        SES_FROM_EMAIL: props.sesFromEmail,
+      },
+      bundling: { format: OutputFormat.ESM, target: "node22", banner },
+    });
+    table.grant(
+      weekly,
+      "dynamodb:Query",
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:ConditionCheckItem"
+    );
+    weekly.addToRolePolicy(readSecrets);
+    weekly.addToRolePolicy(sendEmail);
+    // It sends to homes where it's Sunday from 6:30 PM to midnight. That's Sunday or Monday in UTC.
+    new Rule(this, "WeeklySummary", {
+      schedule: Schedule.cron({ minute: "30", hour: "*", weekDay: "SUN,MON" }),
+      targets: [new LambdaFunction(weekly)],
+    });
+
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);
     const api = new apigwv2.HttpApi(this, "HttpApi", {
@@ -370,7 +407,7 @@ export class DoorCheckStack extends Stack {
     });
 
     // Family emails link to the visit page, so the senders need the full address.
-    for (const sender of [worker, timer]) sender.addEnvironment("PUBLIC_URL", api.apiEndpoint);
+    for (const sender of [worker, timer, weekly]) sender.addEnvironment("PUBLIC_URL", api.apiEndpoint);
 
     // ── Outputs ──────────────────────────────────────────────────────────────
     // These map one-to-one to the four fields on the Ring Developer Portal

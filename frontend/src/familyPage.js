@@ -108,6 +108,7 @@ export function renderFamilyPage(app) {
       ${reach(member)}
       ${member.email ? check("emailAlerts", id, "Alerts by email", member.emailAlerts) : ""}
       ${check("expectedAlerts", id, "Quiet notification when an expected visitor rings", member.expectedAlerts)}
+      ${member.email ? check("weeklySummary", id, "Summary email on Sunday evenings", member.weeklySummary) : ""}
       <div class="answers">
         ${last > 0 && !family.alertEveryone ? button(-1, "up", i === 0) + button(1, "down", i === last) : ""}
         ${

@@ -77,13 +77,13 @@ const privacy = (contact) => `
 </ul>
 
 <h2>How we use it</h2>
-<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, sign you in, and fix problems.</p>
+<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, email them a weekly summary, sign you in, and fix problems.</p>
 
 <h2>Who else handles it</h2>
 <ul>
-<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, and who answered. The account owner also sees each member's name, email address, and alert settings, and can change those settings.</li>
+<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, and a weekly summary that includes the visits you're expecting. The account owner also sees each member's name, email address, and alert settings, and can change those settings.</li>
 <li><strong>The account owner</strong> can watch and hear live video at any time from every camera they share with DoorCheck, not only the doorbell.</li>
-<li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link can get your alerts and change your settings. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
+<li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts and change your settings. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
 <li><strong>Ring</strong> provides the doorbell events, photos, live view, and billing. When you watch live, your browser connects to Ring, so Ring sees your internet address.</li>
 <li><strong>Amazon Web Services</strong> stores our data in the United States and sends our email.</li>
 <li><strong>Your browser's push service</strong>, such as Apple, Google, Mozilla, or Microsoft, delivers notifications. The content is encrypted on the way to your device.</li>
@@ -104,7 +104,7 @@ const privacy = (contact) => `
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
 <p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
-<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails from your setup link. That link works for 7 days. After that, ask the person who invited you for a new one, or to turn off your alert emails. To have your details removed, write to ${contact}.</p>
+<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the weekly summary from your setup link. That link works for 7 days. After that, ask the person who invited you for a new one, or to turn off your emails. The weekly summary has a new link in it too. To have your details removed, write to ${contact}.</p>
 
 <h2>Your choices</h2>
 <p>You can change your household's details in DoorCheck, and stop sharing Ring data at any time by removing DoorCheck in the Ring app. For a copy of your data or a correction, or if you think you're in a photo and have a question, write to ${contact}.</p>

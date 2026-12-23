@@ -1514,18 +1514,20 @@ test("members and the owner can change what a member gets", async () => {
     pendingEmail: null,
     emailAlerts: false,
     expectedAlerts: false,
+    weeklySummary: true,
     ownEmail: true,
   });
   await press();
   assert.deepEqual(emailedTo(), ["priya@example.com"]);
 
-  await ask("PUT", "/api/family/members/leo", { emailAlerts: true, expectedAlerts: true });
+  await ask("PUT", "/api/family/members/leo", { emailAlerts: true, expectedAlerts: true, weeklySummary: false });
   const setup = await setUp("GET", { token: tokenIn(members[1].link) });
   assert.deepEqual((await setup.json()).settings, {
     email: "leo@example.com",
     pendingEmail: null,
     emailAlerts: true,
     expectedAlerts: true,
+    weeklySummary: false,
     ownEmail: true,
   });
   const change = await ask("POST", "/api/member/email", { email: "new@example.com" }, asMember(members[1].link));

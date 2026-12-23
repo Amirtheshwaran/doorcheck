@@ -14,6 +14,7 @@ export function renderAlertSettings(section, token, settings) {
     <label class="choice" id="emailChoice"><input type="checkbox" data-setting="emailAlerts" /><span></span></label>
     <label class="choice"><input type="checkbox" data-setting="expectedAlerts" />
       <span>Quiet notification when an expected visitor rings <small>Needs notifications turned on</small></span></label>
+    <label class="choice" id="weeklyChoice"><input type="checkbox" data-setting="weeklySummary" /><span>Summary email on Sunday evenings</span></label>
     <form novalidate ${settings.ownEmail ? "" : "hidden"}>
       <p id="pendingEmail"></p>
       <div class="field">
@@ -30,11 +31,12 @@ export function renderAlertSettings(section, token, settings) {
   const field = $("#myEmail");
 
   function update() {
-    const { email, pendingEmail, emailAlerts, expectedAlerts } = settings;
-    $("#emailChoice").hidden = !email;
+    const { email, pendingEmail, emailAlerts, expectedAlerts, weeklySummary } = settings;
+    $("#emailChoice").hidden = $("#weeklyChoice").hidden = !email;
     $("#emailChoice span").textContent = `Email alerts to ${email}`;
     $('[data-setting="emailAlerts"]').checked = emailAlerts;
     $('[data-setting="expectedAlerts"]').checked = expectedAlerts;
+    $('[data-setting="weeklySummary"]').checked = weeklySummary;
     $("#pendingEmail").hidden = !pendingEmail;
     $("#pendingEmail").textContent =
       `${pendingEmail} isn't confirmed yet, so it doesn't get alerts. ` +

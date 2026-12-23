@@ -13,7 +13,7 @@
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
 | Public privacy, terms, and support pages | Built (`backend/src/routes/policies.js`) |
 | Alexa skill | Not in v1 (D-032) |
-| Infra | One stack per stage: HTTP API, five Lambdas (API, worker, visit timer, photos, daily link renewal), Step Functions, SQS FIFO queue with a DLQ, S3, DynamoDB, log groups |
+| Infra | One stack per stage: HTTP API, six Lambdas (API, worker, visit timer, photos, daily link renewal, weekly summary), Step Functions, SQS FIFO queue with a DLQ, S3, DynamoDB, log groups |
 
 ## Target design
 
@@ -65,7 +65,7 @@ flowchart LR
 | Live view proxy (`routes/devices.js`, `routes/visits.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server. An alert link only reaches the doorbell of its own visit, while that visit is open | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
 | Family web app | React PWA. Replaces today's developer dashboard | DC-015 |
-| Weekly summary | EventBridge Scheduler per household, Sunday 6:00 pm home time | DC-024 |
+| Weekly summary | One Lambda, run every hour on Sundays and Mondays UTC. It emails homes where it's Sunday from 6:30 pm to midnight, and claims each member first so later runs skip them (`backend/src/weeklySummary.js`) | DC-024 |
 | Alexa skill | Smart home skill exposing four virtual contact sensors per household; sends ChangeReports | DC-021 |
 
 ## Unexpected visit timing budget
@@ -100,6 +100,7 @@ Items DoorCheck adds:
 | --- | --- | --- |
 | `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, picked doorbells (ID, name, location ID), whether DoorCheck can speak on their Echo, settings, snooze, members, open invitations, windows, today's count of invitation and confirmation emails, and a version for safe edits. |
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
+| `HH#<householdId>` | `SUMMARY#<date>#<memberId>` | That member got the weekly summary for the week ending on that date. Expires after 14 days |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
 | `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
 | `USER#<userId>` | `DELETING` | Blocks saving a household while the account is being deleted. Gone with the link, or ignored after a minute |

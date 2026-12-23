@@ -5,12 +5,13 @@ import { OWNER_ID } from "./household.js";
  * Changes to the family circle, as pure functions that take the saved
  * household and return the new one. See docs/PRODUCT_SPEC.md 4.4 and 4.7.
  *
- *   member: { id, name, pronoun, order, email, pendingEmail, emailAlerts, expectedAlerts }
+ *   member: { id, name, pronoun, order, email, pendingEmail, emailAlerts, expectedAlerts, weeklySummary }
  *     email          confirmed address. Alerts let the reader answer the door,
  *                    so they never go to one that might be mistyped
  *     pendingEmail   entered, but not confirmed yet
  *     emailAlerts    false turns alert emails off
  *     expectedAlerts true sends a quiet note when an expected visitor rings
+ *     weeklySummary  false stops the Sunday email
  *   invite: { id, name, email, expiresAt }
  *     someone who hasn't joined. Nobody waits for them, so they aren't a member yet
  */
@@ -98,7 +99,7 @@ function changeMember(household, memberId, change) {
   return { ...household, members: household.members.map((m) => (m.id === memberId ? change(m) : m)) };
 }
 
-/** settings: { emailAlerts, expectedAlerts }, either one or both, as booleans. */
+/** settings: any of { emailAlerts, expectedAlerts, weeklySummary }, as booleans. */
 export const changeMemberSettings = (household, memberId, settings) =>
   changeMember(household, memberId, (m) => ({ ...m, ...settings }));
 

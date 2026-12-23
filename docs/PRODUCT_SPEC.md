@@ -158,11 +158,15 @@ An alert that can't be delivered within 5 minutes is dropped. Once someone answe
 8. Test: "Ring the doorbell now." A TEST alert arrives.
 9. Print the door card.
 
-### 4.9 Weekly summary (Sunday 6:00 pm home time, email)
+### 4.9 Weekly summary (Sunday 6:30 pm home time, email)
 
 Subject: `{Parent}'s door this week: {n} rings, {u} unexpected`
 
-Body: rings, expected vs unexpected, decisions, median answer time, any unanswered visits, doorbell offline time, next week's expected visitors. One short line on the courier scam pattern, with rotating tips.
+Body: rings, expected vs unexpected, rings while alerts were paused, decisions, median answer time, any unanswered visits, rings we heard about too late to alert anyone, next week's expected visitors. One short line on the courier scam pattern, with rotating tips. A week with no rings says so: `{Parent}'s door this week: no rings`.
+
+- Goes to every member with a confirmed email. It has its own on/off setting, on by default and separate from alert emails, and each email links to the reader's settings.
+- The week runs from Sunday 6:00 pm to Sunday 6:00 pm, and the email goes out half an hour later, when its last visits are over. A household's first week starts when it was set up. An email that fails is tried again every hour until midnight, then dropped.
+- Doorbell offline time comes later: DoorCheck doesn't record Ring's online and offline events yet.
 
 ### 4.10 Door card (letter size, 28pt text or larger)
 

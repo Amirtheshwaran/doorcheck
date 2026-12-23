@@ -43,14 +43,14 @@ const handle = handleWith(log);
  * For the signed-in account owner. Each returns the whole family:
  *   GET    /api/family                - members in alert order, and open invites
  *   PUT    /api/family                - { order: [memberId] } and/or { alertEveryone }
- *   PUT    /api/family/members/:id    - { emailAlerts } and/or { expectedAlerts }
+ *   PUT    /api/family/members/:id    - any of { emailAlerts, expectedAlerts, weeklySummary }
  *   POST   /api/family/invites        - { name, email }; the email is optional
  *   DELETE /api/family/invites/:id
  *
  * For someone with a signed link, without signing in:
  *   GET  /api/invite            - X-Invite-Token: who invited them, and for whom
  *   POST /api/invite            - X-Invite-Token: { name, pronoun, email } joins the family
- *   PUT  /api/member/settings   - X-Member-Token: { emailAlerts } and/or { expectedAlerts }
+ *   PUT  /api/member/settings   - X-Member-Token: any of { emailAlerts, expectedAlerts, weeklySummary }
  *   POST /api/member/email      - X-Member-Token: { email } sends a confirmation link
  *   POST /api/confirm-email     - X-Confirm-Token: starts alert emails to that address
  */
@@ -207,7 +207,7 @@ function readPerson(body) {
 
 function readSettings(body) {
   const settings = {};
-  for (const field of ["emailAlerts", "expectedAlerts"]) {
+  for (const field of ["emailAlerts", "expectedAlerts", "weeklySummary"]) {
     if (body?.[field] === undefined) continue;
     if (typeof body[field] !== "boolean") throw new FamilyError("invalid");
     settings[field] = body[field];
@@ -249,6 +249,7 @@ export function memberSettings(member) {
     pendingEmail: member.pendingEmail ?? null,
     emailAlerts: member.emailAlerts !== false,
     expectedAlerts: Boolean(member.expectedAlerts),
+    weeklySummary: member.weeklySummary !== false,
     ownEmail: member.id !== OWNER_ID,
   };
 }

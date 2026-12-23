@@ -16,6 +16,7 @@ import { docClient, TABLE } from "./table.js";
  *   Household  PK = HH#<householdId>  SK = META
  *   Visit      PK = HH#<householdId>  SK = VISIT#<firstRingAt>#<event hash>
  *   Push       PK = HH#<householdId>  SK = PUSH#<memberId>#<endpoint hash>   (one browser)
+ *   Summary    PK = HH#<householdId>  SK = SUMMARY#<date>#<memberId>   (that week's email was sent)
  *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit)
  *
  * v1 has one household per linked user, so the household ID is the user ID.
@@ -156,6 +157,69 @@ export async function recentVisits(householdId, limit = RECENT_VISITS) {
     })
   );
   return (res.Items || []).map(withoutKeys);
+}
+
+/** Visits whose first ring was at `from` or later and before `to`, oldest first. */
+export async function visitsBetween(householdId, from, to) {
+  const visits = [];
+  let ExclusiveStartKey;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE,
+        KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+        ExpressionAttributeValues: { ":pk": `HH#${householdId}`, ":from": `VISIT#${from}`, ":to": `VISIT#${to}` },
+        ExclusiveStartKey,
+      })
+    );
+    visits.push(...(res.Items || []).map(withoutKeys));
+    ExclusiveStartKey = res.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return visits;
+}
+
+const SUMMARY_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+const summaryKey = (householdId, date, memberId) => ({
+  PK: `HH#${householdId}`,
+  SK: `SUMMARY#${date}#${memberId}`,
+});
+
+/** Claim one member's weekly email. Returns false if it's been sent, or the household is gone. */
+export async function claimSummary(householdId, date, memberId) {
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: householdKey(householdId),
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: {
+                ...summaryKey(householdId, date, memberId),
+                ttl: Math.ceil((Date.now() + SUMMARY_KEPT_MS) / 1000),
+              },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+        ],
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed")) return false;
+    throw err;
+  }
+}
+
+/** Give up a claim, so a later run sends the email. */
+export async function releaseSummary(householdId, date, memberId) {
+  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: summaryKey(householdId, date, memberId) }));
 }
 
 /**

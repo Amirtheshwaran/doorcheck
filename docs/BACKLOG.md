@@ -150,8 +150,9 @@ Status: done
 - Acceptance: prints cleanly in black and white.
 
 ### DC-024 Weekly summary
-Status: todo
-- EventBridge Scheduler per household, Sunday 6:00 pm home time, SES email per PRODUCT_SPEC 4.9.
+Status: done
+- Done: one hourly job emails each home on Sunday at 6:30 pm home time (`backend/src/weeklySummary.js`), with its own on/off setting.
+- Later: doorbell offline time, once Ring's `device_online` and `device_offline` events are recorded. Before a public launch, pace the emails to stay under the SES sending rate.
 - Acceptance: correct numbers for a seeded week of visits.
 
 ### DC-025 Private app pilot

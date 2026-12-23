@@ -95,8 +95,8 @@ export function readSetup(body) {
  * The household to save. `current` is the saved one, or null. Visitor windows,
  * other family members, and settings stay as they are.
  */
-export function applySetup(current, setup, { id, doorbells, email }) {
-  const base = current ?? { alertEveryone: false, windows: [], snoozeUntil: null, members: [] };
+export function applySetup(current, setup, { id, doorbells, email, now = Date.now() }) {
+  const base = current ?? { createdAt: now, alertEveryone: false, windows: [], snoozeUntil: null, members: [] };
   const owner = {
     order: 1,
     expectedAlerts: false,
