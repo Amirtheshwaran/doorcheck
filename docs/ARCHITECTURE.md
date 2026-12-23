@@ -5,10 +5,10 @@
 | Piece | State |
 | --- | --- |
 | Ring account linking, sign-in, devices, live view | Working (adapted from Ring's Watchtower sample) |
-| Webhook receiver: signature check, dedupe, data deletion on unlink | Working; events are handled inline for now |
+| Webhook receiver, event queue, and worker | Working. Subscription events update the saved plan; other events are only logged for now |
 | Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
-| Queue, visit timers, notifier, Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
-| Infra | One stack per stage: HTTP API, Lambda, DynamoDB, log group |
+| Visit timers, notifier, Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
+| Infra | One stack per stage: HTTP API, two Lambdas (API and worker), SQS FIFO queue with a DLQ, DynamoDB, log groups |
 
 ## Target design
 
@@ -21,7 +21,7 @@ flowchart LR
   end
   subgraph AWS[DoorCheck on AWS]
     GW[API Gateway]
-    WL[Webhook handler: verify, dedupe, enqueue]
+    WL[Webhook handler: verify, enqueue]
     Q[(SQS FIFO + DLQ)]
     VD[Visit decider]
     SF[Step Functions: visit timers]
@@ -51,7 +51,8 @@ flowchart LR
 | Account linking (`routes/accountLinking.js`) | Token exchange URL, account link URL, nonce check, claim + PATCH completed | Working |
 | Token refresh (`ringClient.js`) | On-demand refresh with a per-account DynamoDB lock and conditional writes | Working |
 | Daily token refresh job | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | DC-006 |
-| Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, dedupe on `meta.request_id`, then hand off. Moves to an SQS FIFO queue (`MessageGroupId = device_id`) with a DLQ in DC-004 | Partly working |
+| Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
+| Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and saves the plan on `subscription_*`. Four tries, then the DLQ | Working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Logic built (`doorcheck/schedule.js`, `doorcheck/visits.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Logic built |
 | Notifier | Channel adapters: `push`, `email`, `alexa`. Logs each send on the visit timeline with latency | Copy built (`doorcheck/messages.js`) |
@@ -80,6 +81,7 @@ Existing items (from the Watchtower foundation):
 | --- | --- | --- |
 | `UNCLAIMED#<accountId>` | `TOKEN` | Token waiting for the account link, 15-minute TTL |
 | `USER#<userId>` | `TOKEN` | Claimed Ring token pair, `status = CLAIMED` |
+| `USER#<userId>` | `PLAN` | Subscription status from Ring. Missing means "ask Ring" |
 | `EMAIL#<email>` | `USER` | App user |
 | `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
 | `WEBHOOK#<requestId>` | `SEEN` | Dedupe marker, 24-hour TTL |

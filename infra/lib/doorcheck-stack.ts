@@ -17,6 +17,8 @@ import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
+import * as sqs from "aws-cdk-lib/aws-sqs";
+import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 
 export interface DoorCheckStackProps extends StackProps {
   /** Deployment stage, for example "staging" or "prod". Prefixes every resource name. */
@@ -31,9 +33,11 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 DynamoDB table (single-table design + StatusIndex GSI + TTL)
  *   - 1 Lambda (the Express backend, bundled with esbuild; frontend dist copied in)
  *   - 1 HTTP API Gateway proxying everything to the Lambda
- *   - 1 CloudWatch log group (30-day retention)
+ *   - 1 SQS FIFO queue for Ring events, with a dead-letter queue
+ *   - 1 worker Lambda that handles those events
+ *   - 1 CloudWatch log group per Lambda (30-day retention)
  *
- * The visit pipeline (queue, timers, notifications, Alexa) gets added here as
+ * The rest of the visit pipeline (timers, notifications, Alexa) gets added here as
  * the backlog lands. See docs/ARCHITECTURE.md.
  */
 export class DoorCheckStack extends Stack {
@@ -84,6 +88,44 @@ export class DoorCheckStack extends Stack {
     // stack only knows the path, so values never reach the template.
     const secretsPath = `/doorcheck/${stage}`;
 
+    // Some dependencies (e.g. @codegenie/serverless-express) are CommonJS and
+    // use `require()` internally. esbuild's CJS→ESM output drops the real
+    // `require`, so we recreate it from `module` via a banner. Without this
+    // the Lambda throws `Dynamic require of "util" is not supported` at init.
+    // Keep single quotes inside it: on Windows the shell strips double quotes.
+    const banner =
+      "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);";
+
+    const readSecrets = new iam.PolicyStatement({
+      actions: ["ssm:GetParametersByPath"],
+      resources: [
+        this.formatArn({ service: "ssm", resource: "parameter", resourceName: secretsPath.slice(1) }),
+        this.formatArn({ service: "ssm", resource: "parameter", resourceName: `${secretsPath.slice(1)}/*` }),
+      ],
+    });
+
+    // ── Ring event queue ─────────────────────────────────────────────────────
+    // Events that keep failing land in the dead-letter queue. Both keep
+    // messages briefly because they contain Ring account and device IDs.
+    const deadLetters = new sqs.Queue(this, "EventDeadLetters", {
+      queueName: `${name}-events-dlq.fifo`,
+      fifo: true,
+      retentionPeriod: Duration.days(4),
+      enforceSSL: true,
+      removalPolicy,
+    });
+    const events = new sqs.Queue(this, "Events", {
+      queueName: `${name}-events.fifo`,
+      fifo: true,
+      retentionPeriod: Duration.days(1),
+      // A failed event is retried after this long, and its doorbell's later
+      // events wait behind it. Keep it short, but above the worker's timeout.
+      visibilityTimeout: Duration.seconds(30),
+      deadLetterQueue: { queue: deadLetters, maxReceiveCount: 4 },
+      enforceSSL: true,
+      removalPolicy,
+    });
+
     // ── Lambda (Express backend) ─────────────────────────────────────────────
     const fn = new NodejsFunction(this, "ApiFunction", {
       functionName: `${name}-api`,
@@ -98,6 +140,7 @@ export class DoorCheckStack extends Stack {
         DYNAMODB_TABLE: table.tableName,
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
+        EVENT_QUEUE_URL: events.queueUrl,
         // Verified SES sender for passwordless sign-in code emails.
         SES_FROM_EMAIL: props.sesFromEmail,
         // The Lambda serves the SPA itself, so the frontend origin is "" (same origin).
@@ -106,12 +149,7 @@ export class DoorCheckStack extends Stack {
       bundling: {
         format: OutputFormat.ESM,
         target: "node22",
-        // Some dependencies (e.g. @codegenie/serverless-express) are CommonJS and
-        // use `require()` internally. esbuild's CJS→ESM output drops the real
-        // `require`, so we recreate it from `module` via a banner. Without this
-        // the Lambda throws `Dynamic require of "util" is not supported` at init.
-        // Keep single quotes inside it: on Windows the shell strips double quotes.
-        banner: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);",
+        banner,
         // Copy the built frontend into ./public next to the handler so the
         // Express static middleware can serve it from the same Lambda. The copy
         // runs through Node (fs.cpSync) rather than shell `cp`/`mkdir` so it
@@ -139,15 +177,8 @@ export class DoorCheckStack extends Stack {
 
     // Read this stage's secrets. Decryption goes through the AWS managed SSM
     // key, which needs no extra permission.
-    fn.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ["ssm:GetParametersByPath"],
-        resources: [
-          this.formatArn({ service: "ssm", resource: "parameter", resourceName: secretsPath.slice(1) }),
-          this.formatArn({ service: "ssm", resource: "parameter", resourceName: `${secretsPath.slice(1)}/*` }),
-        ],
-      })
-    );
+    fn.addToRolePolicy(readSecrets);
+    events.grantSendMessages(fn);
 
     // Allow the Lambda to send sign-in code emails via SES. The SES_FROM_EMAIL
     // identity must be verified in SES (and, while the account is in the SES
@@ -158,6 +189,32 @@ export class DoorCheckStack extends Stack {
         resources: ["*"],
       })
     );
+
+    // ── Lambda (Ring event worker) ───────────────────────────────────────────
+    const worker = new NodejsFunction(this, "WorkerFunction", {
+      functionName: `${name}-worker`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      logGroup: new logs.LogGroup(this, "WorkerLogs", {
+        logGroupName: `/doorcheck/${stage}/worker`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy,
+      }),
+      entry: path.join(backendDir, "worker.js"),
+      handler: "handler",
+      memorySize: 512,
+      timeout: Duration.seconds(25),
+      environment: {
+        DYNAMODB_TABLE: table.tableName,
+        RING_CLIENT_ID: props.ringClientId,
+        SECRETS_PATH: secretsPath,
+      },
+      bundling: { format: OutputFormat.ESM, target: "node22", banner },
+    });
+    table.grantReadWriteData(worker);
+    worker.addToRolePolicy(readSecrets);
+    // One event at a time, and at most two workers: new AWS accounts can only
+    // run 10 Lambdas at once, and the API needs most of those.
+    worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 2 }));
 
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);

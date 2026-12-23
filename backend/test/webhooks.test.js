@@ -2,6 +2,7 @@ import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { SQSClient } from "@aws-sdk/client-sqs";
 import { computeWebhookSignature } from "../src/crypto.js";
 import { webhookRouter } from "../src/routes/webhooks.js";
 
@@ -9,36 +10,55 @@ const KEY = "test-signing-key-0123456789abcdef";
 const ACCOUNT_ID = "acct-private-42";
 const DEVICE_ID = "device-private-77";
 
-// Stands in for DynamoDB: remembers seen request IDs and records every command.
+const QUEUED = [
+  "button_press",
+  "motion_detected",
+  "device_added",
+  "device_removed",
+  "device_online",
+  "device_offline",
+  "subscription_activated",
+  "subscription_deactivated",
+  "app_integration_added",
+];
+
+// Stand in for DynamoDB and SQS: remember handled request IDs, record every
+// database command, and keep the messages that were queued.
 let seen;
 let commands;
+let queued;
 let failWith;
+let failOn;
 let logs;
 let server;
 let url;
 
-function fakeSend(command) {
+function fakeDynamo(command) {
   const name = command.constructor.name;
-  commands.push({ name, input: command.input });
-  if (failWith && name === "PutCommand") return Promise.reject(failWith);
-  if (name === "PutCommand") {
-    const { PK } = command.input.Item;
-    if (seen.has(PK)) {
-      const err = new Error("The conditional request failed");
-      err.name = "ConditionalCheckFailedException";
-      return Promise.reject(err);
-    }
-    seen.add(PK);
+  const { input } = command;
+  commands.push({ name, input });
+  if (failWith) return Promise.reject(failWith);
+  if (failOn && input.Key?.PK === failOn) return Promise.reject(new Error("throttled"));
+  if (name === "PutCommand") seen.add(input.Item.PK);
+  if (name === "GetCommand") {
+    return Promise.resolve(seen.has(input.Key.PK) ? { Item: { PK: input.Key.PK } } : {});
   }
-  if (name === "DeleteCommand") seen.delete(command.input.Key.PK);
   if (name === "QueryCommand") {
     return Promise.resolve({ Items: [{ userId: "user-1", ringEmail: "pat@example.com" }] });
   }
   return Promise.resolve({});
 }
 
+function fakeSqs({ input }) {
+  if (failWith) return Promise.reject(failWith);
+  queued.push(input);
+  return Promise.resolve({ MessageId: "m-1" });
+}
+
 before(async () => {
-  mock.method(DynamoDBDocumentClient.prototype, "send", fakeSend);
+  process.env.EVENT_QUEUE_URL = "https://sqs.test/events.fifo";
+  mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
+  mock.method(SQSClient.prototype, "send", fakeSqs);
   for (const method of ["log", "warn", "error"]) {
     mock.method(console, method, (line) => logs.push(String(line)));
   }
@@ -58,21 +78,30 @@ after(async () => {
 beforeEach(() => {
   seen = new Set();
   commands = [];
+  queued = [];
   failWith = null;
+  failOn = null;
   logs = [];
 });
 
-// Same shape as Ring's v1.1 payload.
-function event(type, requestId = "req-1") {
+// Same shape as Ring's v1.1 payloads.
+function event(type, { requestId = "req-1", device = DEVICE_ID, account = ACCOUNT_ID } = {}) {
+  const attributes = type.startsWith("subscription_")
+    ? { source: "subscriptions", source_id: "sub-1", sub_type: "trial", plan_id: null }
+    : { source: device, source_type: "devices", timestamp: 1766422800000 };
   return JSON.stringify({
-    meta: { version: "1.1", time: "2026-12-22T17:00:00Z", request_id: requestId, account_id: ACCOUNT_ID },
-    data: {
-      id: `${DEVICE_ID}_${type}_1766422800000`,
-      type,
-      attributes: { source: DEVICE_ID, source_type: "devices", timestamp: 1766422800000 },
-      relationships: { devices: { links: { self: `/v1/devices/${DEVICE_ID}` } } },
-    },
+    meta: { version: "1.1", time: "2026-12-22T17:00:00Z", request_id: requestId, account_id: account },
+    data: { id: `${device}_${type}_1766422800000`, type, attributes },
   });
+}
+
+// Every item the handler tried to delete, alone or in a transaction.
+function deletedKeys() {
+  return commands
+    .flatMap(({ name, input }) =>
+      name === "DeleteCommand" ? [input.Key] : (input.TransactItems || []).map((t) => t.Delete.Key)
+    )
+    .map(({ PK, SK }) => `${PK} ${SK}`);
 }
 
 function deliver(body, signature = computeWebhookSignature(Buffer.from(body), KEY)) {
@@ -83,52 +112,95 @@ function deliver(body, signature = computeWebhookSignature(Buffer.from(body), KE
   });
 }
 
-test("a signed doorbell press is accepted and shows up in the logs", async () => {
-  const res = await deliver(event("button_press"));
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { status: "processed" });
-  const entry = logs.map((line) => JSON.parse(line)).find((l) => l.msg === "event received");
-  assert.equal(entry.type, "button_press");
+test("every known event type is queued unchanged and acknowledged", async () => {
+  for (const type of QUEUED) {
+    const body = event(type, { requestId: `req-${type}` });
+    const res = await deliver(body);
+    assert.equal(res.status, 200, type);
+    assert.deepEqual(await res.json(), { status: "queued" });
+    assert.deepEqual(JSON.parse(queued.at(-1).MessageBody), JSON.parse(body));
+  }
+  assert.equal(queued.length, QUEUED.length);
+  assert.equal(commands.length, 0); // nothing else happens before the 200
 });
 
-test("a bad signature is rejected before anything is stored", async () => {
-  const res = await deliver(event("button_press"), "sha256=0000");
-  assert.equal(res.status, 401);
+test("a bad or missing signature is rejected and nothing is queued", async () => {
+  for (const type of [...QUEUED, "app_integration_removed"]) {
+    assert.equal((await deliver(event(type), "sha256=0000")).status, 401);
+    assert.equal((await deliver(event(type), "")).status, 401);
+  }
+  assert.equal(queued.length, 0);
   assert.equal(commands.length, 0);
 });
 
-test("a repeated delivery is acknowledged but handled once", async () => {
-  await deliver(event("button_press"));
-  const res = await deliver(event("button_press"));
-  assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { status: "duplicate" });
-  assert.equal(logs.filter((line) => line.includes('"event received"')).length, 1);
+test("events are grouped per device, and subscription events per account", async () => {
+  await deliver(event("motion_detected", { requestId: "a" }));
+  await deliver(event("button_press", { requestId: "b" }));
+  await deliver(event("button_press", { requestId: "c", device: "other-device" }));
+  await deliver(event("subscription_activated", { requestId: "d" }));
+  await deliver(event("subscription_activated", { requestId: "e", account: "other-account" }));
+  const [motion, press, otherDevice, plan, otherPlan] = queued.map((m) => m.MessageGroupId);
+  assert.equal(motion, press);
+  assert.equal(new Set([press, otherDevice, plan, otherPlan]).size, 4);
 });
 
-test("a storage failure answers 500 so Ring retries", async () => {
+test("long Ring IDs still fit SQS limits, and a redelivery keeps its deduplication ID", async () => {
+  const body = event("button_press", { device: "d".repeat(300), requestId: "r".repeat(300) });
+  await deliver(body);
+  await deliver(body);
+  const [first, second] = queued;
+  assert.ok(first.MessageGroupId.length <= 128);
+  assert.ok(first.MessageDeduplicationId.length <= 128);
+  assert.equal(first.MessageDeduplicationId, second.MessageDeduplicationId);
+});
+
+test("a queue failure answers 500 so Ring retries", async () => {
   failWith = new Error("throttled");
   assert.equal((await deliver(event("button_press"))).status, 500);
   failWith = null;
-  const retry = await deliver(event("button_press"));
-  assert.deepEqual(await retry.json(), { status: "processed" });
+  assert.equal((await deliver(event("button_press"))).status, 200);
+  assert.equal(queued.length, 1);
+});
+
+test("an unknown event type is acknowledged but not queued", async () => {
+  const res = await deliver(event("something_new"));
+  assert.deepEqual([res.status, await res.json()], [200, { status: "ignored" }]);
+  assert.equal(queued.length, 0);
+});
+
+test("removing DoorCheck deletes the customer's data before the reply", async () => {
+  const res = await deliver(event("app_integration_removed"));
+  assert.deepEqual([res.status, await res.json()], [200, { status: "processed" }]);
+  assert.equal(queued.length, 0);
+  assert.deepEqual(deletedKeys().sort(), [
+    "EMAIL#pat@example.com USER",
+    "PASSCODE#pat@example.com CODE",
+    `UNCLAIMED#${ACCOUNT_ID} TOKEN`,
+    "USER#user-1 PLAN",
+    "USER#user-1 TOKEN",
+  ]);
+});
+
+test("a repeated removal can't delete data again after the customer relinks", async () => {
+  await deliver(event("app_integration_removed"));
+  commands = [];
+  const res = await deliver(event("app_integration_removed"));
+  assert.deepEqual([res.status, await res.json()], [200, { status: "duplicate" }]);
+  assert.deepEqual(deletedKeys(), []);
+});
+
+test("a removal that fails halfway keeps the token, so the retry can finish", async () => {
+  failOn = "EMAIL#pat@example.com";
+  assert.equal((await deliver(event("app_integration_removed"))).status, 500);
+  assert.ok(!deletedKeys().some((key) => key.startsWith("USER#")));
+  failOn = null;
+  assert.deepEqual(await (await deliver(event("app_integration_removed"))).json(), { status: "processed" });
 });
 
 test("webhook logs never contain Ring account or device IDs", async () => {
-  const types = [
-    "button_press",
-    "motion_detected",
-    "device_added",
-    "device_removed",
-    "device_online",
-    "device_offline",
-    "subscription_activated",
-    "subscription_deactivated",
-    "app_integration_added",
-    "app_integration_removed",
-    "something_new",
-  ];
+  const types = [...QUEUED, "app_integration_removed", "something_new"];
   for (const type of types) {
-    assert.equal((await deliver(event(type, `req-${type}`))).status, 200, type);
+    assert.equal((await deliver(event(type, { requestId: `req-${type}` }))).status, 200, type);
   }
   assert.ok(logs.length >= types.length);
   for (const line of logs) {
