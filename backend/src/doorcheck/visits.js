@@ -42,13 +42,16 @@ export function startVisit({ id, householdId, deviceId, ringAt, classification }
   };
 }
 
-/** A ring joins an open visit if that visit's first ring was under 3 minutes ago. */
+/**
+ * A ring joins an open visit if it's within 3 minutes of that visit's first
+ * ring. It can be the earlier one: Ring retries failed deliveries, so presses
+ * sometimes arrive out of order.
+ */
 export function canMergeRing(visit, ringAt) {
   return (
     Boolean(visit) &&
     visit.closedAt == null &&
-    ringAt >= visit.firstRingAt &&
-    ringAt - visit.firstRingAt < MERGE_WINDOW_MS
+    Math.abs(ringAt - visit.firstRingAt) < MERGE_WINDOW_MS
   );
 }
 
@@ -93,6 +96,19 @@ export function dueActions(visit, members, settings, now) {
   return actions;
 }
 
+/** When dueActions will next have something to do, or null for a closed visit. */
+export function nextDueAt(visit, members, settings) {
+  if (visit.closedAt != null) return null;
+  const times = [visit.lastRingAt + CLOSE_AFTER_LAST_RING_MS];
+  if (visit.status === "unexpected" && visit.decision == null) {
+    for (const { memberId, afterMs } of alertSchedule(members, settings)) {
+      if (!visit.alerted.includes(memberId)) times.push(visit.firstRingAt + afterMs);
+    }
+    if (visit.noAnswerSentAt == null) times.push(visit.firstRingAt + NO_ANSWER_AFTER_MS);
+  }
+  return Math.min(...times);
+}
+
 export function markAlerted(visit, memberId) {
   return visit.alerted.includes(memberId)
     ? visit
@@ -101,6 +117,11 @@ export function markAlerted(visit, memberId) {
 
 export function markNoAnswerSent(visit, at) {
   return visit.noAnswerSentAt != null ? visit : { ...visit, noAnswerSentAt: at };
+}
+
+/** Closed, or due to close even if the timer hasn't got to it yet. */
+export function isOver(visit, at) {
+  return visit.closedAt != null || at >= visit.lastRingAt + CLOSE_AFTER_LAST_RING_MS;
 }
 
 export function closeVisit(visit, at) {
@@ -115,7 +136,7 @@ export function closeVisit(visit, at) {
  */
 export function recordDecision(visit, { memberId, value, at }) {
   if (!DECISIONS.includes(value)) throw new Error(`unknown decision: ${value}`);
-  if (visit.closedAt != null) return { visit, accepted: false, reason: "closed" };
+  if (isOver(visit, at)) return { visit, accepted: false, reason: "closed" };
   if (visit.decision) return { visit, accepted: false, reason: "already_answered" };
   return { visit: { ...visit, decision: { value, memberId, at } }, accepted: true, reason: null };
 }

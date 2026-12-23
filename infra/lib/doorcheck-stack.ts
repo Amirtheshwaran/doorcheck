@@ -18,6 +18,8 @@ import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as sqs from "aws-cdk-lib/aws-sqs";
+import * as sfn from "aws-cdk-lib/aws-stepfunctions";
+import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 
 export interface DoorCheckStackProps extends StackProps {
@@ -35,10 +37,11 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 HTTP API Gateway proxying everything to the Lambda
  *   - 1 SQS FIFO queue for Ring events, with a dead-letter queue
  *   - 1 worker Lambda that handles those events
+ *   - 1 Step Functions state machine and timer Lambda for visits
  *   - 1 CloudWatch log group per Lambda (30-day retention)
  *
- * The rest of the visit pipeline (timers, notifications, Alexa) gets added here as
- * the backlog lands. See docs/ARCHITECTURE.md.
+ * The rest of the visit pipeline (notifications, snapshots, Alexa) gets added
+ * here as the backlog lands. See docs/ARCHITECTURE.md.
  */
 export class DoorCheckStack extends Stack {
   constructor(scope: Construct, id: string, props: DoorCheckStackProps) {
@@ -215,6 +218,57 @@ export class DoorCheckStack extends Stack {
     // One event at a time, and at most two workers: new AWS accounts can only
     // run 10 Lambdas at once, and the API needs most of those.
     worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 2 }));
+
+    // ── Visit timer ──────────────────────────────────────────────────────────
+    // One run per visit: wait, take the step that's due, repeat until the visit
+    // closes. The steps themselves are in backend/src/visitFlow.js.
+    const timer = new NodejsFunction(this, "TimerFunction", {
+      functionName: `${name}-timer`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      logGroup: new logs.LogGroup(this, "TimerLogs", {
+        logGroupName: `/doorcheck/${stage}/timer`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy,
+      }),
+      entry: path.join(backendDir, "timer.js"),
+      handler: "handler",
+      memorySize: 512,
+      timeout: Duration.seconds(10),
+      environment: { DYNAMODB_TABLE: table.tableName },
+      bundling: { format: OutputFormat.ESM, target: "node22", banner },
+    });
+    table.grantReadWriteData(timer);
+
+    const wait = new sfn.Wait(this, "WaitForNextStep", {
+      time: sfn.WaitTime.timestampPath("$.nextAt"),
+    });
+    const step = new LambdaInvoke(this, "TakeStep", {
+      lambdaFunction: timer,
+      payloadResponseOnly: true,
+      retryOnServiceExceptions: false, // the retry below covers every error
+    });
+    // Keep trying for as long as a visit can last: a run that gives up can't be
+    // started again. The timeout below ends it either way.
+    step.addRetry({
+      interval: Duration.seconds(2),
+      backoffRate: 2,
+      maxDelay: Duration.seconds(20),
+      maxAttempts: 200,
+    });
+    const visitTimer = new sfn.StateMachine(this, "VisitTimer", {
+      stateMachineName: `${name}-visits`,
+      definitionBody: sfn.DefinitionBody.fromChainable(
+        wait.next(step).next(
+          new sfn.Choice(this, "VisitClosed")
+            .when(sfn.Condition.booleanEquals("$.done", true), new sfn.Succeed(this, "Closed"))
+            .otherwise(wait)
+        )
+      ),
+      timeout: Duration.hours(1),
+      removalPolicy,
+    });
+    visitTimer.grantStartExecution(worker);
+    worker.addEnvironment("VISIT_TIMER_ARN", visitTimer.stateMachineArn);
 
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);

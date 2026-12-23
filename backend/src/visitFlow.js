@@ -1,0 +1,223 @@
+import crypto from "crypto";
+import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
+import { classifyRing } from "./doorcheck/schedule.js";
+import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
+import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
+import {
+  addRing,
+  canMergeRing,
+  closeVisit,
+  dueActions,
+  markAlerted,
+  markNoAnswerSent,
+  nextDueAt,
+  recordDecision,
+  startVisit,
+} from "./doorcheck/visits.js";
+import {
+  createVisit,
+  findVisitByTimer,
+  getHousehold,
+  recentVisits,
+  updateVisit,
+  visitId,
+} from "./visitStore.js";
+import { createLogger } from "./logger.js";
+
+const log = createLogger("visits");
+
+/**
+ * Runs visits: doorbell presses, timer steps, and family answers.
+ *
+ * Messages aren't sent anywhere yet. Each one is added to the visit's timeline
+ * in the same write that records it, so a retry never repeats it. Push, email,
+ * and Alexa (DC-015, DC-021) will send from there.
+ *
+ *   timeline entry: { at, to: "parent" | memberId | null, key }
+ *   keys: the ones in messages.js, plus MOTION (nobody is told)
+ */
+
+// Ring can retry a delivery for over an hour. After this long, "Someone's at
+// the door" is probably wrong, so the press is recorded but not announced.
+export const MAX_RING_AGE_MS = 2 * 60 * 1000;
+
+const sfn = new SFNClient({ region: process.env.AWS_REGION || "us-east-2" });
+
+const hash = (value) => crypto.createHash("sha256").update(value).digest("hex").slice(0, 32);
+
+function note(visit, at, to, key) {
+  return { ...visit, timeline: [...visit.timeline, { at, to, key }] };
+}
+
+/** Do everything the visit is due for. Returns the same object if that's nothing. */
+export function runDue(visit, household, now) {
+  const actions = dueActions(visit, household.members, household, now);
+  // Only close if that's due: the other steps are long past being useful.
+  if (actions.some((a) => a.type === "CLOSE")) return closeVisit(visit, now);
+
+  let next = visit;
+  for (const { type, memberId } of actions) {
+    if (type === "ALERT_MEMBER") {
+      next = note(markAlerted(next, memberId), now, memberId, visit.late ? "FAMILY_LATE" : "FAMILY_ALERT");
+    } else if (type === "NO_ANSWER") {
+      next = markNoAnswerSent(next, now);
+      if (household.hasEcho) next = note(next, now, "parent", "NO_ANSWER");
+      for (const member of household.members) next = note(next, now, member.id, "FAMILY_NO_ANSWER");
+    }
+  }
+  return next;
+}
+
+function newVisit({ household, deviceId, eventHash, ringAt, now }) {
+  let visit = {
+    ...startVisit({
+      id: visitId(household.id, ringAt, eventHash),
+      householdId: household.id,
+      deviceId,
+      ringAt,
+      classification: classifyRing(ringAt, household),
+    }),
+    timerId: crypto.randomUUID(),
+    events: [eventHash],
+    timeline: [],
+  };
+  if (now - ringAt > MAX_RING_AGE_MS) return closeVisit({ ...visit, arrivedLate: true }, now);
+
+  if (visit.status === "expected") {
+    for (const member of household.members.filter((m) => m.expectedAlerts)) {
+      visit = note(visit, now, member.id, "FAMILY_EXPECTED");
+    }
+  }
+  if (visit.status === "unexpected" && household.hasEcho) visit = note(visit, now, "parent", "VISITOR");
+  return runDue(visit, household, now);
+}
+
+/** Read what the visit rules need from a queued Ring event. */
+function readEvent(payload, now) {
+  const { source, timestamp } = payload.data.attributes || {};
+  const sentAt = Number.isFinite(timestamp) ? timestamp : Date.parse(payload.meta?.time);
+  return {
+    deviceId: source,
+    eventHash: hash(payload.meta?.request_id || JSON.stringify(payload)),
+    at: Number.isFinite(sentAt) ? Math.min(sentAt, now) : now,
+  };
+}
+
+/** A doorbell press: join the open visit or start a new one. Safe to repeat. */
+export async function handlePress(householdId, payload, now = Date.now()) {
+  const household = await getHousehold(householdId);
+  if (!household) {
+    log.info("press ignored, household not set up");
+    return;
+  }
+  const { deviceId, eventHash, at: ringAt } = readEvent(payload, now);
+  const visits = await recentVisits(householdId);
+  let visit = visits.find((v) => v.events.includes(eventHash));
+
+  const open = !visit && visits.find((v) => v.deviceId === deviceId && canMergeRing(v, ringAt));
+  if (open) {
+    visit = await updateVisit(open.id, (v) =>
+      !v.events.includes(eventHash) && canMergeRing(v, ringAt)
+        ? { ...addRing(v, ringAt), events: [...v.events, eventHash] }
+        : v
+    );
+    // It may have closed in the meantime. Then this press starts a new visit.
+    if (!visit?.events.includes(eventHash)) visit = null;
+  }
+  visit ??= await createVisit(newVisit({ household, deviceId, eventHash, ringAt, now }));
+  if (!visit) return; // household deleted a moment ago
+
+  // Every press makes sure the timer is running, in case an earlier one failed
+  // before it could start it.
+  if (visit.closedAt == null) await startTimer(visit, household);
+  log.info("press handled", { status: visit.status, rings: visit.rings, arrivedLate: visit.arrivedLate });
+}
+
+/** Motion goes on the open visit's timeline. It never starts a visit. */
+export async function handleMotion(householdId, payload, now = Date.now()) {
+  const { deviceId, eventHash, at } = readEvent(payload, now);
+  const open = (await recentVisits(householdId)).find(
+    (v) => v.deviceId === deviceId && v.closedAt == null && at >= v.firstRingAt
+  );
+  if (!open) return;
+  await updateVisit(open.id, (v) =>
+    v.closedAt != null || v.events.includes(eventHash)
+      ? v
+      : note({ ...v, events: [...v.events, eventHash] }, at, null, "MOTION")
+  );
+}
+
+// Step Functions waits whole seconds, so round up to never wake early.
+const wakeAt = (visit, household) =>
+  new Date(Math.ceil(nextDueAt(visit, household.members, household) / 1000) * 1000).toISOString();
+
+async function startTimer(visit, household) {
+  try {
+    await sfn.send(
+      new StartExecutionCommand({
+        stateMachineArn: process.env.VISIT_TIMER_ARN,
+        name: visit.timerId, // one timer per visit, however often this runs
+        input: JSON.stringify({ timerId: visit.timerId, nextAt: wakeAt(visit, household) }),
+      })
+    );
+  } catch (err) {
+    if (err.name !== "ExecutionAlreadyExists") throw err;
+  }
+}
+
+/**
+ * One timer step. Returns when to wake up next, or done: true. Step Functions
+ * keeps its history for 90 days, even after a customer deletes their data, so
+ * it only ever sees the random timer ID.
+ */
+export async function tick({ timerId }, now = Date.now()) {
+  const id = await findVisitByTimer(timerId);
+  const household = id && (await getHousehold(id.split("/")[0]));
+  const visit = household && (await updateVisit(id, (v) => runDue(v, household, now)));
+  if (!visit || visit.closedAt != null) return { timerId, done: true };
+  return { timerId, done: false, nextAt: wakeAt(visit, household) };
+}
+
+/**
+ * Record a family member's answer and relay it. Returns null if the visit or
+ * the member is gone, otherwise { visit, household, accepted, reason }.
+ */
+export async function answerVisit({ visitId: id, memberId, value }, now = Date.now()) {
+  const household = await getHousehold(id.split("/")[0]);
+  if (!household?.members.some((m) => m.id === memberId)) return null;
+
+  let result;
+  const visit = await updateVisit(id, (v) => {
+    // Our own write can come back as a conflict if its reply was lost.
+    const { decision } = v;
+    if (result?.accepted && decision?.memberId === memberId && decision.at === now && decision.value === value) {
+      return v;
+    }
+    result = recordDecision(v, { memberId, value, at: now });
+    if (!result.accepted) return v;
+    let next = result.visit;
+    if (household.hasEcho) next = note(next, now, "parent", value === "OK_TO_OPEN" ? "OK" : "DONT_OPEN");
+    for (const member of household.members) {
+      if (member.id !== memberId) next = note(next, now, member.id, "FAMILY_ANSWERED");
+    }
+    return next;
+  });
+  if (!visit) return null;
+  if (result.accepted) log.info("visit answered", { value, afterMs: now - visit.firstRingAt });
+  return { visit, household, accepted: result.accepted, reason: result.reason };
+}
+
+/** The exact words for a timeline entry. `linkFor(memberId, expiresAt)` makes the visit link. */
+export function messageText(entry, visit, household, linkFor) {
+  if (entry.to === "parent") return alexaPhrases(household.members)[entry.key];
+  return familyMessage(entry.key, {
+    parent: household.parent.name,
+    parentNotTold: !household.hasEcho,
+    at: visit.firstRingAt,
+    timeZone: household.timeZone,
+    windowLabel: visit.windowLabel,
+    member: household.members.find((m) => m.id === visit.decision?.memberId)?.name ?? "Someone",
+    decision: visit.decision?.value,
+    link: linkFor(entry.to, entry.at + VISIT_LINK_TTL_MS),
+  });
+}

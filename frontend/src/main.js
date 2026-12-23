@@ -3,10 +3,16 @@
 
 import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, deleteAccount } from "./api.js";
 import { startStream } from "./webrtc.js";
+import { escapeHtml } from "./html.js";
+import { renderVisitPage } from "./visitPage.js";
+import { renderEchoTestPage } from "./echoTestPage.js";
 
-// Minimal hash router: #/ (grid), #/link, #/link-expired.
+// Minimal hash router: #/ (grid), #/link, #/link-expired, #/visit (family
+// alert links), #/test/echo (staging only).
 const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
+let leavePage = null; // stops the current page's timers, if it has any
+let latestRender = 0;
 
 window.addEventListener("hashchange", render);
 window.addEventListener("load", render);
@@ -18,13 +24,27 @@ function parseHash() {
 }
 
 async function render() {
+  // The address can change while this waits. Only the newest call may draw.
+  const run = ++latestRender;
+  leavePage?.();
+  leavePage = null;
   await stopAllStreams();
+  if (run !== latestRender) return;
   const { path, params } = parseHash();
 
   if (path === "/link") return renderLink(params);
   if (path === "/link-expired") return renderLinkExpired();
+  if (path === "/visit") {
+    leavePage = renderVisitPage(app, params.get("t") || "");
+    return;
+  }
+  if (path === "/test/echo") {
+    leavePage = renderEchoTestPage(app);
+    return;
+  }
   // Auth state lives in an httpOnly cookie we can't read, so ask the server.
   const session = await fetchSession();
+  if (run !== latestRender) return;
   if (session?.authenticated) return renderGrid();
   return renderWelcome();
 }
@@ -134,7 +154,9 @@ function signInErrorMessage(err) {
 // If this browser is signed in, the account is already linked: say so and
 // offer the dashboard. Otherwise explain how to start again.
 async function renderLinkExpired() {
+  const run = latestRender;
   const linked = (await fetchSession())?.authenticated;
+  if (run !== latestRender) return;
   const title = linked ? "Already linked" : "Link expired";
   const body = linked
     ? "Your Ring account is already connected to DoorCheck. This link was already used or has expired, so there's nothing more to do."
@@ -156,6 +178,7 @@ async function renderLinkExpired() {
 // nonce; we finalize automatically - no email or password to type. The backend
 // reads the email from Ring and auto-provisions the account.
 async function renderLink(params) {
+  const run = latestRender;
   const nonce = params.get("nonce") || "";
   const time = params.get("time") || "";
 
@@ -195,6 +218,7 @@ async function renderLink(params) {
       // Per the Ring UX guide: don't drop the customer into the app - show a
       // confirmation that lists their connected devices, sets expectations, and
       // offers an explicit "Go to Dashboard" action.
+      if (run !== latestRender) return;
       await renderLinkConfirmation(result.email);
     } catch (err) {
       statusEl.textContent = "";
@@ -240,12 +264,14 @@ function linkErrorMessage(err) {
 // confirmation"). Lists connected devices + status, sets expectations, and
 // provides a direct link to the dashboard.
 async function renderLinkConfirmation(email) {
+  const run = latestRender;
   let devices = [];
   try {
     devices = await fetchDevices();
   } catch (_) {
     /* show the confirmation even if the device list isn't ready yet */
   }
+  if (run !== latestRender) return;
 
   const deviceRows = devices.length
     ? devices
@@ -924,9 +950,3 @@ window.addEventListener("beforeunload", () => {
   // Best effort: close Ring sessions when the tab closes.
   active.forEach((h) => h.stop());
 });
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
-  );
-}

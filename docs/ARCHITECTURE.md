@@ -7,7 +7,8 @@
 | Ring account linking, sign-in, devices, live view | Working (adapted from Ring's Watchtower sample) |
 | Webhook receiver, event queue, and worker | Working. Subscription events update the saved plan; other events are only logged for now |
 | Visit logic (`backend/src/doorcheck/`) | Built and unit-tested, not wired in |
-| Visit timers, notifier, Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
+| Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
+| Notifier, Alexa skill, family app, daily token refresh | Not started (see `BACKLOG.md`) |
 | Infra | One stack per stage: HTTP API, two Lambdas (API and worker), SQS FIFO queue with a DLQ, DynamoDB, log groups |
 
 ## Target design
@@ -53,8 +54,8 @@ flowchart LR
 | Daily token refresh job | EventBridge rule that refreshes every linked household through `getValidToken`, so links don't lapse after 30 quiet days | DC-006 |
 | Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, queue the event, answer 200. Deletes data right away on `app_integration_removed` | Working |
 | Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and saves the plan on `subscription_*`. Four tries, then the DLQ | Working |
-| Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Logic built (`doorcheck/schedule.js`, `doorcheck/visits.js`) |
-| Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Logic built |
+| Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`), without snapshots |
+| Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
 | Notifier | Channel adapters: `push`, `email`, `alexa`. Logs each send on the visit timeline with latency | Copy built (`doorcheck/messages.js`) |
 | Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | DC-014 |
 | Live view proxy (`routes/devices.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server | Working |
@@ -93,14 +94,16 @@ Items DoorCheck adds:
 
 | PK | SK | Item |
 | --- | --- | --- |
-| `HH#<householdId>` | `META` | Ring account ID, owner user ID, time zone, parent name/nickname/phone, parent channel, settings, plan state, snooze |
+| `HH#<householdId>` | `META` | Household ID (the owner's user ID), time zone, parent, whether they have an Echo, settings, snooze, members and windows. DC-010 to DC-012 may split members and windows into the items below |
 | `HH#<householdId>` | `MEMBER#<memberId>` | Name, pronoun, phone, email, order, channels, push subscription |
 | `HH#<householdId>` | `WINDOW#<windowId>` | Label, type, days or date, start, end, note |
-| `HH#<householdId>` | `VISIT#<isoTime>#<visitId>` | The visit object from `doorcheck/visits.js`, plus snapshot key and timeline |
+| `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
+| `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
+| `USER#<userId>` | `DELETING` | Blocks saving a household while the account is being deleted. Gone with the link, or ignored after a minute |
 | `HH#<householdId>` | `DEVICE#<deviceId>` | Ring name, capabilities, E2EE flag, online status |
 | `ALEXA#<alexaUserId>` | `LINK` | Household ID, encrypted Alexa event gateway tokens |
 
-Add a GSI on `deviceId` for webhook routing when visits are wired in.
+Events find their household through the linked Ring account, so no index on `deviceId` is needed while each user has one household.
 
 ## Alexa skill
 
