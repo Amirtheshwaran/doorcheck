@@ -37,6 +37,7 @@ Each package is distributed under its own license. License texts are in `node_mo
 | `@codegenie/serverless-express` | Apache-2.0 | https://github.com/CodeGenieApp/serverless-express |
 | `dotenv` | BSD-2-Clause | https://github.com/motdotla/dotenv |
 | `express` | MIT | https://github.com/expressjs/express |
+| `web-push` | MPL-2.0 | https://github.com/web-push-libs/web-push |
 | `aws-cdk-lib` | Apache-2.0 | https://github.com/aws/aws-cdk |
 | `constructs` | Apache-2.0 | https://github.com/aws/constructs |
 

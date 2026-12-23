@@ -1,4 +1,4 @@
-import { fetchEchoMessages, ringTestDoorbell, setTestFamily } from "./api.js";
+import { emailTestSetupLink, fetchEchoMessages, ringTestDoorbell, setTestFamily } from "./api.js";
 import { escapeHtml } from "./html.js";
 
 const POLL_MS = 1500;
@@ -27,6 +27,16 @@ export function renderEchoTestPage(app) {
         <p id="actionError" class="error" role="alert"></p>
         <p id="echoError" class="error" role="status"></p>
       </div>
+      <div class="card">
+        <h2>Real alerts</h2>
+        <p id="phones">Select Start listening first.</p>
+        <label for="email">Maya's email, for alerts and her setup link</label>
+        <input id="email" type="email" autocomplete="email" placeholder="you@example.com" />
+        <div class="answers">
+          <button type="button" id="emailLink" class="ghost" disabled>Save and email Maya's setup link</button>
+        </div>
+        <p id="emailStatus" role="status"></p>
+      </div>
       <section><h2>The Echo says</h2><ol id="spoken" class="messages"></ol></section>
       <section><h2>Family phones</h2><ol id="alerts" class="messages"></ol></section>
     </main>`;
@@ -36,6 +46,7 @@ export function renderEchoTestPage(app) {
   let listening = false;
   let caughtUp = false; // messages from before the page opened aren't spoken
   let familySaved = false;
+  let emailLoaded = false; // until then, saving leaves the stored email alone
   let stopped = false;
   let timer;
 
@@ -58,8 +69,18 @@ export function renderEchoTestPage(app) {
 
   async function poll() {
     try {
-      const { messages } = await fetchEchoMessages();
+      const { messages, phones, email } = await fetchEchoMessages();
       if (stopped) return;
+      if (phones && !$("phones").querySelector("a")) {
+        $("phones").innerHTML =
+          "Get alerts in this browser as " +
+          phones
+            .map((p) => `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener">${escapeHtml(p.name)}</a>`)
+            .join(" or ") +
+          ".";
+      }
+      if (!emailLoaded) $("email").value ||= email ?? "";
+      emailLoaded = true;
       for (const message of messages) {
         if (seen.has(message.id)) continue;
         seen.add(message.id);
@@ -78,8 +99,8 @@ export function renderEchoTestPage(app) {
 
   // One save or press at a time, so a press always uses the scenario shown.
   async function run(action) {
-    $("start").disabled = $("scenario").disabled = $("ring").disabled = true;
-    $("actionError").textContent = "";
+    $("start").disabled = $("scenario").disabled = $("ring").disabled = $("emailLink").disabled = true;
+    $("actionError").textContent = $("emailStatus").textContent = "";
     try {
       await action();
     } catch (err) {
@@ -88,12 +109,13 @@ export function renderEchoTestPage(app) {
     if (stopped) return;
     $("scenario").disabled = false;
     $("start").disabled = listening && familySaved;
-    $("ring").disabled = !listening || !familySaved;
+    $("ring").disabled = $("emailLink").disabled = !listening || !familySaved;
   }
 
   async function saveFamily() {
     familySaved = false;
-    await setTestFamily($("scenario").value);
+    const email = $("email").value.trim();
+    await setTestFamily($("scenario").value, email || (emailLoaded ? null : undefined));
     familySaved = true;
   }
 
@@ -105,6 +127,26 @@ export function renderEchoTestPage(app) {
     run(saveFamily);
   });
   $("scenario").addEventListener("change", () => listening && run(saveFamily));
+  $("email").addEventListener("change", () => {
+    if (!familySaved || $("email").value.trim() || !$("email").validity.valid) return;
+    run(async () => {
+      await saveFamily();
+      if (!stopped) $("emailStatus").textContent = "Email removed.";
+    });
+  });
+  $("emailLink").addEventListener("click", () =>
+    run(async () => {
+      if (!$("email").value.trim()) {
+        $("emailStatus").textContent = "Enter Maya's email first.";
+        $("email").focus();
+        return;
+      }
+      if (!$("email").reportValidity()) return;
+      await saveFamily();
+      await emailTestSetupLink();
+      if (!stopped) $("emailStatus").textContent = "Sent. Open the link on the phone that should get alerts.";
+    })
+  );
   $("ring").addEventListener("click", () => run(ringTestDoorbell));
 
   poll();
@@ -118,6 +160,8 @@ export function renderEchoTestPage(app) {
 function problem(err) {
   if (err.status === 401) return "Sign in from the dashboard first, then open this page again.";
   if (err.status === 404) return "This page only works on staging, with a linked Ring account.";
+  if (err.code === "send_failed") return "The email didn't go out. On staging, the address has to be verified in Amazon SES.";
+  if (err.code === "invalid_email") return "Check the email address.";
   if (err.status === 409) return "This account has a real household, so the test family can't replace it.";
   return "Something went wrong. Try again in a moment.";
 }

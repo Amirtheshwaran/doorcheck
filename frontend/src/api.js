@@ -159,6 +159,22 @@ export async function answerVisit(token, value) {
   return res.json();
 }
 
+// Notification setup, behind a family member's setup link.
+export const fetchNotificationSetup = (token, endpoint) =>
+  notifications("GET", token, undefined, endpoint && { "X-Push-Endpoint": endpoint });
+export const turnOnNotifications = (token, subscription) => notifications("POST", token, { subscription });
+export const turnOffNotifications = (token, endpoint) => notifications("DELETE", token, { endpoint });
+
+async function notifications(method, token, body, headers) {
+  const res = await fetch("/api/notifications", {
+    method,
+    headers: { "Content-Type": "application/json", "X-Member-Token": token, ...headers },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw await apiError(res, "notifications_failed");
+  return res.json();
+}
+
 // Staging only: the pretend Echo page (echoTestPage.js).
 export async function fetchEchoMessages() {
   const res = await fetch("/api/test/echo", withCreds);
@@ -166,7 +182,8 @@ export async function fetchEchoMessages() {
   return res.json();
 }
 
-export const setTestFamily = (scenario) => postTest("household", { scenario });
+export const setTestFamily = (scenario, email) => postTest("household", { scenario, email });
+export const emailTestSetupLink = () => postTest("setup-link", {});
 export const ringTestDoorbell = () => postTest("press", {});
 
 async function postTest(path, body) {

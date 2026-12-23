@@ -9,6 +9,7 @@ import { webhookRouter } from "./routes/webhooks.js";
 import { devicesRouter } from "./routes/devices.js";
 import { authRouter } from "./routes/auth.js";
 import { visitsRouter } from "./routes/visits.js";
+import { notificationsRouter } from "./routes/notifications.js";
 import { echoTestRouter } from "./routes/echoTest.js";
 import { cookieParser } from "./session.js";
 
@@ -45,6 +46,7 @@ export function createApp() {
   app.use(devicesRouter(config));
   app.use(authRouter());
   app.use(visitsRouter());
+  app.use(notificationsRouter());
   if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter());
 
   // Serve the built SPA (frontend/dist) when present, with a history fallback.
@@ -56,9 +58,9 @@ export function createApp() {
   app.use(
     express.static(staticDir, {
       setHeaders(res, filePath) {
-        // Hashed asset filenames can be cached forever; index.html must not be,
-        // so a new deploy's bundle names are picked up immediately.
-        if (filePath.endsWith("index.html")) {
+        // Hashed asset filenames can be cached forever; index.html and the
+        // service worker must not be, so a new deploy is picked up immediately.
+        if (filePath.endsWith("index.html") || filePath.endsWith("sw.js")) {
           res.setHeader("Cache-Control", "no-cache");
         } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");

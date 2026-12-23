@@ -5,10 +5,11 @@ import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, 
 import { startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
+import { renderNotifyPage } from "./notifyPage.js";
 import { renderEchoTestPage } from "./echoTestPage.js";
 
 // Minimal hash router: #/ (grid), #/link, #/link-expired, #/visit (family
-// alert links), #/test/echo (staging only).
+// alert links), #/notify (notification setup links), #/test/echo (staging only).
 const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
@@ -36,6 +37,10 @@ async function render() {
   if (path === "/link-expired") return renderLinkExpired();
   if (path === "/visit") {
     leavePage = renderVisitPage(app, params.get("t") || "");
+    return;
+  }
+  if (path === "/notify") {
+    leavePage = renderNotifyPage(app, params.get("t") || "");
     return;
   }
   if (path === "/test/echo") {

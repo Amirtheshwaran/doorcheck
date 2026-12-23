@@ -1,7 +1,7 @@
 import crypto from "crypto";
 
 /**
- * Signed links for family alerts.
+ * Signed links for family members.
  *
  * An alert text links to a visit page that has to work without signing in,
  * because the family needs to answer in seconds. The link carries a token
@@ -14,6 +14,7 @@ import crypto from "crypto";
  */
 
 export const VISIT_LINK_TTL_MS = 30 * 60 * 1000;
+export const MEMBER_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const MIN_KEY_BYTES = 32;
 const DERIVED_KEY_LABEL = "doorcheck-visit-link-key-v1";
@@ -30,22 +31,13 @@ function sign(payload, key) {
   return crypto.createHmac("sha256", key).update(payload).digest("base64url");
 }
 
-/** Create a token for one member to answer one visit. */
-export function createVisitToken({ visitId, memberId, expiresAt }, key) {
-  if (!visitId || !memberId) throw new Error("visitId and memberId are required");
-  if (!Number.isFinite(expiresAt)) throw new Error("expiresAt must be epoch milliseconds");
-  const payload = Buffer.from(
-    JSON.stringify({ v: String(visitId), m: String(memberId), e: expiresAt }),
-    "utf-8"
-  ).toString("base64url");
+function seal(data, key) {
+  const payload = Buffer.from(JSON.stringify(data), "utf-8").toString("base64url");
   return `${payload}.${sign(payload, toKey(key))}`;
 }
 
-/**
- * Check a token. Returns { visitId, memberId, expiresAt } when the signature
- * matches and it hasn't expired, otherwise null. Never throws on bad input.
- */
-export function readVisitToken(token, key, now = Date.now()) {
+/** The token's contents if the signature matches and it hasn't expired, otherwise null. */
+function open(token, key, now) {
   if (typeof token !== "string") return null;
   const parts = token.split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
@@ -61,9 +53,41 @@ export function readVisitToken(token, key, now = Date.now()) {
   } catch {
     return null;
   }
-  if (!data || typeof data.v !== "string" || typeof data.m !== "string") return null;
-  if (!Number.isFinite(data.e) || now >= data.e) return null;
+  return data && Number.isFinite(data.e) && now < data.e ? data : null;
+}
+
+/** Create a token for one member to answer one visit. */
+export function createVisitToken({ visitId, memberId, expiresAt }, key) {
+  if (!visitId || !memberId) throw new Error("visitId and memberId are required");
+  if (!Number.isFinite(expiresAt)) throw new Error("expiresAt must be epoch milliseconds");
+  return seal({ v: String(visitId), m: String(memberId), e: expiresAt }, key);
+}
+
+/**
+ * Check a token. Returns { visitId, memberId, expiresAt } when the signature
+ * matches and it hasn't expired, otherwise null. Never throws on bad input.
+ */
+export function readVisitToken(token, key, now = Date.now()) {
+  const data = open(token, key, now);
+  if (typeof data?.v !== "string" || typeof data.m !== "string") return null;
   return { visitId: data.v, memberId: data.m, expiresAt: data.e };
+}
+
+/**
+ * Create a token for one member to set up their notifications. It names the
+ * household as `h` where a visit token has `v`, so neither works as the other.
+ */
+export function createMemberToken({ householdId, memberId, expiresAt }, key) {
+  if (!householdId || !memberId) throw new Error("householdId and memberId are required");
+  if (!Number.isFinite(expiresAt)) throw new Error("expiresAt must be epoch milliseconds");
+  return seal({ h: String(householdId), m: String(memberId), e: expiresAt }, key);
+}
+
+/** Check a member token. Returns { householdId, memberId, expiresAt } or null. */
+export function readMemberToken(token, key, now = Date.now()) {
+  const data = open(token, key, now);
+  if (typeof data?.h !== "string" || typeof data.m !== "string") return null;
+  return { householdId: data.h, memberId: data.m, expiresAt: data.e };
 }
 
 /**

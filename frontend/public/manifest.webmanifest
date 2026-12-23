@@ -1,0 +1,8 @@
+{
+  "name": "DoorCheck",
+  "short_name": "DoorCheck",
+  "display": "standalone",
+  "background_color": "#0e1116",
+  "theme_color": "#171c24",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

@@ -10,7 +10,7 @@ import { SSMClient, GetParametersByPathCommand } from "@aws-sdk/client-ssm";
  * override a single secret in local dev.
  */
 
-const REQUIRED = ["RING_CLIENT_SECRET", "RING_HMAC_SIGNING_KEY", "TOKEN_ENCRYPTION_KEY"];
+const REQUIRED = ["RING_CLIENT_SECRET", "RING_HMAC_SIGNING_KEY", "TOKEN_ENCRYPTION_KEY", "VAPID_PRIVATE_KEY"];
 
 export async function loadSecrets({ env = process.env, client } = {}) {
   const path = env.SECRETS_PATH;

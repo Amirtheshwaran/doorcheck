@@ -100,7 +100,7 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 - Nonces are compared with `crypto.timingSafeEqual`.
 - Dashboard API routes require a signed, httpOnly, Secure session cookie, keyed from `RING_CLIENT_SECRET` (or `SESSION_SECRET` if set) and checked on every `/api` route.
 - Every request to `api.amazonvision.com` and `oauth.ring.com` sends Ring's required headers: `User-Agent: DoorCheck/<version>` and a `Hardware_Id` UUID that's stable per customer (derived from their Ring account ID). Ring's firewall may answer requests without them with 406.
-- Secrets live in `.env` locally and in SSM Parameter Store on AWS. `npm run secrets` copies them there; deploy again after changing one so running Lambdas pick it up.
+- Secrets live in `.env` locally and in SSM Parameter Store on AWS. `npm run secrets` copies them there and creates the token and push keys the first time; deploy again after changing one so running Lambdas pick it up.
 - Ring tokens are encrypted before they're stored (`backend/src/tokenCipher.js`). Never delete or replace `TOKEN_ENCRYPTION_KEY`: every customer would have to link again.
 
 ## Ring UX guide coverage

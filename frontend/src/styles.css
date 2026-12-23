@@ -528,6 +528,8 @@ button.ghost {
 .echo-test { display: grid; gap: 20px; max-width: 760px; margin: 0 auto; padding: 24px; }
 .echo-test .card { max-width: none; }
 .echo-test h2 { font-size: 16px; margin: 0 0 8px; }
+.echo-test input { width: 100%; margin-top: 8px; }
+.echo-test .card a { color: #93c5fd; }
 .echo-test select {
   display: block;
   width: 100%;

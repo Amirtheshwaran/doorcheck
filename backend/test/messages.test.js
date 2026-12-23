@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parentMessage, phoneScript, alexaPhrases, familyMessage } from "../src/doorcheck/messages.js";
+import {
+  parentMessage,
+  phoneScript,
+  alertTitle,
+  alexaPhrases,
+  familyMessage,
+  pushBody,
+} from "../src/doorcheck/messages.js";
 
 const LA = "America/Los_Angeles";
 const AT = 1799775720000; // 9:42 AM in Los Angeles
@@ -91,4 +98,24 @@ test("messages refuse to go out with a blank field", () => {
   assert.throws(() => parentMessage("VISITOR", { member: " " }), /needs member/);
   assert.throws(() => parentMessage("HELLO", { member: "Priya" }), /unknown parent message/);
   assert.throws(() => familyMessage("FAMILY_HELLO", {}), /unknown family message/);
+});
+
+test("notifications have a title and leave out the link", () => {
+  const fields = {
+    parent: "Rose", at: Date.parse("2027-01-12T17:00:00Z"), timeZone: "America/New_York",
+    windowLabel: "Nurse", member: "Maya", decision: "OK_TO_OPEN",
+  };
+  const bodies = Object.fromEntries(
+    ["FAMILY_ALERT", "FAMILY_LATE", "FAMILY_EXPECTED", "FAMILY_ANSWERED", "FAMILY_NO_ANSWER"].map((key) => {
+      assert.match(alertTitle(key, fields), /Rose/);
+      return [key, pushBody(key, fields)];
+    })
+  );
+  assert.deepEqual(bodies, {
+    FAMILY_ALERT: "Someone rang Rose's doorbell at 12:00 PM. Nobody's expected. See who's there.",
+    FAMILY_LATE: "Late ring at Rose's door, 12:00 PM. Nobody's expected. See who's there.",
+    FAMILY_EXPECTED: "Doorbell at 12:00 PM, during Nurse's window.",
+    FAMILY_ANSWERED: "Maya answered: OK to open.",
+    FAMILY_NO_ANSWER: "Nobody has answered for Rose yet.",
+  });
 });

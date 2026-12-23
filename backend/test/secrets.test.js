@@ -7,6 +7,7 @@ const stored = {
   RING_CLIENT_SECRET: "stored-client-secret",
   RING_HMAC_SIGNING_KEY: "stored-signing-key",
   TOKEN_ENCRYPTION_KEY: "stored-token-key",
+  VAPID_PRIVATE_KEY: "stored-push-key",
 };
 
 // Returns one parameter per page, so paging is covered as well.
@@ -31,7 +32,7 @@ test("loads every page of secrets for the stage", async () => {
   const client = fakeSsm();
   await loadSecrets({ env, client });
   assert.deepEqual(env, { SECRETS_PATH: PATH, ...stored });
-  assert.equal(client.inputs.length, 3);
+  assert.equal(client.inputs.length, 4);
   assert.ok(client.inputs.every((i) => i.Path === PATH && i.WithDecryption === true));
 });
 
@@ -45,7 +46,7 @@ test("a value that's already set wins", async () => {
 test("a missing secret stops startup and names it without printing values", async () => {
   const client = fakeSsm({ RING_CLIENT_SECRET: "stored-client-secret" });
   await assert.rejects(loadSecrets({ env: { SECRETS_PATH: PATH }, client }), (err) => {
-    assert.match(err.message, /RING_HMAC_SIGNING_KEY, TOKEN_ENCRYPTION_KEY/);
+    assert.match(err.message, /RING_HMAC_SIGNING_KEY, TOKEN_ENCRYPTION_KEY, VAPID_PRIVATE_KEY/);
     assert.doesNotMatch(err.message, /stored-client-secret/);
     return true;
   });

@@ -123,3 +123,27 @@ export function familyMessage(key, fields = {}) {
       throw new Error(`unknown family message: ${key}`);
   }
 }
+
+/** The title of a family notification, and the subject of the email. */
+export function alertTitle(key, { parent } = {}) {
+  required(parent, "parent");
+  switch (key) {
+    case "FAMILY_ALERT":
+      return `Someone's at ${possessive(parent)} door`;
+    case "FAMILY_LATE":
+      return `Late ring at ${possessive(parent)} door`;
+    case "FAMILY_EXPECTED":
+    case "FAMILY_ANSWERED":
+      return `${possessive(parent)} door`;
+    case "FAMILY_NO_ANSWER":
+      return `${parent} is still waiting`;
+    default:
+      throw new Error(`unknown family message: ${key}`);
+  }
+}
+
+/** A family message without its link. Tapping the notification opens the link instead. */
+export function pushBody(key, fields) {
+  const LINK = "{link}";
+  return familyMessage(key, { ...fields, link: LINK }).replace(`: ${LINK}`, ".").replace(` ${LINK}`, "");
+}
