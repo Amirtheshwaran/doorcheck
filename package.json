@@ -21,6 +21,7 @@
     "build": "npm run build --workspace frontend",
     "typecheck:infra": "npm run build --workspace infra",
     "bootstrap": "npm run bootstrap --workspace infra",
+    "secrets": "npm run secrets --workspace infra",
     "deploy": "npm run build && npm run deploy --workspace infra",
     "destroy": "npm run destroy --workspace infra"
   },

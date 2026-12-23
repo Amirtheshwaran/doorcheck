@@ -12,6 +12,7 @@ import {
   ScanCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { encryptToken, decryptToken } from "./tokenCipher.js";
 
 /**
  * DynamoDB single-table access layer.
@@ -24,11 +25,13 @@ import {
  *   Webhook seen     PK = WEBHOOK#<request_id>   SK = SEEN                       (24-h TTL)
  *   Refresh lock     PK = REFRESHLOCK#<userId>   SK = LOCK                       (10-s lease + TTL)
  *
+ * Ring tokens are encrypted before they're written (tokenCipher.js).
+ *
  * A GSI "StatusIndex" (partition key `status`) lets us list unclaimed tokens
  * during account linking.
  */
 
-const client = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" });
+const client = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-2" });
 const docClient = DynamoDBDocumentClient.from(client, {
   marshallOptions: { removeUndefinedValues: true },
 });
@@ -38,19 +41,40 @@ const docClient = DynamoDBDocumentClient.from(client, {
 const TABLE = process.env.DYNAMODB_TABLE || "doorcheck-staging";
 const UNCLAIMED_TTL_SECONDS = 15 * 60;
 
+/** The encrypted form of a token pair, tied to the item it's stored on. */
+function sealTokens(PK, { accessToken, refreshToken }) {
+  return {
+    accessToken: encryptToken(accessToken, `${PK}#accessToken`),
+    refreshToken: encryptToken(refreshToken, `${PK}#refreshToken`),
+  };
+}
+
+/**
+ * Decrypt the token pair on a stored item. `sealedRefreshToken` keeps the
+ * stored form, which replaceClaimedToken compares against.
+ */
+export function openTokens(item) {
+  return {
+    ...item,
+    accessToken: decryptToken(item.accessToken, `${item.PK}#accessToken`),
+    refreshToken: decryptToken(item.refreshToken, `${item.PK}#refreshToken`),
+    sealedRefreshToken: item.refreshToken,
+  };
+}
+
 // ── Unclaimed tokens (received at token exchange, not yet linked to a user) ──
 
 export async function putUnclaimedToken(accountId, token) {
+  const PK = `UNCLAIMED#${accountId}`;
   await docClient.send(
     new PutCommand({
       TableName: TABLE,
       Item: {
-        PK: `UNCLAIMED#${accountId}`,
+        PK,
         SK: "TOKEN",
         status: "UNCLAIMED",
         accountId,
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
+        ...sealTokens(PK, token),
         expiresIn: token.expiresIn,
         ringEmail: token.ringEmail ?? null,
         createdAt: token.createdAt ?? Date.now(),
@@ -60,6 +84,7 @@ export async function putUnclaimedToken(accountId, token) {
   );
 }
 
+/** Every token waiting for a link, still encrypted. Use openTokens on the match. */
 export async function listUnclaimedTokens() {
   const res = await docClient.send(
     new QueryCommand({
@@ -85,17 +110,17 @@ export async function deleteUnclaimedToken(accountId) {
 // ── Claimed tokens (linked to one of your app users) ─────────────────────────
 
 export async function putClaimedToken(userId, token) {
+  const PK = `USER#${userId}`;
   await docClient.send(
     new PutCommand({
       TableName: TABLE,
       Item: {
-        PK: `USER#${userId}`,
+        PK,
         SK: "TOKEN",
         status: "CLAIMED",
         userId,
         accountId: token.accountId,
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
+        ...sealTokens(PK, token),
         expiresIn: token.expiresIn,
         ringEmail: token.ringEmail ?? null,
         createdAt: token.createdAt ?? Date.now(),
@@ -108,26 +133,28 @@ export async function putClaimedToken(userId, token) {
  * Save a refreshed token pair only if the stored refresh token is still the
  * one that was used to refresh (a conditional write). Returns false if another
  * request already replaced it, so a stale write never overwrites a newer pair.
+ * Pass the record's `sealedRefreshToken`: encrypting the same token twice gives
+ * different text, so only the stored form can be compared.
  */
-export async function replaceClaimedToken(userId, token, expectedRefreshToken) {
+export async function replaceClaimedToken(userId, token, sealedRefreshToken) {
+  const PK = `USER#${userId}`;
   try {
     await docClient.send(
       new PutCommand({
         TableName: TABLE,
         Item: {
-          PK: `USER#${userId}`,
+          PK,
           SK: "TOKEN",
           status: "CLAIMED",
           userId,
           accountId: token.accountId,
-          accessToken: token.accessToken,
-          refreshToken: token.refreshToken,
+          ...sealTokens(PK, token),
           expiresIn: token.expiresIn,
           ringEmail: token.ringEmail ?? null,
           createdAt: token.createdAt ?? Date.now(),
         },
         ConditionExpression: "refreshToken = :old",
-        ExpressionAttributeValues: { ":old": expectedRefreshToken },
+        ExpressionAttributeValues: { ":old": sealedRefreshToken },
       })
     );
     return true;
@@ -194,7 +221,7 @@ export async function getClaimedToken(userId) {
   const res = await docClient.send(
     new GetCommand({ TableName: TABLE, Key: { PK: `USER#${userId}`, SK: "TOKEN" } })
   );
-  return res.Item || null;
+  return res.Item ? openTokens(res.Item) : null;
 }
 
 export async function deleteClaimedToken(userId) {
@@ -204,12 +231,13 @@ export async function deleteClaimedToken(userId) {
 }
 
 /**
- * Find every claimed token for a Ring account ID (webhooks identify customers
+ * Find every claimed token record for a Ring account ID (webhooks identify customers
  * by Ring account ID, not by our user id). There can be more than one: users
  * are keyed by email, so a customer who relinked after changing their Ring
  * email has a second user and token for the same Ring account. Uses the
  * StatusIndex GSI with a filter, which is fine at pilot scale. At larger
- * scale, add a GSI keyed on accountId instead.
+ * scale, add a GSI keyed on accountId instead. The tokens stay encrypted;
+ * callers only need the user ID and email.
  */
 export async function findClaimedTokensByAccountId(accountId) {
   const found = [];

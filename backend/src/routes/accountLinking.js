@@ -8,6 +8,7 @@ import { setSessionCookie } from "../session.js";
 import {
   putUnclaimedToken,
   listUnclaimedTokens,
+  openTokens,
   deleteUnclaimedToken,
   putClaimedToken,
   putUser,
@@ -117,14 +118,16 @@ export function accountLinkingRouter(config) {
       // can take a while), so an expired token may still be returned.
       const nowSeconds = Math.floor(Date.now() / 1000);
       const unclaimed = (await listUnclaimedTokens()).filter((t) => !t.ttl || t.ttl > nowSeconds);
-      const matched = unclaimed.find((t) =>
+      const match = unclaimed.find((t) =>
         nonceEquals(nonce, computeNonce(Number(time), t.accountId, signingKey))
       );
-      if (!matched) {
+      if (!match) {
         // The pending link expired (unclaimed tokens live 15 minutes), was
         // already completed, or never arrived. The SPA explains next steps.
         return res.status(404).json({ error: "link_not_found" });
       }
+
+      const matched = openTokens(match);
 
       // The email comes from Ring's User Data API, captured at token exchange.
       // Fall back to a fresh GET /v1/users/me if it wasn't cached.
@@ -135,7 +138,7 @@ export function accountLinkingRouter(config) {
         email = ringUser?.data?.attributes?.email || null;
       }
       if (!email) {
-        log.error("could not resolve Ring account email", { accountId: matched.accountId });
+        log.error("could not resolve Ring account email");
         return res.status(502).json({ error: "link_failed" });
       }
       email = email.toLowerCase();
@@ -154,9 +157,9 @@ export function accountLinkingRouter(config) {
       // through the Bearer token, so account_identifier is only a label Ring
       // shows the customer for "which DoorCheck account is linked". Per Ring's
       // App Integrations best practices, send it masked (u***r@example.com).
-      log.info("finalizing account link with Ring", { accountId: matched.accountId });
+      log.info("finalizing account link with Ring");
       await completeAppIntegration(auth, maskEmail(email), nonce);
-      log.info("account link finalized", { accountId: matched.accountId });
+      log.info("account link finalized");
 
       // Promote the token from unclaimed → claimed and clean up.
       await putClaimedToken(user.id, {

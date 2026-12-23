@@ -1,6 +1,6 @@
 # DoorCheck
 
-DoorCheck is a Ring Appstore app for families of older adults. When someone rings a parent's Ring Video Doorbell and nobody is expected, the parent hears a calm "please wait" through Alexa or a phone call. The family sees who's there and answers in one tap: **OK to open** or **Don't open**.
+DoorCheck is a Ring Appstore app for families of older adults. When someone rings a parent's Ring Video Doorbell and nobody is expected, the parent hears a calm "please wait" through Alexa. The family sees who's there and answers in one tap: **OK to open** or **Don't open**.
 
 DoorCheck is a second check before the door opens. It doesn't identify visitors, and it isn't a security system or an emergency service.
 
@@ -10,13 +10,13 @@ Version 0.1.0, in development for the Ring App Challenge.
 
 - **Working:** passwordless Ring account linking, signed and deduplicated webhooks, token refresh, live view, email-code sign-in, and in-app data deletion. These come from Ring's Watchtower sample app, adapted for DoorCheck.
 - **Built and tested, not wired in yet:** visitor windows, visit rules, every message's exact wording, and signed alert links (`backend/src/doorcheck/`).
-- **Next:** the visit pipeline (queue, timers, texts, calls, Alexa) and the family app. See [docs/BACKLOG.md](docs/BACKLOG.md).
+- **Next:** the visit pipeline (queue, timers, notifications, Alexa) and the family app. See [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## How it works
 
 1. Someone presses the doorbell, and Ring sends DoorCheck a `button_press` webhook.
 2. DoorCheck checks the family's visitor windows for that time.
-3. If nobody's expected, the parent hears a short message and the family gets a text with the snapshot, live view, and two buttons.
+3. If nobody's expected, the parent hears a short message and the family gets a notification with the snapshot, live view, and two buttons.
 4. The first family answer is relayed back to the parent.
 
 The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -51,6 +51,7 @@ The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the des
 4. **Deploy.**
    ```bash
    npm run bootstrap   # once per AWS account and region
+   npm run secrets     # once per stage, and after changing a secret in .env
    npm run deploy
    ```
    CDK prints four URLs.
@@ -65,7 +66,7 @@ The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the des
 
 6. **Link a test account.** Add your Ring account as a test user, open the Ring Appstore in the Ring app, install DoorCheck, and pick your doorbell. You land on the dashboard with a live view.
 
-Production is a separate stack: `DOORCHECK_STAGE=prod npm run deploy`. The prod table and logs are kept if the stack is ever deleted.
+Production is a separate stack: run `npm run secrets` and `npm run deploy` with `DOORCHECK_STAGE=prod`. The prod table and logs are kept if the stack is ever deleted.
 
 ## Local development
 
@@ -79,6 +80,7 @@ Production is a separate stack: `DOORCHECK_STAGE=prod npm run deploy`. The prod 
 | `npm run dev` | Backend and dashboard locally |
 | `npm run build` | Build the dashboard |
 | `npm run typecheck:infra` | Type-check the CDK app |
+| `npm run secrets` | Save the stage's secrets from `.env` to AWS, encrypted |
 | `npm run deploy` | Build and deploy the stage in `DOORCHECK_STAGE` |
 | `npm run destroy` | Delete the stage's stack |
 

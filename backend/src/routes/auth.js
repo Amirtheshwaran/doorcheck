@@ -32,7 +32,7 @@ const log = createLogger("auth");
  * them into plain-language messages, so wording lives in one place.
  */
 export function authRouter() {
-  const region = process.env.AWS_REGION || "us-east-1";
+  const region = process.env.AWS_REGION || "us-east-2";
   const fromEmail = process.env.SES_FROM_EMAIL;
 
   // On Lambda, omit static credentials so the client uses the execution role.

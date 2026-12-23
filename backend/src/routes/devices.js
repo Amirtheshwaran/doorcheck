@@ -58,12 +58,12 @@ export function devicesRouter(config) {
   //   429 rate_limited    - Ring is rate-limiting; Retry-After is passed through
   //   503 unavailable     - device offline / temporarily unavailable
   //   502 <fallback>      - anything else
-  function sendRingError(res, err, fallback, logFields = {}) {
+  function sendRingError(res, err, fallback) {
     if (err.code === "relink_required") {
-      log.warn("Ring link no longer valid", { ...logFields, error: err.message });
+      log.warn("Ring link no longer valid", { error: err.message });
       return res.status(403).json({ error: "relink_required" });
     }
-    log.error(fallback, { ...logFields, status: err.status, error: err.message });
+    log.error(fallback, { status: err.status, error: err.message });
     if (err.status === 429) {
       if (err.retryAfter) res.set("Retry-After", String(err.retryAfter));
       return res.status(429).json({ error: "rate_limited" });
@@ -125,7 +125,7 @@ export function devicesRouter(config) {
         log.info("stream started", { lens: componentId ?? null });
         res.status(201).send(answerSdp);
       } catch (err) {
-        sendRingError(res, err, "stream failed", { deviceId: req.params.id });
+        sendRingError(res, err, "stream failed");
       }
     }
   );

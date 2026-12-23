@@ -10,7 +10,7 @@ Settled choices. Don't reopen them without a new entry that says why. Add new on
 | D-004 | 2026-12-10 | $7.99/month per location, 7-day free trial | $4.99 x 100 accounts = $499, short of the $500 MRR minimum. Price changes take 45+ days, so lock it before submitting |
 | D-005 | 2026-12-10 | Start from Ring's Watchtower sample (MIT-0) | Linking, signed webhooks, and live view already work and pass most of Ring's preflight checklist |
 | D-006 | 2026-12-10 | Alexa through a self-hosted smart home skill with four virtual contact sensors that trigger family-made routines | Third-party skills can't speak on demand. Proactive Events only make notifications, and ProactiveNotificationSource only has fixed templates |
-| D-007 | 2026-12-10 | Twilio toll-free number for texts and calls in v1 | Fastest setup. Toll-free verification is needed for texts, so start it early January |
+| D-007 | 2026-12-10 | Replaced by D-020. Twilio toll-free number for texts and calls in v1 | Fastest setup. Toll-free verification is needed for texts, so start it early January |
 | D-008 | 2026-12-10 | Contact sensor features stay behind a flag until Ring's Sensors scope is generally available. The scope choice at app creation waits for office hours answers | Apps with Early Access scopes can't publish before general availability |
 | D-009 | 2026-12-10 | No facial recognition or visitor identification, ever | Ring's content policy, privacy, and trust |
 | D-010 | 2026-12-10 | Snapshots only, 30-day default retention (7-day option). No stored video | Keep as little data as possible |
@@ -23,3 +23,5 @@ Settled choices. Don't reopen them without a new entry that says why. Add new on
 | D-017 | 2026-12-21 | One CDK stack per stage, picked by `DOORCHECK_STAGE`. Staging deletes its data on teardown; prod keeps it | Testing never touches real families' data |
 | D-018 | 2026-12-21 | Phone calls say: "Hello {Parent}, this is DoorCheck." then the message, then "Once more:" and the message again | Older adults often miss the first few seconds of a call |
 | D-019 | 2026-12-21 | Answers count on expected visits too | If the snapshot doesn't look like the aide, the family can still say "Don't open" |
+| D-020 | 2026-12-22 | No texts or automated phone calls in v1. The family gets web push with email as backup, and the parent hears Alexa. Homes without an Echo get family alerts only | No budget for a phone number or per-message fees. Trade-off: parents without an Echo aren't told to wait automatically, and iPhone users must add the app to the Home Screen. Revisit once subscriptions can pay for calls |
+| D-021 | 2026-12-22 | Secrets live in SSM Parameter Store, and the backend encrypts Ring tokens itself (AES-256-GCM) with a key kept there | Same encryption at rest as Secrets Manager without a monthly fee per secret or a customer-managed KMS key. Trade-off: rotation is manual, and losing the token key means every customer links again |

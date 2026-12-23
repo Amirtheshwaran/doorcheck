@@ -11,14 +11,14 @@ Status: todo
 - Ring Developer Portal account; try the Playground (devices, history, snapshot).
 - AWS account with budget alerts at $25 and $75, plus an admin profile for CDK.
 - Amazon Developer account (Alexa console access).
-- Twilio account and a toll-free number. Start Toll-Free Verification once the landing page and privacy page are live.
-- Domain for the landing page.
+- Domain for the landing page and the sender address. The GitHub Student Developer Pack lists domains that are free for students (seen 2026-12-22); check the renewal price first.
+- SES production access once the domain is verified. Until then, email only reaches verified addresses.
 - Office hours questions submitted.
 
 ### DC-001 Foundation and first staging deploy
 Status: in progress
-- Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack.
-- Left: create the Ring app after office hours (scopes per DECISIONS.md D-008), save credentials, deploy staging, paste the four URLs into the Ring console, add a test user.
+- Done: Watchtower sample adapted and rebranded (linking, webhooks, live view, sign-in, deletion); stage-aware CDK stack; Ring account and device IDs kept out of the logs, with signed webhook tests. Ring app created, staging deployed to us-east-2, URLs saved in the Ring console. A virtual doorbell linked through Ring Emulator: the PATCH to `completed` returned 200, `button_press` reached the logs, and live video played. A real Ring Indoor Cam (2nd Gen) then linked from the Ring Appstore, with live video and a motion event reaching staging.
+- Left: get a Ring doorbell on a test account and confirm a real press in the staging logs (the Indoor Cam has no button). Verify the SES sender.
 - Acceptance: linking from the Ring Appstore completes, the PATCH to `completed` succeeds, and a real doorbell press shows up in the staging logs.
 
 ### DC-002 CI and environments
@@ -28,8 +28,10 @@ Status: in progress
 - Acceptance: merging to `main` deploys staging without manual steps.
 
 ### DC-003 Secrets out of environment variables
-Status: todo
-- Move Ring, Twilio, and signing secrets to Secrets Manager, cached at cold start. Encrypt stored tokens with KMS.
+Status: in progress
+- Done: the Client Secret, HMAC signing key, and token key are encrypted parameters in SSM Parameter Store, saved with `npm run secrets` and loaded at cold start. Ring tokens are encrypted before they reach DynamoDB (D-021). Known package vulnerabilities fixed. On staging, both linked accounts, a token refresh, live video, and a virtual doorbell press work with the encrypted storage.
+- Left: remove the two staging templates from before this change from the CDK assets bucket. They still contain the old plain-text values.
+- Web push and Alexa credentials go to the same place when those features land.
 - Acceptance: no secret values in Lambda environment variables, CDK output, logs, or git history.
 
 ### DC-004 Webhook queue
@@ -58,7 +60,7 @@ Status: todo
 
 ### DC-011 Family circle
 Status: todo
-- Invite by phone or email, accept flow, pronoun, escalation order, channels, "alert everyone at once."
+- Invite by email or share link, accept flow, pronoun, escalation order, channels, "alert everyone at once."
 - Acceptance: up to 5 members; order changes apply to the next visit.
 
 ### DC-012 Visitor windows
@@ -81,8 +83,8 @@ Status: todo
 ### DC-015 Family alert and visit page
 Status: in progress
 - Done: message copy (`messages.js`) and signed visit links (`visitLinks.js`) with tests.
-- Left: texts (Twilio) and web push; visit page with snapshot, Watch live (WHEP proxy), OK to open, Don't open, Call {Parent}, timeline; start the React family app.
-- Acceptance: real press to text received in under 5s (logged metric); the page passes axe; a decision is recorded once even if tapped twice.
+- Left: web push (service worker, VAPID keys, Home Screen steps for iPhone) with email as backup; drop expired subscriptions; the extra "Call them now" line for homes without an Echo; visit page with snapshot, Watch live (WHEP proxy), OK to open, Don't open, Call {Parent}, timeline; start the React family app.
+- Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays
 Status: in progress
@@ -93,12 +95,13 @@ Status: in progress
 ## M2 Parent side and pilot (Jan 11 to Jan 24)
 
 ### DC-020 Phone calls to the parent
-Status: todo
-- Twilio voice with text-to-speech using `phoneScript()`.
+Status: blocked (not in v1, D-020)
+- Voice calls with text-to-speech using `phoneScript()`.
 - Acceptance: a real call reads each message with the right names; failures are logged and retried once.
 
 ### DC-021 Alexa smart home skill
 Status: todo
+- Blocker: the current AWS account only allows us-east-2, so this Lambda needs the account's advanced features or a second account. Start early: Alexa is the only way the parent hears DoorCheck in v1 (D-020).
 - Self-hosted Lambda in us-east-1. OAuth account linking into DoorCheck (Cognito or a minimal endpoint; log it in DECISIONS.md). AcceptGrant token storage. Discovery of four virtual contact sensors. ChangeReport DETECTED, then NOT_DETECTED after about 10s.
 - Acceptance: with a test routine on a real Echo, a press makes the Echo speak within 5 seconds; disabling the skill cleans up the link.
 
@@ -119,7 +122,7 @@ Status: todo
 
 ### DC-025 Private app pilot
 Status: todo
-- Create a private app (up to 10 Ring accounts) pointing at staging; recruit 5 to 10 real households; run `docs/PILOT_PLAN.md`.
+- Create a private app (up to 5 Ring accounts) pointing at staging; recruit 5 to 10 real households; run `docs/PILOT_PLAN.md`.
 - Acceptance: at least 5 households active for 2 weeks; findings logged as tickets.
 
 ## M3 Polish and certification (Jan 25 to Feb 1)

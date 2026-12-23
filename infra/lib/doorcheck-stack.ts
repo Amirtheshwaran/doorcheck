@@ -22,15 +22,8 @@ export interface DoorCheckStackProps extends StackProps {
   /** Deployment stage, for example "staging" or "prod". Prefixes every resource name. */
   stage: string;
   ringClientId: string;
-  ringClientSecret: string;
-  ringHmacSigningKey: string;
   /** Verified SES "From" address used to send passwordless sign-in codes. */
   sesFromEmail: string;
-  /**
-   * Optional key for the httpOnly dashboard session cookie. When omitted, the
-   * backend derives one from the Ring client secret.
-   */
-  sessionSecret?: string;
 }
 
 /**
@@ -40,7 +33,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 HTTP API Gateway proxying everything to the Lambda
  *   - 1 CloudWatch log group (30-day retention)
  *
- * The visit pipeline (queue, timers, texts, calls, Alexa) gets added here as
+ * The visit pipeline (queue, timers, notifications, Alexa) gets added here as
  * the backlog lands. See docs/ARCHITECTURE.md.
  */
 export class DoorCheckStack extends Stack {
@@ -76,8 +69,8 @@ export class DoorCheckStack extends Stack {
     // ── Logs ─────────────────────────────────────────────────────────────────
     // Owned by the stack, so logs expire after 30 days and `npm run destroy`
     // deletes them. (Without this, Lambda creates its own log group that
-    // keeps logs forever and survives teardown.) Logs hold Ring account and
-    // camera IDs, so keep retention short and match it in the privacy policy.
+    // keeps logs forever and survives teardown.) Keep retention
+    // short and match it in the privacy policy.
     // The name deliberately isn't Lambda's default (/aws/lambda/<function>):
     // that group may already exist from an earlier deploy, and a running
     // Lambda can recreate it at any moment, which would make this deploy fail.
@@ -86,6 +79,10 @@ export class DoorCheckStack extends Stack {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy,
     });
+
+    // Secrets live here, one encrypted parameter each (`npm run secrets`). The
+    // stack only knows the path, so values never reach the template.
+    const secretsPath = `/doorcheck/${stage}`;
 
     // ── Lambda (Express backend) ─────────────────────────────────────────────
     const fn = new NodejsFunction(this, "ApiFunction", {
@@ -100,13 +97,9 @@ export class DoorCheckStack extends Stack {
         DOORCHECK_STAGE: stage,
         DYNAMODB_TABLE: table.tableName,
         RING_CLIENT_ID: props.ringClientId,
-        RING_CLIENT_SECRET: props.ringClientSecret,
-        RING_HMAC_SIGNING_KEY: props.ringHmacSigningKey,
+        SECRETS_PATH: secretsPath,
         // Verified SES sender for passwordless sign-in code emails.
         SES_FROM_EMAIL: props.sesFromEmail,
-        // Optional session-cookie key; without it the backend derives one
-        // from RING_CLIENT_SECRET.
-        ...(props.sessionSecret ? { SESSION_SECRET: props.sessionSecret } : {}),
         // The Lambda serves the SPA itself, so the frontend origin is "" (same origin).
         FRONTEND_URL: "",
       },
@@ -117,7 +110,8 @@ export class DoorCheckStack extends Stack {
         // use `require()` internally. esbuild's CJS→ESM output drops the real
         // `require`, so we recreate it from `module` via a banner. Without this
         // the Lambda throws `Dynamic require of "util" is not supported` at init.
-        banner: 'import{createRequire as __cr}from"module";const require=__cr(import.meta.url);',
+        // Keep single quotes inside it: on Windows the shell strips double quotes.
+        banner: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);",
         // Copy the built frontend into ./public next to the handler so the
         // Express static middleware can serve it from the same Lambda. The copy
         // runs through Node (fs.cpSync) rather than shell `cp`/`mkdir` so it
@@ -142,6 +136,18 @@ export class DoorCheckStack extends Stack {
     });
 
     table.grantReadWriteData(fn);
+
+    // Read this stage's secrets. Decryption goes through the AWS managed SSM
+    // key, which needs no extra permission.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:GetParametersByPath"],
+        resources: [
+          this.formatArn({ service: "ssm", resource: "parameter", resourceName: secretsPath.slice(1) }),
+          this.formatArn({ service: "ssm", resource: "parameter", resourceName: `${secretsPath.slice(1)}/*` }),
+        ],
+      })
+    );
 
     // Allow the Lambda to send sign-in code emails via SES. The SES_FROM_EMAIL
     // identity must be verified in SES (and, while the account is in the SES

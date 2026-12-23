@@ -37,7 +37,6 @@ flowchart LR
   VD --> DB
   VD --> SF --> NT
   VD --> API --> S3
-  NT --> TW[Twilio: texts and calls]
   NT --> PUSH[Web push]
   NT --> SES[SES email]
   NT --> AX --> EG[Alexa Event Gateway] --> ECHO[Parent's Echo routine]
@@ -55,7 +54,7 @@ flowchart LR
 | Webhook handler (`routes/webhooks.js`) | Verify `X-Signature` on the raw body, dedupe on `meta.request_id`, then hand off. Moves to an SQS FIFO queue (`MessageGroupId = device_id`) with a DLQ in DC-004 | Partly working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Logic built (`doorcheck/schedule.js`, `doorcheck/visits.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Logic built |
-| Notifier | Channel adapters: `sms`, `voice`, `push`, `email`, `alexa`. Logs each send on the visit timeline with latency | Copy built (`doorcheck/messages.js`) |
+| Notifier | Channel adapters: `push`, `email`, `alexa`. Logs each send on the visit timeline with latency | Copy built (`doorcheck/messages.js`) |
 | Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | DC-014 |
 | Live view proxy (`routes/devices.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
@@ -69,8 +68,8 @@ flowchart LR
 | --- | --- |
 | Ring webhook to our 200 | under 1s |
 | Webhook to visit classified | under 2s |
-| Webhook to parent message sent (Alexa ChangeReport or call placed) | under 5s |
-| Webhook to first family text sent | under 5s |
+| Webhook to parent message sent (Alexa ChangeReport) | under 5s |
+| Webhook to first family push sent | under 5s |
 | Snapshot visible on the visit page | under 30s |
 
 ## Data model (DynamoDB single table)
@@ -103,7 +102,7 @@ Add a GSI on `deviceId` for webhook routing when visits are wired in.
 
 ## Alexa skill
 
-- Smart home skill, Lambda in us-east-1 (the North America smart home endpoint region).
+- Smart home skill, Lambda in us-east-1 (the region Alexa's docs list for US English). The main stack runs in us-east-2, so this is a separate stack.
 - Account linking: OAuth 2.0 authorization code flow into DoorCheck. Pick Amazon Cognito or a minimal authorize/token endpoint in DC-021 and log the choice.
 - `Alexa.Authorization` AcceptGrant: store the grant's tokens to call the Alexa Event Gateway.
 - Discovery returns four endpoints per household, each `Alexa.ContactSensor` + `Alexa.EndpointHealth`, display category `CONTACT_SENSOR`: "DoorCheck Visitor", "DoorCheck OK", "DoorCheck Don't Open", "DoorCheck No Answer".
@@ -113,7 +112,8 @@ Add a GSI on `deviceId` for webhook routing when visits are wired in.
 
 ## Security
 
-- Tokens never reach the browser or the logs. Encrypt them with KMS when DC-003 moves secrets to Secrets Manager.
+- Tokens never reach the browser or the logs. The backend encrypts them with AES-256-GCM before they're stored, tied to the record they belong to.
+- Secrets are encrypted parameters under `/doorcheck/<stage>/` in SSM Parameter Store, loaded at cold start. The stack only knows the path (D-021).
 - Visit links: HMAC-signed, one visit and one member, 30-minute expiry. First answer wins in storage.
 - Least-privilege IAM per Lambda. Scope the SES policy to the verified identity.
 - Static egress IP through a NAT only if Ring returns 406 for Lambda IPs (ask Ring support first).
@@ -123,4 +123,4 @@ Add a GSI on `deviceId` for webhook routing when visits are wired in.
 - `DOORCHECK_STAGE` picks the stack: `DoorCheck-staging` or `DoorCheck-prod`, each with its own table, Lambda, logs, and URLs. Prod keeps its table and logs if the stack is deleted.
 - Each stage needs its own Ring endpoint settings (staging vs production in the Ring Developer Console) and its own Alexa skill stage.
 - CI (GitHub Actions) runs install, syntax check, unit tests, dashboard build, and infra type check on every push and PR. Deploying staging from CI with AWS OIDC is DC-002. Prod deploys stay manual.
-- CloudWatch alarms to add: DLQ depth above 0, webhook 5xx, p95 webhook-to-alert above 10s, Twilio send failures, token refresh failures.
+- CloudWatch alarms to add: DLQ depth above 0, webhook 5xx, p95 webhook-to-alert above 10s, push and email send failures, token refresh failures.

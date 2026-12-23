@@ -97,7 +97,8 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 - Nonces are compared with `crypto.timingSafeEqual`.
 - Dashboard API routes require a signed, httpOnly, Secure session cookie, keyed from `RING_CLIENT_SECRET` (or `SESSION_SECRET` if set) and checked on every `/api` route.
 - Every request to `api.amazonvision.com` and `oauth.ring.com` sends Ring's required headers: `User-Agent: DoorCheck/<version>` and a `Hardware_Id` UUID that's stable per customer (derived from their Ring account ID). Ring's firewall may answer requests without them with 406.
-- Ring secrets live in `.env` locally and in Lambda environment variables for now. DC-003 moves them to Secrets Manager.
+- Secrets live in `.env` locally and in SSM Parameter Store on AWS. `npm run secrets` copies them there; deploy again after changing one so running Lambdas pick it up.
+- Ring tokens are encrypted before they're stored (`backend/src/tokenCipher.js`). Never delete or replace `TOKEN_ENCRYPTION_KEY`: every customer would have to link again.
 
 ## Ring UX guide coverage
 
@@ -112,7 +113,6 @@ Still to build for DoorCheck: notification preferences, the weekly summary, and 
 - **Sign-in codes:** add per-IP rate limiting (API Gateway throttling or WAF).
 - **IAM:** scope the SES policy to the verified identity and review the DynamoDB grant.
 - **Webhook work on a queue** with a dead-letter queue (DC-004).
-- **Secrets Manager** for Ring secrets, KMS for stored tokens (DC-003).
 - **Daily token refresh** for every linked household, through `getValidToken` so it shares the lock (DC-006). Ring requires production apps to refresh proactively.
 - **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.

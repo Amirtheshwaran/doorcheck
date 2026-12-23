@@ -84,11 +84,12 @@ export function webhookRouter(config) {
  * Route a verified webhook event. Most events are only logged for now. The
  * visit pipeline (backlog DC-004 and DC-013) takes over button_press: it
  * queues the event and runs the rules in src/doorcheck/.
+ *
+ * Log the event type only, never Ring account or device IDs (AGENTS.md).
  */
 async function handleEvent(payload) {
   const type = payload?.data?.type;
   const accountId = payload?.meta?.account_id;
-  const source = payload?.data?.attributes?.source;
 
   switch (type) {
     case "device_added":
@@ -97,16 +98,16 @@ async function handleEvent(payload) {
     case "device_offline":
     case "motion_detected":
     case "button_press":
-      log.info("event received", { type, device: source, accountId });
+      log.info("event received", { type });
       break;
     case "subscription_activated":
     case "subscription_deactivated":
       // The dashboard reads subscription state live from
       // GET /v1/accounts/me/subscriptions, so nothing is cached to update here.
-      log.info("event received", { type, accountId });
+      log.info("event received", { type });
       break;
     case "app_integration_added":
-      log.info("event received", { type, accountId });
+      log.info("event received", { type });
       break;
     case "app_integration_removed":
       await handleIntegrationRemoved(accountId);
@@ -134,8 +135,5 @@ async function handleIntegrationRemoved(accountId) {
     await deleteAccountData({ userId: token.userId, email: token.ringEmail });
   }
   await deleteAccountData({ accountId }); // unclaimed token, if linking never finished
-  log.info("integration removed; customer data deleted", {
-    accountId,
-    linkedRecords: tokens.length,
-  });
+  log.info("integration removed; customer data deleted", { linkedRecords: tokens.length });
 }
