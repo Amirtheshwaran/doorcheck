@@ -37,6 +37,7 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 
 - On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit. A ring after someone has answered is always a new visit, because it may be someone else.
 - An unexpected ring never joins a snoozed or expected visit. It starts its own visit, so the family is alerted. This happens when alerts come back on, or a visitor window ends, between two rings.
+- When a family member watches live video, the visit's timeline says who, once per person. The owner also sees it in Past visits.
 - Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
 - A press that reaches us more than 2 minutes after it happened starts no alerts or announcements. It's saved in the visit log as arriving late (Ring retries deliveries for over an hour, and "Someone's at the door" would be wrong by then).
 
@@ -155,7 +156,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 ### 4.7 Family app screens
 
 1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
-2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video.
+2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video, which starts only when asked.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite.
 5. **Parent setup:** name, nickname, phone.
@@ -185,7 +186,7 @@ Subject: `{Parent}'s door this week: {n} rings, {u} unexpected`
 
 Body: rings, expected vs unexpected, rings while alerts were paused, decisions, median answer time, any unanswered visits, rings we heard about too late to alert anyone, next week's expected visitors. One short line on the courier scam pattern, with rotating tips. A week with no rings says so: `{Parent}'s door this week: no rings`.
 
-- Goes to every member with a confirmed email. It has its own on/off setting, on by default and separate from alert emails, and each email links to the reader's settings.
+- Goes to every member with a confirmed email. Each member chooses every Sunday (the default), the first Sunday of the month (covering the 4 or 5 weeks since the last one), or off, separately from alert emails. Each email links to the reader's settings, and has a link that only stops this email and works for 90 days.
 - The week runs from Sunday 6:00 pm to Sunday 6:00 pm, and the email goes out half an hour later, when its last visits are over. A household's first week starts when it was set up. An email that fails is tried again every hour until midnight, then dropped.
 - Doorbell offline time comes later: DoorCheck doesn't record Ring's online and offline events yet.
 

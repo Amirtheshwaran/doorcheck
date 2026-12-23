@@ -1,3 +1,4 @@
+import { settingValue, summaryChoice } from "./alertSettings.js";
 import { cancelInvite, fetchFamily, inviteMember, saveFamily, saveMember } from "./api.js";
 import { escapeHtml, markWrong } from "./html.js";
 
@@ -109,7 +110,7 @@ export function renderFamilyPage(app) {
       ${reach(member)}
       ${member.email ? check("emailAlerts", id, "Alerts by email", member.emailAlerts) : ""}
       ${check("expectedAlerts", id, "Quiet notification when an expected visitor rings", member.expectedAlerts)}
-      ${member.email ? check("weeklySummary", id, "Summary email on Sunday evenings", member.weeklySummary) : ""}
+      ${member.email ? summaryChoice(`summary-${i}`, member.weeklySummary, `data-member="${escapeHtml(id)}" aria-label="Summary email, ${escapeHtml(name)}"`) : ""}
       <div class="answers">
         ${last > 0 && !family.alertEveryone ? button(-1, "up", i === 0) + button(1, "down", i === last) : ""}
         ${
@@ -219,8 +220,9 @@ export function renderFamilyPage(app) {
     if (id === "everyone") {
       run(() => saveFamily({ alertEveryone: checked }), "Saved. This applies to the next visitor.", "#everyone");
     } else if (dataset.setting) {
+      const value = settingValue(e.target);
       run(
-        () => saveMember(dataset.member, { [dataset.setting]: checked }),
+        () => saveMember(dataset.member, { [dataset.setting]: value }),
         "Saved.",
         byMember("data-setting", dataset.setting, dataset.member)
       );

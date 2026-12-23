@@ -28,7 +28,12 @@ export function cookieParser(req, _res, next) {
       if (idx === -1) continue;
       const k = pair.slice(0, idx).trim();
       const v = pair.slice(idx + 1).trim();
-      if (k) jar[k] = decodeURIComponent(v);
+      if (!k) continue;
+      try {
+        jar[k] = decodeURIComponent(v);
+      } catch {
+        /* not one of ours */
+      }
     }
   }
   req.cookies = jar;

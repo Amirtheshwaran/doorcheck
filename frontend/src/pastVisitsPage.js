@@ -9,6 +9,7 @@ export function renderPastVisitsPage(app) {
     <main class="center"><div class="card setup family">
       <h2 tabindex="-1">Past visits</h2>
       <p id="intro" role="status">Loading…</p>
+      <p id="noPhotos" hidden>Your latest visits have no photo, so your family couldn't see who rang that way. Photos come from the doorbell's recordings. In the Ring app, check that it has a Ring subscription and is online.</p>
       <ul class="visits" id="visits"></ul>
       <p id="visitsError" class="error" role="alert"></p>
       <button type="button" id="more" hidden></button>
@@ -46,6 +47,10 @@ export function renderPastVisitsPage(app) {
         img.dataset.watched = "";
         img.addEventListener("error", () => img.replaceWith("We couldn't load this photo. Open this page again to retry."));
       }
+      const recent = page.visits.slice(0, 3);
+      if (isFirst && recent.length > 1 && recent.every((v) => !v.photo && !v.photoDeleted)) {
+        $("noPhotos").hidden = false;
+      }
       if (!isFirst) (list.children[before] ?? app.querySelector("h2")).focus();
       $("more").textContent = "Show older visits";
       $("more").hidden = !next;
@@ -71,13 +76,14 @@ export function renderPastVisitsPage(app) {
   };
 }
 
-function visitHtml({ at, doorbell, rings, isTest, outcome, photo, photoDeleted }, { timeZone }) {
+function visitHtml({ at, doorbell, rings, isTest, outcome, photo, photoDeleted, watchedBy }, { timeZone }) {
   const when = formatMoment(at, timeZone);
   const details = [isTest && "Test ring", doorbell, rings > 1 && `${rings} rings`].filter(Boolean).join(" · ");
   return `<li tabindex="-1">
     <h3>${escapeHtml(when)}</h3>
     ${details ? `<p>${escapeHtml(details)}</p>` : ""}
     <p><strong>${escapeHtml(outcome)}</strong></p>
+    ${watchedBy.length ? `<p>Watched live: ${escapeHtml(watchedBy.join(", "))}</p>` : ""}
     ${photo ? `<img src="${escapeHtml(photo)}" alt="The door on ${escapeHtml(when)}" />` : `<p>${photoDeleted ? "The photo was deleted." : "No photo."}</p>`}
   </li>`;
 }

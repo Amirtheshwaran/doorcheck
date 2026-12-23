@@ -25,6 +25,7 @@ import {
   readConfirmToken,
   readInviteToken,
   readMemberToken,
+  readStopToken,
   visitLinkKey,
 } from "../doorcheck/visitLinks.js";
 import { sendEmail } from "../email.js";
@@ -53,6 +54,7 @@ const handle = handleWith(log);
  *   PUT  /api/member/settings   - X-Member-Token: any of { emailAlerts, expectedAlerts, weeklySummary }
  *   POST /api/member/email      - X-Member-Token: { email } sends a confirmation link
  *   POST /api/confirm-email     - X-Confirm-Token: starts alert emails to that address
+ *   POST /api/stop-summary      - X-Stop-Token: stops the summary emails to that member
  */
 export function familyRouter() {
   const router = express.Router();
@@ -181,6 +183,13 @@ export function familyRouter() {
     res.json({ parent: parentName(household) });
   }));
 
+  router.post("/api/stop-summary", handle(async (req, res) => {
+    const { householdId, memberId } = readLink(readStopToken, req.get("X-Stop-Token"));
+    await changeSaved(householdId, (h) => changeMemberSettings(h, memberId, { weeklySummary: false }));
+    log.info("summary emails stopped");
+    res.json({ status: "stopped" });
+  }));
+
   return router;
 }
 
@@ -209,7 +218,7 @@ function readSettings(body) {
   const settings = {};
   for (const field of ["emailAlerts", "expectedAlerts", "weeklySummary"]) {
     if (body?.[field] === undefined) continue;
-    if (typeof body[field] !== "boolean") throw new FamilyError("invalid");
+    if (typeof body[field] !== "boolean" && !(field === "weeklySummary" && body[field] === "monthly")) throw new FamilyError("invalid");
     settings[field] = body[field];
   }
   if (!Object.keys(settings).length) throw new FamilyError("invalid");
@@ -249,7 +258,7 @@ export function memberSettings(member) {
     pendingEmail: member.pendingEmail ?? null,
     emailAlerts: member.emailAlerts !== false,
     expectedAlerts: Boolean(member.expectedAlerts),
-    weeklySummary: member.weeklySummary !== false,
+    weeklySummary: member.weeklySummary ?? true,
     ownEmail: member.id !== OWNER_ID,
   };
 }

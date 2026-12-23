@@ -13,13 +13,13 @@ import { renderPastVisitsPage } from "./pastVisitsPage.js";
 import { renderSettingsPage } from "./settingsPage.js";
 import { renderTestRingPage } from "./testRingPage.js";
 import { formatMoment, renderVisitorsPage } from "./visitorsPage.js";
-import { renderConfirmEmailPage, renderJoinPage } from "./joinPage.js";
+import { renderConfirmEmailPage, renderJoinPage, renderStopSummaryPage } from "./joinPage.js";
 import { renderNotifyPage } from "./notifyPage.js";
 import { renderEchoTestPage } from "./echoTestPage.js";
 
 // Minimal hash router: #/ (Home), #/test-ring, #/link, #/link-expired, #/visit (family
 // alert links), #/setup (household details), #/family (members and alert order),
-// #/join (invitations), #/confirm-email, #/notify (notification setup links),
+// #/join (invitations), #/confirm-email, #/stop-summary, #/notify (notification setup links),
 // #/test/echo (staging only).
 const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
@@ -43,7 +43,7 @@ function parseHash() {
 }
 
 /** `moved` is for getting here from another page of the app: the focus then goes to the new heading. */
-async function render({ moved = false } = {}) {
+async function render({ moved = false, sessionEnded = false } = {}) {
   // The address can change while this waits. Only the newest call may draw.
   const run = ++latestRender;
   leavePage?.();
@@ -54,7 +54,7 @@ async function render({ moved = false } = {}) {
   if (run !== latestRender) return;
   const { path, params } = parseHash();
 
-  if (["/link", "/link-expired", "/visit", "/notify", "/join", "/confirm-email", "/test/echo"].includes(path)) showPlanBanner();
+  if (["/link", "/link-expired", "/visit", "/notify", "/join", "/confirm-email", "/stop-summary", "/test/echo"].includes(path)) showPlanBanner();
   if (path === "/link") return renderLink(params);
   if (path === "/link-expired") return renderLinkExpired();
   if (path === "/visit") {
@@ -71,6 +71,10 @@ async function render({ moved = false } = {}) {
   }
   if (path === "/confirm-email") {
     leavePage = renderConfirmEmailPage(app, params.get("t") || "");
+    return;
+  }
+  if (path === "/stop-summary") {
+    leavePage = renderStopSummaryPage(app, params.get("t") || "");
     return;
   }
   if (path === "/test/echo") {
@@ -121,8 +125,11 @@ async function render({ moved = false } = {}) {
     return;
   }
   if (session?.authenticated) renderGrid();
-  else renderWelcome();
-  if (moved) focusHeading();
+  else renderWelcome({ sessionEnded });
+  // Say why the page changed, rather than what DoorCheck is.
+  const why = document.getElementById("sessionEnded");
+  if (why) why.focus();
+  else if (moved) focusHeading();
 }
 
 function goHome() {
@@ -164,7 +171,7 @@ function renderOffline(moved) {
 // Signed out: what DoorCheck is and how to add it, then passwordless
 // email-code sign-in for people who already have. Accounts are only made by
 // linking from the Ring app, so there's no sign-up form.
-function renderWelcome() {
+function renderWelcome({ sessionEnded = false } = {}) {
   app.innerHTML = `
     <header class="topbar"><h1>DoorCheck</h1></header>
     <main class="center stack">
@@ -186,7 +193,8 @@ function renderWelcome() {
       </div>
       <div class="card">
         <h2>Sign in</h2>
-        <p>Enter the email on your linked Ring account and we'll send you a
+        ${sessionEnded ? `<p id="sessionEnded" tabindex="-1"><strong>You've been signed out. Sign in again to see your home.</strong></p>` : ""}
+        <p>DoorCheck has its own sign-in, separate from the Ring app. Enter the email on your linked Ring account and we'll send you a
            sign-in code.</p>
         <form id="emailForm">
           <label for="email">Email</label>
@@ -402,6 +410,10 @@ function linkErrorMessage(err) {
   }
 }
 
+/** Ring doesn't always say if a device is online. */
+const onlineLabel = ({ online }) => (online === true ? "Online" : online === false ? "Offline" : "Status unknown");
+const dotClass = ({ online }) => `dot ${online === true ? "on" : "off"}`;
+
 // Account-linking confirmation screen (Ring UX guide: "Account linking
 // confirmation"). Lists connected devices + status, says what happens next, and
 // leads on to setup.
@@ -418,12 +430,11 @@ async function renderLinkConfirmation(email) {
   const deviceRows = devices?.length
     ? devices
         .map((d) => {
-          const online = d.online !== false;
           return `<li class="confirm-device">
             <span class="confirm-device-name">${escapeHtml(d.name)}</span>
             <span class="device-status">
-              <span class="dot ${online ? "on" : "off"}"></span>
-              <span class="device-state">${online ? "Online" : "Offline"}</span>
+              <span class="${dotClass(d)}"></span>
+              <span class="device-state">${onlineLabel(d)}</span>
             </span>
           </li>`;
         })
@@ -533,8 +544,9 @@ async function renderGrid() {
     info: document.getElementById("info"),
     onFirst: (saved) => saved && maybeShowTutorial(),
     isPaused: () => Boolean(lastPlan?.paused),
-    onSignedOut: () => render({ moved: true }),
+    onSignedOut: () => render({ moved: true, sessionEnded: true }),
     onReturn: async () => {
+      fetchSession().catch(() => {}); // stay signed in while this page is in use
       if (known === undefined) return; // still loading
       const run = latestRender;
       const latest = await fetchDevices().catch((err) => err);
@@ -634,12 +646,8 @@ async function renderGrid() {
 
   renderDeviceList(devices);
 
-  // Render every tile's DOM up front and start all streams in parallel. We do
-  // NOT await each tile - awaiting serially made tiles appear one at a time,
-  // each blocked on the previous tile's full WHEP handshake (offer + up to 5s
-  // of ICE gathering + the round-trip to Ring). Each tile manages its own state
-  // independently, so there's no reason to serialize them.
-  // Video plays by itself here, so there has to be a way to stop it.
+  // Video only starts when someone asks for it. It uses up a camera's battery,
+  // and most visits to this page aren't to watch. Each tile looks after itself.
   const wall = [];
   const toggle = document.getElementById("wallToggle");
   const anyRunning = () => wall.some((tile) => tile?.isRunning());
@@ -662,8 +670,8 @@ async function renderGrid() {
       ? device.components.map((lens) => [`${device.name} · ${lens.name}`, lens.componentId])
       : [[device.name, undefined]];
   const views = devices.flatMap((device) => lensesOf(device).map(([label, componentId]) => ({ id: device.id, label, componentId })));
-  views.forEach(({ id, label, componentId }, i) => {
-    wall.push(addTile(grid, devices.find((d) => d.id === id), label, componentId, i, nameToggle));
+  views.forEach(({ id, label, componentId }) => {
+    wall.push(addTile(grid, devices.find((d) => d.id === id), label, componentId, nameToggle));
   });
   const showToggle = () => {
     toggle.hidden = !wall.some(Boolean);
@@ -674,23 +682,21 @@ async function renderGrid() {
   // Cameras went offline or came back. Leave the other videos as they are.
   updateOnline = (latest) => {
     home.showDevices(latest);
-    const isOn = (list, id) => list.find((d) => d.id === id)?.online !== false;
-    const changed = views.filter(({ id }) => isOn(latest, id) !== isOn(devices, id));
+    const find = (list, id) => list.find((d) => d.id === id);
+    const changed = views.filter(({ id }) => find(latest, id).online !== find(devices, id).online);
     if (!changed.length) return;
-    const stoppedAll = wall.some(Boolean) && !anyRunning();
     for (const view of changed) {
       const i = views.indexOf(view);
       const old = grid.children[i];
-      const online = isOn(latest, view.id);
-      if (online && !wall[i]) {
+      const device = find(latest, view.id);
+      if (device.online !== false && !wall[i]) {
         // It was offline when this page opened, so it has no video yet.
-        wall[i] = addTile(grid, latest.find((d) => d.id === view.id), view.label, view.componentId, 0, nameToggle);
+        wall[i] = addTile(grid, device, view.label, view.componentId, nameToggle);
         old.replaceWith(grid.lastElementChild);
-        if (stoppedAll) wall[i]?.stop();
       } else {
-        old.querySelector(".dot").className = `dot ${online ? "on" : "off"}`;
-        old.querySelector(".device-state").textContent = online ? "Online" : "Offline";
-        old.setAttribute("aria-label", `${view.label} - ${online ? "online" : "offline"}`);
+        old.querySelector(".dot").className = dotClass(device);
+        old.querySelector(".device-state").textContent = onlineLabel(device);
+        old.setAttribute("aria-label", `${view.label} - ${onlineLabel(device).toLowerCase()}`);
       }
     }
     devices = orderDevices(latest);
@@ -716,7 +722,7 @@ function announce(label, text) {
   }, 400);
 }
 
-// Create a single video tile and start its stream. `componentId` selects a
+// Create a single video tile, with its video off. `componentId` selects a
 // lens for Elite 360 cameras (undefined for single-lens).
 //
 // Each tile makes its state unmistakable:
@@ -725,10 +731,10 @@ function announce(label, text) {
 //                 dimmed, with a "Signal lost" overlay + Reconnect button
 //   • CONNECTING - spinner while (re)establishing the session
 //   • OFFLINE   - camera reported offline by Ring; no stream attempted
-//   • STOPPED   - stopped with "Stop all video"
+//   • STOPPED   - not started yet, or stopped with "Stop all video"
 // Calls onChange when its state changes. Returns { start, stop, isRunning }, or
 // undefined for an offline camera.
-function addTile(grid, device, label, componentId, index, onChange) {
+function addTile(grid, device, label, componentId, onChange) {
   const key = componentId !== undefined && componentId !== null
     ? `${device.id}__${componentId}`
     : device.id;
@@ -746,8 +752,8 @@ function addTile(grid, device, label, componentId, index, onChange) {
     <div class="tile-bar">
       <span class="name">${escapeHtml(label)}</span>
       <span class="device-status">
-        <span class="dot ${device.online === false ? "off" : "on"}"></span>
-        <span class="device-state">${device.online === false ? "Offline" : "Online"}</span>
+        <span class="${dotClass(device)}"></span>
+        <span class="device-state">${onlineLabel(device)}</span>
       </span>
     </div>
     <div class="tile-overlay" hidden>
@@ -759,7 +765,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
     </div>
     <div class="tile-msg"></div>`;
   tile.setAttribute("role", "group");
-  tile.setAttribute("aria-label", `${label} - ${device.online === false ? "offline" : "online"}`);
+  tile.setAttribute("aria-label", `${label} - ${onlineLabel(device).toLowerCase()}`);
   grid.appendChild(tile);
 
   const video = tile.querySelector("video");
@@ -792,7 +798,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
           "In the Ring app, select this camera and check Device Health for battery and Wi-Fi. " +
           "Live view can also be turned off for the current Mode, or in Device Settings → Privacy Settings. " +
           "Then select Reconnect."
-        : state === "stopped" ? "Video stopped" : "Signal lost";
+        : state === "stopped" ? "Video is off" : "Signal lost";
     if (state === "still") announce(label, "signal lost");
     if (state === "unavailable") {
       announce(label, "live view isn't available");
@@ -919,11 +925,7 @@ function addTile(grid, device, label, componentId, index, onChange) {
     tile.focus(); // the button is hidden while it connects
   });
 
-  // The tile DOM is already on screen. Start the stream now, lightly staggered
-  // by tile index so many cameras don't all hit Ring's WHEP endpoint at the
-  // exact same instant (which can trip rate limits). The stagger is small and
-  // doesn't delay the visible grid - only when each feed starts negotiating.
-  start(index * STAGGER_MS);
+  setState("stopped");
   return { start, stop, isRunning: () => ["connecting", "live"].includes(tile.dataset.state) };
 }
 
@@ -1121,7 +1123,6 @@ function renderDeviceList(devices) {
       const key = lens.componentId !== undefined && lens.componentId !== null
         ? `${device.id}__${lens.componentId}`
         : device.id;
-      const online = device.online !== false;
       // Show EITHER the product image OR the camera icon - never both. When a
       // device has an image_url we render the <img> and keep the icon hidden;
       // if the image fails to load (error listener below) we reveal the icon.
@@ -1134,8 +1135,8 @@ function renderDeviceList(devices) {
           <span class="device-thumb">${thumbInner}</span>
           <span class="device-name">${escapeHtml(lens.label)}</span>
           <span class="device-status">
-            <span class="dot ${online ? "on" : "off"}"></span>
-            <span class="device-state">${online ? "online" : "offline"}</span>
+            <span class="${dotClass(device)}"></span>
+            <span class="device-state">${onlineLabel(device).toLowerCase()}</span>
           </span>
         </button></li>`);
     }

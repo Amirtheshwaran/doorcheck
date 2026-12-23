@@ -215,6 +215,7 @@ export const cancelInvite = (id) => sendJson("DELETE", `/api/family/invites/${en
 // Behind signed links, without signing in.
 export const fetchInvite = (token) => sendJson("GET", "/api/invite", undefined, { "X-Invite-Token": token });
 export const joinFamily = (token, person) => sendJson("POST", "/api/invite", person, { "X-Invite-Token": token });
+export const stopSummary = (token) => sendJson("POST", "/api/stop-summary", {}, { "X-Stop-Token": token });
 export const confirmEmail = (token) => sendJson("POST", "/api/confirm-email", {}, { "X-Confirm-Token": token });
 export const saveMySettings = (token, settings) =>
   sendJson("PUT", "/api/member/settings", settings, { "X-Member-Token": token });

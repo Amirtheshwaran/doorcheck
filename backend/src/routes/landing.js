@@ -1,7 +1,9 @@
+import crypto from "crypto";
 import express from "express";
 import { isEmail } from "../doorcheck/household.js";
 import { createLogger } from "../logger.js";
 import { joinWaitlist } from "../waitlist.js";
+import { contentPolicy } from "../webSafety.js";
 
 const log = createLogger("landing");
 
@@ -19,8 +21,10 @@ const log = createLogger("landing");
  */
 export function landingRouter({ supportEmail }) {
   const router = express.Router();
+  // The demo is the only script this page may run.
+  const policy = contentPolicy({ scripts: `'sha256-${crypto.createHash("sha256").update(DEMO).digest("base64")}'` });
   const send = (res, status, state) =>
-    res.status(status).set({ "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" }).type("html").send(page({ supportEmail, ...state }));
+    res.status(status).set({ "Cache-Control": "no-cache", "X-Robots-Tag": "noindex", "Content-Security-Policy": policy }).type("html").send(page({ supportEmail, ...state }));
 
   router.get("/about", (req, res) => send(res, 200, { joined: "joined" in req.query }));
 

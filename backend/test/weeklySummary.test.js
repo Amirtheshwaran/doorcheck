@@ -2,7 +2,7 @@ import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { SESClient } from "@aws-sdk/client-ses";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { expectedNextWeek, summaryEmail, weekStats, weekToSend } from "../src/doorcheck/summary.js";
+import { expectedNextWeek, isMonthly, monthToSend, summaryEmail, weekStats, weekToSend } from "../src/doorcheck/summary.js";
 import { sendWeeklySummaries } from "../src/weeklySummary.js";
 
 const ZONE = "America/New_York";
@@ -72,6 +72,16 @@ test("a week keeps its clock times when daylight saving starts or ends", () => {
   assert.equal(fall.to - fall.from, 7 * 24 * HOUR + HOUR);
 });
 
+test("monthly summaries go out on the first Sunday and leave no gap", () => {
+  const march = monthToSend(weekToSend(ZONE, Date.parse("2027-04-04T22:30:00Z")), ZONE);
+  assert.equal(march.to - march.from, 28 * 24 * HOUR - HOUR); // clocks went forward
+  // November 1 and December 6, 2026 are five weeks apart.
+  const [november, december] = ["2026-11-01T23:30:00Z", "2026-12-06T23:30:00Z"].map((now) => weekToSend(ZONE, Date.parse(now)));
+  assert.equal(monthToSend(december, ZONE).from, november.to);
+  assert.equal(monthToSend(december, ZONE).weeks, 5);
+  assert.deepEqual(["2027-04-01", "2027-04-07", "2027-04-08"].map((date) => isMonthly({ date })), [true, true, false]);
+});
+
 test("the numbers for a week of visits", () => {
   assert.deepEqual(weekStats(WEEK, SUNDAY), {
     rings: 11,
@@ -97,7 +107,7 @@ test("next week's visitors, from tomorrow to next Sunday", () => {
 });
 
 const email = (visits, changes) =>
-  summaryEmail({ household: household(changes), visits, week: weekToSend(ZONE, SUNDAY), link: "https://x.test/#/notify", now: SUNDAY });
+  summaryEmail({ household: household(changes), visits, week: weekToSend(ZONE, SUNDAY), link: "https://x.test/#/notify", stopLink: "https://x.test/#/stop-summary", now: SUNDAY });
 
 test("the email", () => {
   const { subject, text } = email(WEEK);
@@ -235,6 +245,19 @@ test("each reader gets the week once, with a link to their own settings", async 
   assert.equal(emails.length, 2);
   await sendWeeklySummaries(SUNDAY + 7 * 24 * HOUR);
   assert.equal(emails.length, 4);
+});
+
+test("a monthly reader gets one email, on the first Sunday", async () => {
+  const [owner, maya] = household().members;
+  addHome(household({ members: [owner, { ...maya, weeklySummary: "monthly" }] }));
+  await sendWeeklySummaries(SUNDAY); // the third Sunday
+  assert.deepEqual(to(), ["priya@example.com"]);
+  emails = [];
+  await sendWeeklySummaries(SUNDAY + 21 * 24 * HOUR); // February 7
+  const subjects = Object.fromEntries(emails.map((e) => [e.to, e.subject]));
+  assert.equal(subjects["priya@example.com"], "Mom's door this week: no rings");
+  assert.match(subjects["maya@example.com"], /^Mom's door in the last 5 weeks: [1-9]/);
+  assert.match(emails[0].text, /To stop this email: https:\/\/x\.test\/#\/stop-summary\?t=\S+/);
 });
 
 test("an email that fails goes out an hour later", async () => {

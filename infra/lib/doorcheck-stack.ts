@@ -10,6 +10,8 @@ import {
   RemovalPolicy,
   CfnOutput,
 } from "aws-cdk-lib";
+import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -20,6 +22,8 @@ import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as sns from "aws-cdk-lib/aws-sns";
+import { EmailSubscription } from "aws-cdk-lib/aws-sns-subscriptions";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
@@ -31,7 +35,7 @@ export interface DoorCheckStackProps extends StackProps {
   ringClientId: string;
   /** Verified SES "From" address used to send passwordless sign-in codes. */
   sesFromEmail: string;
-  /** Contact address on the public privacy, terms, and support pages. */
+  /** Contact address on the public privacy, terms, and support pages. Alarms go here too. */
   supportEmail: string;
 }
 
@@ -46,6 +50,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 Lambda that renews every Ring link once a day
  *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
+ *   - 3 alarms that email the support address
  *
  * The rest of the visit pipeline (Alexa) gets added
  * here as the backlog lands. See docs/ARCHITECTURE.md.
@@ -408,6 +413,54 @@ export class DoorCheckStack extends Stack {
       schedule: Schedule.cron({ minute: "30", hour: "*", weekDay: "SUN,MON" }),
       targets: [new LambdaFunction(weekly)],
     });
+
+    // ── Alarms ───────────────────────────────────────────────────────────────
+    // Problems no customer would tell us about. The address has to confirm once.
+    const alarmTopic = new sns.Topic(this, "Alarms", { displayName: `DoorCheck ${stage}` });
+    alarmTopic.addSubscription(new EmailSubscription(props.supportEmail));
+
+    // The renewal tries each link once per run. A link that worked in the last
+    // few days is newly lost; older ones are rejected again every day.
+    const lostLinks = renewal.logGroup
+      .addMetricFilter("LostRingLinks", {
+        filterPattern: logs.FilterPattern.literal('{ $.msg = "link rejected" && $.daysSinceRenewed <= 1 }'),
+        metricNamespace: name,
+        metricName: "LostRingLinks",
+      })
+      .metric({ statistic: "Sum", period: Duration.hours(1) });
+    // Dead events stay queued for days, so watch for new ones, not how many there are.
+    const newDeadEvents = new cloudwatch.MathExpression({
+      expression: "DIFF(FILL(waiting, 0))",
+      usingMetrics: { waiting: deadLetters.metricApproximateNumberOfMessagesVisible({ statistic: "Maximum" }) },
+      period: Duration.minutes(5),
+      label: "New events given up on",
+    });
+
+    const alarm = (id: string, metric: cloudwatch.IMetric, threshold: number, alarmDescription: string) =>
+      new cloudwatch.Alarm(this, id, {
+        alarmName: `${name}-${id}`,
+        alarmDescription,
+        metric,
+        threshold,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }).addAlarmAction(new SnsAction(alarmTopic));
+    alarm(
+      "RenewalFailed",
+      renewal.metricErrors({ period: Duration.hours(1) }),
+      3, // the first run and both retries
+      "The daily renewal left some Ring links behind. Links that aren't renewed for 30 days stop working."
+    );
+    // One is normal: Ring rejects the link of someone who removed DoorCheck.
+    // Retries can count the same link three times.
+    alarm("RingLinksLost", lostLinks, 7, "Ring rejected at least 3 links that worked a day ago.");
+    alarm(
+      "EventsGivenUp",
+      newDeadEvents,
+      1,
+      "A Ring event failed every try, so a ring may have gone without an alert."
+    );
 
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────
     const integration = new HttpLambdaIntegration("ApiIntegration", fn);

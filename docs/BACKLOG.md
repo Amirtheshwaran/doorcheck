@@ -203,8 +203,11 @@ Status: todo
 - Acceptance: matches Ring's UX guide listing list and Marketing Guidelines.
 
 ### DC-035 Preflight run
-Status: todo
+Status: in progress
 - Run CERTIFICATION_CHECKLIST.md and Ring's preflight checklist; fix every failure.
+- Done (first run, 2026-12-23): plain error pages, security headers, a wait and retry when Ring is busy, sign-in that lasts while DoorCheck is used, a weekly, monthly, or no summary email with a link that stops it, who watched live video on each visit, live video that only starts when asked, and alarms for lost Ring links and failed events.
+- Left, each needs a plan first: linking again after a Ring email change, handling `device_removed`, deleting everything for one Ring account, leaving a family, and wording for a price per device.
+- Run it again before submitting.
 - Acceptance: everything passes, with evidence.
 
 ### DC-036 Production and submission

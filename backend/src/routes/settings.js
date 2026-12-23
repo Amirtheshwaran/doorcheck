@@ -2,7 +2,7 @@ import crypto from "crypto";
 import express from "express";
 import { verifySession } from "../crypto.js";
 import { FamilyError } from "../doorcheck/family.js";
-import { visitOutcome } from "../doorcheck/history.js";
+import { visitOutcome, visitWatchers } from "../doorcheck/history.js";
 import { OWNER_ID, parentName } from "../doorcheck/household.js";
 import { DAY_MS, PHOTO_DAYS, isChanging, photoDays } from "../doorcheck/photoRules.js";
 import { memberSetupPath } from "../doorcheck/visitLinks.js";
@@ -108,6 +108,7 @@ async function pastVisit(visit, household, stored, now) {
     rings: visit.rings,
     isTest: Boolean(visit.isTest),
     outcome: visitOutcome(visit, household, now),
+    watchedBy: visitWatchers(visit, household),
     photo: isStored ? await photoLink(photo.key) : null,
     photoDeleted: Boolean(photo?.key) && !isStored,
   };

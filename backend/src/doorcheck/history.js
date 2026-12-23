@@ -36,9 +36,11 @@ export function visitHistory(visit, household) {
     events.push({ at: decision.at, text });
   }
 
-  for (const { at, to, key, sent } of visit.timeline) {
+  for (const { at, to, key, by, sent } of visit.timeline) {
     if (key === "MOTION") {
       events.push({ at, text: "Motion at the door" });
+    } else if (key === "WATCHED") {
+      events.push({ at, text: `${nameOf(by) ?? "Someone"} watched live video` });
     } else if (to === "parent") {
       // The pretend Echo on staging speaks every message.
       if (sent || household.test) events.push({ at: sent?.at ?? at, text: parentHeard[key] });
@@ -56,6 +58,12 @@ export function visitHistory(visit, household) {
     .sort((a, b) => a.at - b.at)
     .filter(({ text }, i, all) => text !== "Motion at the door" || all[i - 1]?.text !== text);
 }
+
+/** The names of the members who watched live video during a visit. */
+export const visitWatchers = (visit, { members }) =>
+  visit.timeline
+    .filter(({ key }) => key === "WATCHED")
+    .map(({ by }) => members.find((m) => m.id === by)?.name ?? "Someone");
 
 /** How a visit went, in a few words. */
 export function visitOutcome(visit, { members }, now) {

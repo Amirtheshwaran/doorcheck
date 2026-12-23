@@ -15,6 +15,7 @@ import crypto from "crypto";
 
 export const VISIT_LINK_TTL_MS = 30 * 60 * 1000;
 export const MEMBER_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const STOP_LINK_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const MIN_KEY_BYTES = 32;
@@ -88,6 +89,22 @@ export function createMemberToken({ householdId, memberId, expiresAt }, key) {
 export function memberSetupPath(householdId, memberId) {
   const expiresAt = Date.now() + MEMBER_LINK_TTL_MS;
   return `/#/notify?t=${createMemberToken({ householdId, memberId, expiresAt }, visitLinkKey())}`;
+}
+
+/**
+ * The page that stops a member's summary emails, as a signed path. It lasts much
+ * longer than a setup link and can't do anything else, so the member is `u`.
+ */
+export function stopSummaryPath(householdId, memberId) {
+  const token = seal({ h: householdId, u: memberId, e: Date.now() + STOP_LINK_TTL_MS }, visitLinkKey());
+  return `/#/stop-summary?t=${token}`;
+}
+
+/** Check a stop token. Returns { householdId, memberId } or null. */
+export function readStopToken(token, key, now = Date.now()) {
+  const data = open(token, key, now);
+  if (typeof data?.h !== "string" || typeof data.u !== "string") return null;
+  return { householdId: data.h, memberId: data.u };
 }
 
 /** Check a member token. Returns { householdId, memberId, expiresAt } or null. */

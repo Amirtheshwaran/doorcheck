@@ -37,6 +37,15 @@ export function weekToSend(timeZone, now) {
   };
 }
 
+/** Monthly emails go out on the first Sunday of the month. */
+export const isMonthly = ({ date }) => Number(date.slice(8)) <= DAYS;
+
+/** Everything since the last monthly email, up to the end of `week`. First Sundays are 4 or 5 weeks apart. */
+export function monthToSend(week, timeZone) {
+  const weeks = isMonthly({ date: addDays(week.date, -4 * DAYS) }) ? 4 : 5;
+  return { ...week, from: zonedTimeToEpoch(addDays(week.date, -weeks * DAYS), WEEK_ENDS, timeZone), weeks };
+}
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function median(numbers) {
@@ -59,7 +68,7 @@ const dayName = (date) =>
 /** "9:30 AM" for "09:30". */
 const clock = (time) => formatClockTime(parseClock(time) * 60 * 1000, "UTC");
 
-/** The numbers for one week of visits. */
+/** The numbers for some visits. */
 export function weekStats(visits, now) {
   const rings = (status) => visits.filter((v) => !status || v.status === status).reduce((n, v) => n + v.rings, 0);
   const unexpected = visits.filter((v) => v.status === "unexpected");
@@ -95,8 +104,8 @@ export function expectedNextWeek(windows = [], date) {
   return lines;
 }
 
-/** The email: { subject, text }. `link` opens the reader's own alert settings. */
-export function summaryEmail({ household, visits, week, link, now }) {
+/** The email: { subject, text }. `link` opens the reader's own alert settings, and `stopLink` only stops this email. */
+export function summaryEmail({ household, visits, week, link, stopLink, now }) {
   const { timeZone } = household;
   const parent = parentName(household);
   const stats = weekStats(visits.filter((v) => !v.isTest), now);
@@ -146,8 +155,8 @@ export function summaryEmail({ household, visits, week, link, now }) {
 
   const weekNumber = Math.floor(Date.parse(`${week.date}T00:00:00Z`) / (DAYS * 24 * 60 * 60 * 1000));
   sections.push(`Stay safe\n${TIPS[weekNumber % TIPS.length](parent)}`);
-  sections.push(`Times are on the clock at ${parent}'s home.\nTo stop this email or change your alerts, open this link in the next 7 days: ${link}\nIt's only for you, so don't forward this email.`);
+  sections.push(`Times are on the clock at ${parent}'s home.\nTo change your alerts, or how often you get this email, open this link in the next 7 days: ${link}\nTo stop this email: ${stopLink}\nThese links are only for you, so don't forward this email.`);
 
   const count = stats.rings ? `${plural(stats.rings, "ring")}, ${stats.unexpected} unexpected` : onlyTests ? "only a test ring" : "no rings";
-  return { subject: `${parent}'s door this week: ${count}`, text: sections.join("\n\n") };
+  return { subject: `${parent}'s door ${week.weeks ? `in the last ${week.weeks} weeks` : "this week"}: ${count}`, text: sections.join("\n\n") };
 }

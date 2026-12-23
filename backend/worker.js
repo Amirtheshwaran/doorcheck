@@ -15,7 +15,7 @@ export async function handler({ Records }) {
     try {
       await handleQueuedEvent(JSON.parse(record.body), config);
     } catch (err) {
-      await retrySoon(record.receiptHandle).catch(() => {}); // then it's tried again later
+      await retrySoon(record.receiptHandle, err.retryAfter).catch(() => {}); // then it's tried again later
       throw err;
     }
   }

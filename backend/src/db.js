@@ -524,15 +524,23 @@ export async function getPasscode(email) {
   return res.Item || null;
 }
 
-export async function bumpPasscodeAttempts(email, attempts) {
-  await docClient.send(
-    new UpdateCommand({
-      TableName: TABLE,
-      Key: { PK: `PASSCODE#${email.toLowerCase()}`, SK: "CODE" },
-      UpdateExpression: "SET attempts = :a",
-      ExpressionAttributeValues: { ":a": attempts },
-    })
-  );
+/** Count one guess at a code. Returns false once there have been `max`, even if many arrive at the same time. */
+export async function countPasscodeAttempt(email, max) {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE,
+        Key: { PK: `PASSCODE#${email.toLowerCase()}`, SK: "CODE" },
+        UpdateExpression: "ADD attempts :one",
+        ConditionExpression: "attribute_exists(PK) AND attempts < :max",
+        ExpressionAttributeValues: { ":one": 1, ":max": max },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.name === "ConditionalCheckFailedException") return false;
+    throw err;
+  }
 }
 
 export async function deletePasscode(email) {

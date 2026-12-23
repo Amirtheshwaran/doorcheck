@@ -20,7 +20,7 @@ const log = createLogger("snapshot");
  */
 
 const KEEP_TRYING_MS = 30 * 1000;
-const DELAYS_MS = [1000, 2000, 3000, 5000];
+const DELAYS_MS = [1000, 2000, 4000, 8000];
 // The snapshot Lambda's time limit. After this long, a run is over even if it
 // never reported back, so the page stops waiting and a new ring may start another.
 const RUN_LIMIT_MS = 75 * 1000;

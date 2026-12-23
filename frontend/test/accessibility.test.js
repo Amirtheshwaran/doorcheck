@@ -7,6 +7,7 @@ import express from "express";
 import { chromium } from "playwright-core";
 import { landingRouter } from "../../backend/src/routes/landing.js";
 import { policiesRouter } from "../../backend/src/routes/policies.js";
+import { safetyHeaders } from "../../backend/src/webSafety.js";
 import { defaults, screens } from "./screens.js";
 
 // Opens the built app in Chrome with made-up data and checks every screen
@@ -25,6 +26,7 @@ let origin;
 
 before(async () => {
   const app = express();
+  app.use(safetyHeaders); // so a page that breaks the content policy fails here
   app.use(policiesRouter({ supportEmail: "help@example.com" }));
   app.use(landingRouter({ supportEmail: "help@example.com" }));
   app.use(express.static(new URL("../dist", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")));
@@ -224,15 +226,19 @@ describe("where the keyboard focus goes", AT_ONCE, () => {
   });
 });
 
-test("all video can be stopped and started again", () =>
+test("video starts only when asked, and all of it can be stopped", () =>
   open(screen("dashboard"), DESKTOP, async (page) => {
-    await page.getByRole("button", { name: "Stop all video" }).click();
-    assert.equal(await page.getByText("Video stopped").count(), 2); // the third had nothing to stop
+    let asked = 0;
+    page.on("request", (request) => (asked += request.url().endsWith("/stream") ? 1 : 0));
     await page.waitForTimeout(500);
-    assert.equal(await page.getByText("Video stopped").count(), 2, "a camera started again by itself");
+    assert.equal(asked, 0, "a camera started by itself");
+    const off = page.getByText("Video is off");
+    const cameras = await off.count();
     await page.getByRole("button", { name: "Start all video" }).click();
     await page.getByText("Live view isn't available").first().waitFor();
-    assert.equal(await page.getByText("Video stopped").count(), 0);
+    assert.equal(await off.count(), 0);
+    await page.getByRole("button", { name: "Stop all video" }).click();
+    assert.equal(await off.count(), cameras - 1); // one couldn't start, so it had nothing to stop
   }));
 
 // Stands in for a camera: connects as soon as it has Ring's answer.
@@ -253,15 +259,22 @@ const fakeCamera = () => {
 };
 const oneCamera = {
   before: (page) => page.addInitScript(fakeCamera),
-  ready: '.tile[data-state="live"]',
+  ready: '.tile[data-state="stopped"]',
   api: {
     "GET /api/devices": { devices: [{ id: "d1", name: "Front Door", online: true }] },
     "POST /api/devices/d1/stream": { status: 201, body: "answer" },
   },
 };
 
+/** The dashboard with one camera that someone is watching. */
+const startVideo = async (page) => {
+  await page.getByRole("button", { name: "Start Front Door" }).click();
+  await page.locator('.tile[data-state="live"]').waitFor();
+};
+
 test("a camera that drops and can't reconnect says so, and can be tried again", () =>
   open(screen("dashboard", oneCamera), PHONE, async (page) => {
+    await startVideo(page);
     await page.evaluate(() => {
       window.cameras[0].to("disconnected");
       document.querySelector(".still").hidden = false; // the picture it froze on
@@ -317,6 +330,7 @@ test("a slow answer about the plan doesn't put the banner on a family member's p
 
 test("the main video button follows what each camera is doing", () =>
   open(screen("dashboard", oneCamera), PHONE, async (page) => {
+    await startVideo(page);
     await page.getByRole("button", { name: "Stop all video" }).click();
     assert.equal(await page.evaluate(() => window.cameras[0].closed), true);
     await page.getByRole("button", { name: "Start Front Door" }).click();
@@ -327,7 +341,10 @@ test("the main video button follows what each camera is doing", () =>
 test("a camera still connecting is closed when the page changes", () => {
   let answer;
   const answered = new Promise((resolve) => (answer = resolve));
-  return open(screen("dashboard", { ...oneCamera, ready: '.tile[data-state="connecting"]', slowStream: answered }), PHONE, async (page) => {
+  return open(screen("dashboard", { ...oneCamera, slowStream: answered }), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Start Front Door" }).click();
+    await page.locator('.tile[data-state="connecting"]').waitFor();
+    await page.waitForFunction(() => window.cameras.length === 1);
     await page.route("**/api/session", async (route) => {
       answer(); // Ring answers while the next page is still loading
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -375,9 +392,8 @@ test("fixing the doorbell in the Ring app clears the warning on coming back", ()
     await page.locator("#notices").getByText("Device Health").waitFor({ state: "detached" });
   }));
 
-test("a camera going offline doesn't restart video that was stopped", () =>
+test("a camera coming back online doesn't start its video", () =>
   open(screen("dashboard"), PHONE, async (page) => {
-    await page.getByRole("button", { name: "Stop all video" }).click();
     await page.getByRole("button", { name: "Start all video" }).focus();
     await page.route("**/api/devices", async (route) => {
       const devices = structuredClone(defaults["GET /api/devices"]);
@@ -400,6 +416,15 @@ test("Home asks them to sign in when the session has ended", () =>
     }
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.getByRole("heading", { name: "Sign in" }).waitFor();
+    await page.getByText("You've been signed out").waitFor();
+    assert.equal(await focused(page), "sessionEnded");
+  }));
+
+test("Home checks the doorbell again while it stays open", () =>
+  open(screen("dashboard", { before: (page) => page.clock.install() }), PHONE, async (page) => {
+    const asked = ["devices", "session"].map((path) => page.waitForRequest(`**/api/${path}`));
+    await page.clock.runFor(61_000);
+    await Promise.all(asked);
   }));
 
 test("Home doesn't say DoorCheck is ready without a plan", () =>
@@ -536,7 +561,7 @@ test("signing out from Settings shows the sign-in page", () =>
 test("older visits are added below and get the focus", () =>
   open(screen("past visits"), PHONE, async (page) => {
     await page.route("**/api/past-visits?after=1%23a", (route) =>
-      route.fulfill({ json: { parent: "Mom", timeZone: "America/New_York", photoDays: 7, next: null, visits: [{ at: 0, rings: 1, outcome: "Alerts were paused", photo: null }] } }));
+      route.fulfill({ json: { parent: "Mom", timeZone: "America/New_York", photoDays: 7, next: null, visits: [{ at: 0, rings: 1, outcome: "Alerts were paused", watchedBy: [], photo: null }] } }));
     await page.getByRole("button", { name: "Show older visits" }).click();
     await page.getByText("Alerts were paused").waitFor();
     assert.equal(await page.locator("#visits > li").count(), 4);

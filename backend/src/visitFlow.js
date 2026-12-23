@@ -41,6 +41,7 @@ const log = createLogger("visits");
  * messages from there. The parent's wait for Alexa (DC-021).
  *
  *   timeline entry: { at, to: "parent" | memberId | null, key, ...see notifier.js }
+ *                   WATCHED entries also have `by`, the member who watched live video
  *   keys: the ones in messages.js, plus MOTION (nobody is told)
  */
 

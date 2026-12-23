@@ -3,7 +3,6 @@
 
 import express from "express";
 import {
-  getValidToken,
   withRingToken,
   listDevices,
   startWhepSession,
@@ -13,8 +12,8 @@ import {
 } from "../ringClient.js";
 import { getClaimedToken, deleteAccountData } from "../db.js";
 import { checkPause, planForOwner } from "../plan.js";
-import { verifySession } from "../crypto.js";
-import { SESSION_COOKIE } from "../session.js";
+import { signSession, verifySession } from "../crypto.js";
+import { SESSION_COOKIE, setSessionCookie } from "../session.js";
 import { createLogger } from "../logger.js";
 import { sendRingError } from "./ringErrors.js";
 
@@ -56,10 +55,12 @@ export function devicesRouter(config) {
   // Lightweight auth check for the SPA. Because the session cookie is httpOnly,
   // the frontend can't read it directly - it calls this to learn whether it's
   // signed in. Returns 401 when there's no valid session. (No personal data is
-  // returned: the page doesn't need it.)
+  // returned: the page doesn't need it.) Every page asks this first, so people
+  // who keep using DoorCheck stay signed in.
   router.get("/api/session", (req, res) => {
     const userId = requireUser(req, res);
     if (!userId) return;
+    setSessionCookie(res, signSession(userId));
     res.json({ authenticated: true });
   });
 
@@ -127,8 +128,7 @@ export function devicesRouter(config) {
       return res.status(400).json({ error: "invalid session" });
     }
     try {
-      const auth = await getValidToken(userId, clientId, clientSecret);
-      const ringStatus = await closeWhepSession(auth, sessionUrl);
+      const ringStatus = await ring(userId, (auth) => closeWhepSession(auth, sessionUrl));
       log.info("stream closed", { ringStatus });
       res.json({ status: "closed" });
     } catch (err) {

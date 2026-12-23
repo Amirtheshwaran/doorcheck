@@ -284,6 +284,26 @@ async function refreshSerialized(userId, clientId, clientSecret, rejectedAccessT
   }
 }
 
+const RATE_LIMIT_WAITS_MS = [1000, 2000];
+
+/**
+ * Try again when Ring says it's busy: after Retry-After if it sent one, otherwise
+ * after 1 and then 2 seconds, plus a little so requests don't all return at once.
+ * Someone is usually waiting, so a longer wait is left to the caller.
+ */
+async function whenNotBusy(call) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await call();
+    } catch (err) {
+      const limit = RATE_LIMIT_WAITS_MS[tries];
+      const wait = err.retryAfter ? Number(err.retryAfter) * 1000 : limit;
+      if (err.status !== 429 || !limit || !(wait <= limit)) throw err;
+      await sleep(wait * (1 + Math.random() / 4));
+    }
+  }
+}
+
 /**
  * Run a Ring API call with the user's auth. If Ring answers 401 (the token
  * was rejected before its expiry), refresh once and retry, as Ring's
@@ -293,7 +313,7 @@ async function refreshSerialized(userId, clientId, clientSecret, rejectedAccessT
 export async function withRingToken(userId, clientId, clientSecret, call) {
   const auth = await getValidToken(userId, clientId, clientSecret);
   try {
-    return await call(auth);
+    return await whenNotBusy(() => call(auth));
   } catch (err) {
     if (err.status !== 401) throw err;
     log.info("Ring rejected access token; refreshing once and retrying");
@@ -303,7 +323,7 @@ export async function withRingToken(userId, clientId, clientSecret, call) {
       rejectedAccessToken: auth.accessToken,
     });
     try {
-      return await call(fresh);
+      return await whenNotBusy(() => call(fresh));
     } catch (retryErr) {
       if (retryErr.status === 401) {
         throw new RelinkRequiredError("Ring rejected a freshly refreshed token");

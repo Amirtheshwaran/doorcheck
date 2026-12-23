@@ -13,7 +13,7 @@ import { createApp } from "../src/app.js";
 import { signSession } from "../src/crypto.js";
 import { deleteAccountData, getClaimedToken, putClaimedToken } from "../src/db.js";
 import { joinWaitlist } from "../src/waitlist.js";
-import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
+import { createMemberToken, createVisitToken, stopSummaryPath, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
 import { visitHistory } from "../src/doorcheck/history.js";
 import { savePhoto } from "../src/snapshot.js";
@@ -57,6 +57,7 @@ let subscriptions; // what Ring lists, an error status, or a whole answer
 let planCalls;
 let beforePlan; // Ring waits for this before it answers
 let beforePut;
+let busyTimes = 0; // how many more times Ring says it's busy when asked for live video
 let loseReply; // the next write is saved, but its retry sees a conflict
 let logs;
 let server;
@@ -194,6 +195,10 @@ async function fakeFetch(address, options) {
   if (hostname === "api.amazonvision.com") {
     if (address.includes("/whep/sessions")) {
       liveCalls.push({ method: options.method, path: address.split("/v1/devices/")[1], body: options.body });
+      if (busyTimes > 0) {
+        busyTimes -= 1;
+        return new Response("{}", { status: 429, headers: { "Retry-After": "0" } });
+      }
       if (liveError) return new Response("{}", { status: liveError, headers: { "Retry-After": "7" } });
       if (options.method === "DELETE") return new Response(null, { status: 200 });
       return new Response("v=0 answer", { status: 201, headers: { Location: `${address}/s-1?location=us-east-1` } });
@@ -614,7 +619,7 @@ test("a photo that isn't ready is tried again for up to 30 seconds", async () =>
   ring = [{ get: 416 }, { get: 425 }, { post: 503 }, new Error("timed out"), {}];
   const waits = [];
   await takePhoto(photoRequests[0], waits);
-  assert.deepEqual(waits, [1000, 2000, 3000, 5000]);
+  assert.deepEqual(waits, [1000, 2000, 4000, 8000]);
   assert.equal(photos.size, 1);
 });
 
@@ -1031,6 +1036,30 @@ test("live video needs a good link, a real offer, and an open visit", async () =
   const old = [...items.values()].find((i) => i.firstRingAt < visit.firstRingAt);
   assert.equal((await stream(old)).status, 409);
   assert.deepEqual(liveCalls, []);
+});
+
+test("everyone in the family can see who watched live video", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  liveError = 503;
+  await stream(visit);
+  assert.doesNotMatch(JSON.stringify(await latest()), /WATCHED/); // it never started
+  liveError = null;
+  await stream(visit);
+  await stream(visit); // reconnecting isn't news
+  const page = await (await call("/api/visit", { token: token(visit, "leo") })).json();
+  assert.equal(page.history.filter(({ text }) => text === "Maya watched live video").length, 1);
+});
+
+test("a busy Ring is asked again before giving up", async () => {
+  await press(Date.now());
+  const visit = await latest();
+  busyTimes = 2;
+  assert.equal((await stream(visit)).status, 201);
+  assert.equal(liveCalls.length, 3);
+  busyTimes = 3;
+  assert.equal((await stream(visit)).status, 429);
+  busyTimes = 0;
 });
 
 test("a live session ID can't point the customer's token anywhere else", async () => {
@@ -1592,6 +1621,26 @@ test("members and the owner can change what a member gets", async () => {
   assert.deepEqual([same.emailAlerts, same.pendingEmail, same.confirmationSent, emails.length], [true, null, null, 0]);
   const owner = await ask("POST", "/api/member/email", { email: "x@example.com" }, asMember(members[0].link));
   assert.equal(owner.error, "ring_email");
+});
+
+test("a member can get the summary monthly, or stop it from the email", async () => {
+  const leo = { id: "leo", name: "Leo", pronoun: "he", order: 2, email: "leo@example.com" };
+  await family({ members: [OWNER, leo] });
+  const { members } = await ask("GET", "/api/family");
+  const change = (weeklySummary) => ask("PUT", "/api/member/settings", { weeklySummary }, asMember(members[1].link));
+  assert.equal((await change("monthly")).weeklySummary, "monthly");
+  assert.equal((await change("daily")).status, 400);
+  assert.equal((await ask("PUT", "/api/member/settings", { emailAlerts: "monthly" }, asMember(members[1].link))).status, 400);
+
+  const stopToken = tokenIn(stopSummaryPath(HOME, "leo"));
+  const stop = (value) => ask("POST", "/api/stop-summary", {}, { "X-Stop-Token": value });
+  assert.equal((await stop(tokenIn(members[1].link))).status, 401); // each kind of link does one thing
+  assert.equal((await ask("PUT", "/api/member/settings", { emailAlerts: false }, { "X-Member-Token": stopToken })).status, 401);
+  assert.deepEqual(await stop(stopToken), { status: "stopped" });
+  assert.equal((await stop(stopToken)).status, "stopped");
+  const saved = (await getHousehold(HOME)).members;
+  assert.deepEqual(saved.map((m) => m.weeklySummary), [undefined, false]);
+  assert.equal((await stop(tokenIn(stopSummaryPath(HOME, "gone")))).status, 404);
 });
 
 test("the family API refuses bad requests and links", async () => {

@@ -15,7 +15,7 @@ import {
 } from "../ringClient.js";
 import { photoStatus } from "../snapshot.js";
 import { answerVisit } from "../visitFlow.js";
-import { getHousehold, getVisit } from "../visitStore.js";
+import { getHousehold, getVisit, updateVisit } from "../visitStore.js";
 import { createLogger } from "../logger.js";
 import { sendRingError } from "./ringErrors.js";
 
@@ -101,6 +101,7 @@ export function visitsRouter({ clientId, clientSecret }) {
       const { answerSdp, sessionUrl } = await ring(visit, (auth) => startWhepSession(auth, visit.deviceId, offer));
       if (sessionUrl) res.set("X-Stream-Session", whepSessionId(sessionUrl));
       log.info("live view started");
+      await noteWatching(visit.id, token.memberId);
       return res.status(201).type("application/sdp").send(answerSdp);
     } catch (err) {
       return sendRingError(res, err, "stream_failed", log);
@@ -125,6 +126,20 @@ export function visitsRouter({ clientId, clientSecret }) {
   });
 
   return router;
+}
+
+/** Everyone in the family can see who watched. Once per person is enough. */
+async function noteWatching(visitId, memberId) {
+  const isTheirs = ({ key, by }) => key === "WATCHED" && by === memberId;
+  try {
+    await updateVisit(visitId, (v) =>
+      v.timeline.some(isTheirs)
+        ? v
+        : { ...v, timeline: [...v.timeline, { at: Date.now(), to: null, key: "WATCHED", by: memberId }] }
+    );
+  } catch (err) {
+    log.error("could not note who watched", { error: err.name }); // the video matters more
+  }
 }
 
 async function view(visit, household, memberId) {

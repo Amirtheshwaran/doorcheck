@@ -1,4 +1,4 @@
-import { confirmEmail, fetchInvite, joinFamily } from "./api.js";
+import { confirmEmail, fetchInvite, joinFamily, stopSummary } from "./api.js";
 import { escapeHtml, markWrong } from "./html.js";
 
 const page = `
@@ -137,6 +137,29 @@ export function renderConfirmEmailPage(app, token) {
           draw(message("Your email is confirmed", `We'll email you when someone rings ${parent}'s doorbell. You can close this page.`));
         } catch (err) {
           if (!isStopped()) showProblem(err);
+        }
+      });
+    },
+  });
+}
+
+/** Opened from the link at the end of a summary email. */
+export function renderStopSummaryPage(app, token) {
+  return openLink(app, {
+    // Mail scanners open links too, so stopping takes a tap.
+    load: async () => {},
+    gone: message("This link no longer works", "Use the link in the newest summary email from DoorCheck."),
+    show(_, { card, draw, showProblem, isStopped }) {
+      draw(`${message("Stop summary emails", "You won't get DoorCheck's summary email anymore. Alerts when someone rings don't change.")}
+        <button type="button" id="stop">Stop summary emails</button>`);
+      card.querySelector("#stop").addEventListener("click", async ({ target }) => {
+        target.disabled = true;
+        try {
+          await stopSummary(token);
+          if (!isStopped()) draw(message("Summary emails are off", "You can turn them on again in your alert settings. You can close this page."));
+        } catch (err) {
+          // An old link and a removed member need the same advice.
+          if (!isStopped()) showProblem(err.status === 401 ? { status: 404 } : err);
         }
       });
     },

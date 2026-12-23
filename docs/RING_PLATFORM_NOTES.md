@@ -105,7 +105,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 
 ## Billing and subscriptions
 
-- One plan per app at a fixed monthly price per device or per location. No annual or tiered plans. Trial of 1 to 30 days, or none.
+- One plan per app at a fixed monthly price for each camera or doorbell (billing guide, read 2026-12-23). Sensors are free. A subscription can still cover a location. No annual or tiered plans. Trial of 1 to 30 days, or none.
 - A price change takes effect 45+ days later. Pick carefully before submitting.
 - Sell only through the Ring Billing System. Ring fee: 10% of the price. Payouts via Stripe; needs a US legal entity and a US bank account.
 - Setup arrives by email: billing onboarding form, tax interview, Stripe onboarding. A paid app can't be approved and published until billing setup is complete.
@@ -162,6 +162,8 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Press releases or videos describing the Ring integration go to Ring PR (rbks-pr-team@amazon.com) 10 to 12 business days before publishing. Follow the Marketing Guidelines for badges.
 - Marketing Guidelines (read 2026-12-23). Write "compatible with Ring cameras", "integrates with Ring devices", or "in the Ring Appstore" (never "on"). Don't write "built with Ring" or "powered with Ring", or claim to be "first", "best", or "only". Use Ring's own product images if a Ring device is shown. One unmodified badge per page, linked to the listing with UTM parameters, and only once we're listed.
 - Ring Appstore Schedule, section 4 (read 2026-12-23): an in-app product can't be sold, made available, or promoted before Ring approves it. The docs don't say whether a waitlist page counts, so assume it does.
+
+- Preflight checklist: Ring keeps a scored one on the certify page (version 2.16.2 on 2026-12-23). It expects 429 retries that follow `Retry-After`, a choice to get routine messages less often, a log of who watched, and live video only when someone asks for it.
 
 ## Challenge dates and counting rules
 

@@ -66,7 +66,8 @@ flowchart LR
 | Live view proxy (`routes/devices.js`, `routes/visits.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server. An alert link only reaches the doorbell of its own visit, while that visit is open | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
 | Family web app | React PWA. Replaces today's developer dashboard | DC-015 |
-| Weekly summary | One Lambda, run every hour on Sundays and Mondays UTC. It emails homes where it's Sunday from 6:30 pm to midnight, and claims each member first so later runs skip them (`backend/src/weeklySummary.js`) | DC-024 |
+| Weekly summary | One Lambda, run every hour on Sundays and Mondays UTC. It emails homes where it's Sunday from 6:30 pm to midnight, and claims each member first so later runs skip them. Members who chose monthly get the whole month on its first Sunday (`backend/src/weeklySummary.js`) | DC-024 |
+| Alarms | Emails the support address when the daily renewal fails three times, when several Ring links are lost at once, or when an event failed every try (`infra/lib/doorcheck-stack.ts`) | DC-035 |
 | Alexa skill | Smart home skill exposing four virtual contact sensors per household; sends ChangeReports | DC-021 |
 
 ## Unexpected visit timing budget

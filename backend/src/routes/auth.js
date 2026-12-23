@@ -8,7 +8,7 @@ import {
   getUserByEmail,
   putPasscode,
   getPasscode,
-  bumpPasscodeAttempts,
+  countPasscodeAttempt,
   deletePasscode,
 } from "../db.js";
 import { signSession } from "../crypto.js";
@@ -123,7 +123,7 @@ export function authRouter() {
       await deletePasscode(email);
       return res.status(400).json({ error: "code_expired" });
     }
-    if ((stored.attempts || 0) >= MAX_ATTEMPTS) {
+    if (!(await countPasscodeAttempt(email, MAX_ATTEMPTS))) {
       await deletePasscode(email);
       return res.status(429).json({ error: "too_many_attempts" });
     }
@@ -133,7 +133,6 @@ export function authRouter() {
     const b = Buffer.from(String(stored.code));
     const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
     if (!ok) {
-      await bumpPasscodeAttempts(email, (stored.attempts || 0) + 1);
       return res.status(400).json({ error: "code_incorrect" });
     }
 

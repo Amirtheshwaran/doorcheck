@@ -62,7 +62,7 @@ The browser creates a receive-only WebRTC offer and sends the SDP to **`POST /ap
 
 If Ring rate-limits a stream (429), the dashboard waits for `Retry-After` (or 1 second, doubling up to 60) before retrying. If Ring rejects the access token (401), the backend refreshes it and retries once. If the link itself is gone, the dashboard shows "Reconnect DoorCheck to Ring".
 
-The dashboard streams every shared camera while it's open. That drains battery cameras, so the family's visit page streams on demand instead.
+Video starts only when someone asks for it, on the dashboard and on the family's visit page, because streaming drains battery cameras.
 
 The visit page uses **`POST /api/visit/stream`** and **`DELETE /api/visit/stream`**, authorized by the signed alert link. The backend picks the doorbell from the visit, so the browser never names a device, and it refuses once the visit is over. The browser only gets Ring's session ID, and the backend rebuilds the URL from it. A link can still stop a session for 2 minutes after it expires.
 

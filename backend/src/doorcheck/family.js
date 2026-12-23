@@ -11,7 +11,7 @@ import { OWNER_ID } from "./household.js";
  *     pendingEmail   entered, but not confirmed yet
  *     emailAlerts    false turns alert emails off
  *     expectedAlerts true sends a quiet note when an expected visitor rings
- *     weeklySummary  false stops the Sunday email
+ *     weeklySummary  true, "monthly" (first Sunday only), or false for no summary email
  *   invite: { id, name, email, expiresAt }
  *     someone who hasn't joined. Nobody waits for them, so they aren't a member yet
  */
@@ -99,7 +99,7 @@ function changeMember(household, memberId, change) {
   return { ...household, members: household.members.map((m) => (m.id === memberId ? change(m) : m)) };
 }
 
-/** settings: any of { emailAlerts, expectedAlerts, weeklySummary }, as booleans. */
+/** settings: any of { emailAlerts, expectedAlerts, weeklySummary }. */
 export const changeMemberSettings = (household, memberId, settings) =>
   changeMember(household, memberId, (m) => ({ ...m, ...settings }));
 

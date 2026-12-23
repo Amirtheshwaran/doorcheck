@@ -35,14 +35,15 @@ export const forgetSteps = () => forget(STEPS_HIDDEN_KEY, CARD_PRINTED_KEY);
 export const forgetEverything = () => forget(STEPS_HIDDEN_KEY, CARD_PRINTED_KEY, TUTORIAL_SEEN_KEY);
 
 const REFRESH_MS = 20_000;
+const DEVICES_EVERY = 3; // refreshes, so once a minute
 const STALE_MS = 60_000;
 
 /**
  * The top of the Home page: what needs attention, the steps left after setup,
  * and today's visits. `onFirst` gets what loaded first: the home, or null if it
  * isn't set up. `onReturn` is called when they come back to this page, maybe from
- * the Ring app, and `onSignedOut` if their session has ended. Call `showDevices`
- * once Ring's list of devices has loaded, `showUnlinked` if the link to Ring has
+ * the Ring app, and once a minute while it's open, to check the devices again.
+ * `onSignedOut` is called if their session has ended. Call `showDevices` once Ring's list of devices has loaded, `showUnlinked` if the link to Ring has
  * ended, and `redraw` when what `isPaused` returns may have changed.
  */
 export function setUpHome({ notices, info, isPaused, onFirst, onReturn, onSignedOut }) {
@@ -137,7 +138,12 @@ export function setUpHome({ notices, info, isPaused, onFirst, onReturn, onSigned
     load();
     onReturn();
   };
-  const timer = setInterval(() => document.visibilityState === "visible" && load(), REFRESH_MS);
+  let ticks = 0;
+  const timer = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    load();
+    if ((ticks += 1) % DEVICES_EVERY === 0) onReturn();
+  }, REFRESH_MS);
   document.addEventListener("visibilitychange", refresh);
   info.addEventListener("click", ({ target }) => {
     if (target.id === "hideSteps") {

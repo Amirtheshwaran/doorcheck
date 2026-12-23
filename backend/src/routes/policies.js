@@ -62,13 +62,13 @@ const privacy = (contact) => `
 <h2>What we collect</h2>
 <ul>
 <li><strong>From Ring, after you add DoorCheck:</strong> your Ring account's email address and ID, your devices' names, IDs, settings, and online status, the state and country they're in, your DoorCheck subscription status, and keys that let DoorCheck reach your Ring account. We never get your Ring password.</li>
-<li><strong>When someone rings:</strong> the time, motion during the visit, a photo from the doorbell if Ring has one, who was alerted, and what your family answered.</li>
+<li><strong>When someone rings:</strong> the time, motion during the visit, a photo from the doorbell if Ring has one, who was alerted, what your family answered, and which family members watched live video from an alert.</li>
 <li><strong>From you:</strong> your relative's name, nickname, phone number, and time zone, the visits you're expecting, and the name and, if you enter it, email address of anyone you invite.</li>
 <li><strong>About each family member:</strong> first name, how to refer to them, email address, alert settings, and, for each browser with notifications on, the address its push service gives us.</li>
 <li><strong>If you join the waitlist:</strong> your email address and when you joined.</li>
 <li><strong>Technical logs:</strong> what the service did and any errors. They can include random IDs, but we keep names, email addresses, phone numbers, and photos out of them.</li>
 </ul>
-<p>We use one cookie, to keep you signed in for up to 7 days. Your browser also remembers that you've seen the introduction. We don't use tracking or advertising cookies.</p>
+<p>We use one cookie, to keep you signed in until you haven't opened DoorCheck for 7 days. Your browser also remembers that you've seen the introduction. We don't use tracking or advertising cookies.</p>
 
 <h2>What we don't do</h2>
 <ul>
@@ -82,7 +82,7 @@ const privacy = (contact) => `
 
 <h2>Who else handles it</h2>
 <ul>
-<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, and a weekly summary that includes the visits you're expecting. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
+<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, who watched live video, and a weekly summary that includes the visits you're expecting. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
 <li><strong>The account owner</strong> can watch and hear live video at any time from every camera they share with DoorCheck, not only the doorbell.</li>
 <li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts and change your settings. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
 <li><strong>Ring</strong> provides the doorbell events, photos, live view, and billing. When you watch live, your browser connects to Ring, so Ring sees your internet address.</li>
@@ -106,7 +106,7 @@ const privacy = (contact) => `
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
 <p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
-<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the weekly summary from your setup link. That link works for 7 days. After that, ask the person who invited you for a new one, or to turn off your emails. The weekly summary has a new link in it too. To have your details removed, write to ${contact}.</p>
+<p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the summary email from your setup link. That link works for 7 days. Every summary email also has a link that stops it, which works for 90 days. After that, ask the person who invited you for a new one, or to turn off your emails. The weekly summary has a new link in it too. To have your details removed, write to ${contact}.</p>
 
 <h2>Your choices</h2>
 <p>You can change your household's details in DoorCheck, and stop sharing Ring data at any time by removing DoorCheck in the Ring app. For a copy of your data or a correction, or if you think you're in a photo and have a question, write to ${contact}.</p>
@@ -155,9 +155,10 @@ ${EMERGENCY}
 <ul>
 <li><strong>No alerts:</strong> check that alerts aren't paused on the Visitors page, that the ring wasn't during an expected visit, that notifications are on for your phone, and that your DoorCheck plan and your Ring plan are both active in the Ring app.</li>
 <li><strong>Notifications on iPhone:</strong> you need iOS 16.4 or later. Open your setup link in Safari, tap Share, then Add to Home Screen. Open DoorCheck from the new icon and turn on notifications there. Account owners can find their link under Household details, as <em>Notifications on this device</em>. If yours has expired, ask the person who invited you for a new one.</li>
+<li><strong>Few or no motion notes on a visit:</strong> DoorCheck lists motion only if the doorbell reports it. In the Ring app, check the doorbell's motion settings: Motion Detection, Motion Zones, and Smart Alerts. Rings don't depend on these.</li>
 <li><strong>No photo:</strong> Ring only has a picture if the doorbell recorded one. That needs a Ring subscription, with the doorbell online.</li>
 <li><strong>Your doorbell isn't listed:</strong> turn off end-to-end encryption for it in the Ring app, and check that you shared it when you added DoorCheck.</li>
-<li><strong>Live view won't start:</strong> from an alert, it only works while the visit is open. Otherwise, check in the Ring app that the camera is online and that live view isn't turned off by the current Mode or in Privacy Settings. It also needs an active DoorCheck plan.</li>
+<li><strong>Live view won't start:</strong> from an alert, it only works while the visit is open. Otherwise, check in the Ring app that the camera is online and that live view isn't turned off by the current Mode or in Privacy Settings. It also needs an active DoorCheck plan. On battery cameras, live video uses the battery, so it only starts when you ask for it.</li>
 <li><strong>"Reconnect" message:</strong> add DoorCheck again from the Ring Appstore in the Ring app.</li>
 </ul>
 

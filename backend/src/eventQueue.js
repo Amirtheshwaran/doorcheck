@@ -43,17 +43,19 @@ export async function enqueueEvent(payload) {
 }
 
 const RETRY_SECONDS = 30;
+const MAX_RETRY_SECONDS = 5 * 60;
 
 /**
  * Try a failed event again soon. Otherwise it, and its doorbell's later events,
  * would wait until the queue is sure that the worker isn't still running.
+ * `retryAfter` is how many seconds Ring asked us to wait, if it did.
  */
-export async function retrySoon(receiptHandle) {
+export async function retrySoon(receiptHandle, retryAfter) {
   await client.send(
     new ChangeMessageVisibilityCommand({
       QueueUrl: process.env.EVENT_QUEUE_URL,
       ReceiptHandle: receiptHandle,
-      VisibilityTimeout: RETRY_SECONDS,
+      VisibilityTimeout: Math.min(Math.max(RETRY_SECONDS, Math.ceil(Number(retryAfter)) || 0), MAX_RETRY_SECONDS),
     })
   );
 }

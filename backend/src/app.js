@@ -19,6 +19,7 @@ import { echoTestRouter } from "./routes/echoTest.js";
 import { landingRouter } from "./routes/landing.js";
 import { policiesRouter } from "./routes/policies.js";
 import { cookieParser } from "./session.js";
+import { handleError, notFound, safetyHeaders } from "./webSafety.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,6 +43,7 @@ export function createApp() {
   // responses, which matters because requests carry the session cookie. If you
   // host the frontend on a separate origin, allow exactly that origin.
   app.disable("x-powered-by");
+  app.use(safetyHeaders);
   app.use(cookieParser);
 
   // Health check.
@@ -105,6 +107,9 @@ export function createApp() {
       if (err) res.status(404).send("Not found");
     });
   });
+
+  app.use(notFound);
+  app.use(handleError);
 
   return app;
 }

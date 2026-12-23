@@ -8,6 +8,21 @@ const PROBLEMS = {
   not_found: "You're no longer on this family's DoorCheck.",
 };
 
+/** How often someone gets the summary email. `attributes` go on the select. */
+export const summaryChoice = (id, value, attributes = "") => `
+  <div class="field">
+    <label for="${id}">Summary email</label>
+    <select id="${id}" data-setting="weeklySummary" ${attributes}>
+      ${[["true", "Every Sunday evening"], ["monthly", "First Sunday of the month"], ["false", "Off"]]
+        .map(([v, label]) => `<option value="${v}" ${v === String(value) ? "selected" : ""}>${label}</option>`)
+        .join("")}
+    </select>
+  </div>`;
+
+/** What a changed setting should be saved as. */
+export const settingValue = ({ type, checked, value }) =>
+  type === "checkbox" ? checked : value === "monthly" ? value : value === "true";
+
 /** A family member's own alert settings, shown under their notification setup. */
 export function renderAlertSettings(section, token, settings) {
   section.innerHTML = `
@@ -15,7 +30,7 @@ export function renderAlertSettings(section, token, settings) {
     <label class="choice" id="emailChoice"><input type="checkbox" data-setting="emailAlerts" /><span></span></label>
     <label class="choice"><input type="checkbox" data-setting="expectedAlerts" />
       <span>Quiet notification when an expected visitor rings <small>Needs notifications turned on</small></span></label>
-    <label class="choice" id="weeklyChoice"><input type="checkbox" data-setting="weeklySummary" /><span>Summary email on Sunday evenings</span></label>
+    <div id="weeklyChoice">${summaryChoice("summaryEmail", settings.weeklySummary)}</div>
     <form novalidate ${settings.ownEmail ? "" : "hidden"}>
       <p id="pendingEmail"></p>
       <div class="field">
@@ -37,7 +52,7 @@ export function renderAlertSettings(section, token, settings) {
     $("#emailChoice span").textContent = `Email alerts to ${email}`;
     $('[data-setting="emailAlerts"]').checked = emailAlerts;
     $('[data-setting="expectedAlerts"]').checked = expectedAlerts;
-    $('[data-setting="weeklySummary"]').checked = weeklySummary;
+    $('[data-setting="weeklySummary"]').value = String(weeklySummary);
     $("#pendingEmail").hidden = !pendingEmail;
     $("#pendingEmail").textContent =
       `${pendingEmail} isn't confirmed yet, so it doesn't get alerts. ` +
@@ -64,8 +79,10 @@ export function renderAlertSettings(section, token, settings) {
     return queue;
   }
 
-  section.addEventListener("change", ({ target: { dataset, checked } }) => {
-    if (dataset.setting) save(() => saveMySettings(token, { [dataset.setting]: checked }), () => "Saved.");
+  section.addEventListener("change", ({ target }) => {
+    const { setting } = target.dataset;
+    const value = settingValue(target);
+    if (setting) save(() => saveMySettings(token, { [setting]: value }), () => "Saved.");
   });
   $("form").addEventListener("submit", async (e) => {
     e.preventDefault();

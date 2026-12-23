@@ -79,12 +79,12 @@ const visit = {
 const photoSettings = { photoDays: 30, photosUnfinished: false, notifyLink: "/#/notify?t=owner" };
 const PHOTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'/%3E";
 const pastVisit = (hours, changes) => ({
-  at: NOW - hours * 60 * 60 * 1000, doorbell: null, rings: 1, isTest: false, outcome: "Nobody answered", photo: null, photoDeleted: false, ...changes,
+  at: NOW - hours * 60 * 60 * 1000, doorbell: null, rings: 1, isTest: false, outcome: "Nobody answered", photo: null, photoDeleted: false, watchedBy: [], ...changes,
 });
 const pastVisits = {
   parent: "Mom", timeZone: "America/New_York", photoDays: 7, next: "1#a",
   visits: [
-    pastVisit(2, { rings: 3, isTest: true, doorbell: "Front Door", outcome: "Priya answered: OK to open", photo: PHOTO }),
+    pastVisit(2, { rings: 3, isTest: true, doorbell: "Front Door", outcome: "Priya answered: OK to open", watchedBy: ["Maya", "Leo"], photo: PHOTO }),
     pastVisit(30),
     pastVisit(200, { outcome: "Expected: Home aide", photoDeleted: true }),
   ],
@@ -126,6 +126,7 @@ export const defaults = {
   "POST /api/member/email": { ...settings, confirmationSent: true },
   "GET /api/invite": invite,
   "POST /api/confirm-email": { parent: "Mom" },
+  "POST /api/stop-summary": { status: 200, body: { status: "stopped" } },
   "GET /api/test/echo": echo,
   "POST /api/test/household": {},
   "POST /api/auth/send-code": {},
@@ -137,6 +138,7 @@ export const defaults = {
 
 const signedOut = { "GET /api/session": error(401, "signed_out") };
 const button = (page, name) => page.getByRole("button", { name, exact: true });
+const startVideo = (page) => button(page, "Start all video").click();
 
 export const screens = [
   { name: "sign in", path: "/", api: signedOut, heading: "Help your parent answer the door safely" },
@@ -161,13 +163,20 @@ export const screens = [
       await page.getByText("That code doesn't match").waitFor();
     },
   },
-  { name: "dashboard", path: "/", ready: "text=Live view isn't available", heading: "Home" },
+  { name: "dashboard", path: "/", ready: "text=Video is off", heading: "Home" },
   {
-    name: "dashboard menu", path: "/", ready: "text=Live view isn't available", heading: "Home",
+    name: "dashboard, live view not available", path: "/", ready: "text=Video is off", heading: "Home",
+    async act(page) {
+      await startVideo(page);
+      await page.getByText("Live view isn't available").first().waitFor();
+    },
+  },
+  {
+    name: "dashboard menu", path: "/", ready: "text=Video is off", heading: "Home",
     act: (page) => button(page, "Menu").click(),
   },
   {
-    name: "dashboard, live and frozen video", path: "/", ready: "text=Live view isn't available", heading: "Home",
+    name: "dashboard, live and frozen video", path: "/", ready: "text=Video is off", heading: "Home",
     act: (page) =>
       page.evaluate(() => {
         const [live, frozen] = document.querySelectorAll('.tile:not([data-state="offline"])');
@@ -179,25 +188,27 @@ export const screens = [
         frozen.querySelector(".tile-overlay").hidden = false;
       }),
   },
-  { name: "dashboard, paused", path: "/", heading: "Home", ready: "text=Live view isn't available", api: homeWith({ pausedUntil: NOW + DAY }) },
+  { name: "dashboard, paused", path: "/", heading: "Home", ready: "text=Video is off", api: homeWith({ pausedUntil: NOW + DAY }) },
   {
-    name: "dashboard, no plan", path: "/", heading: "Home", ready: "text=There's no live video while",
+    name: "dashboard, no plan", path: "/", heading: "Home", ready: "text=Video is off",
     api: { ...noPlan, "POST /api/devices/d1/stream": error(402, "plan_required") },
     async act(page) {
+      await startVideo(page);
+      await page.getByText("There's no live video while").first().waitFor();
       await page.getByText("DoorCheck is paused, so nobody").waitFor();
       await button(page, "Menu").click();
       await page.getByText("No subscription or free trial").waitFor();
     },
   },
   {
-    name: "dashboard, paid", path: "/", heading: "Home", ready: "text=Live view isn't available", api: { "GET /api/subscription": plan("PAID", 20) },
+    name: "dashboard, paid", path: "/", heading: "Home", ready: "text=Video is off", api: { "GET /api/subscription": plan("PAID", 20) },
     async act(page) {
       await button(page, "Menu").click();
       await page.getByText("Paid through ").first().waitFor();
     },
   },
   ...["TRIAL_ENDED", "PAID_ENDED"].map((state) => ({
-    name: `dashboard, ${state === "PAID_ENDED" ? "plan" : "trial"} cut short`, path: "/", heading: "Home", ready: "text=There's no live video while",
+    name: `dashboard, ${state === "PAID_ENDED" ? "plan" : "trial"} cut short`, path: "/", heading: "Home", ready: "text=Video is off",
     api: { "GET /api/subscription": plan(state, 5, true), "POST /api/devices/d1/stream": error(402, "plan_required") },
     async act(page) {
       await button(page, "Menu").click();
@@ -208,7 +219,7 @@ export const screens = [
   { name: "family, no plan", path: "/#/family", heading: "Family", ready: "text=DoorCheck is paused, so nobody", api: noPlan },
   { name: "visitors, different home", path: "/#/visitors", heading: "Visitors", ready: "text=Your plan is for a different home", api: { "GET /api/subscription": plan("OTHER_HOME", 20, true) } },
   { name: "door card, no plan", path: "/#/door-card", heading: "Door card", ready: "text=DoorCheck is paused, so nobody", api: noPlan },
-  { name: "dashboard, not set up", path: "/", heading: "Home", ready: "text=Live view isn't available", api: { "GET /api/home": { home: null } } },
+  { name: "dashboard, not set up", path: "/", heading: "Home", ready: "text=Video is off", api: { "GET /api/home": { home: null } } },
   { name: "dashboard, no cameras", path: "/", heading: "Home", ready: "text=No Ring devices", api: { "GET /api/devices": { devices: [] } } },
   { name: "dashboard, Ring link ended", path: "/", heading: "Home", ready: "text=Reconnect DoorCheck", api: { "GET /api/devices": error(409, "relink_required") } },
   { name: "dashboard, error", path: "/", heading: "Home", ready: "text=Couldn't load your cameras", api: { "GET /api/devices": error(500, "failed") } },
@@ -307,6 +318,7 @@ export const screens = [
     },
   },
   { name: "past visits", path: "/#/past-visits", heading: "Past visits", ready: "text=Show older visits" },
+  { name: "past visits, no photos", path: "/#/past-visits", heading: "Past visits", ready: "text=Your latest visits have no photo", api: { "GET /api/past-visits": { ...pastVisits, visits: [pastVisit(2), pastVisit(30)] } } },
   { name: "past visits, none", path: "/#/past-visits", heading: "Past visits", ready: "text=hasn't heard any rings", api: { "GET /api/past-visits": { ...pastVisits, visits: [], next: null } } },
   { name: "past visits, not set up", path: "/#/past-visits", heading: "Past visits", ready: "text=Finish setup", api: { "GET /api/past-visits": { visits: null } } },
   { name: "past visits, not loaded", path: "/#/past-visits", heading: "Past visits", ready: "text=We couldn't load your visits", api: { "GET /api/past-visits": error(500, "server_error") } },
@@ -328,6 +340,9 @@ export const screens = [
   { name: "join", path: "/#/join?t=x", heading: "Help look out for Mom" },
   { name: "join, problem", path: "/#/join?t=x", ready: "#joinName", heading: "Help look out for Mom", async act(page) { await page.fill("#joinName", ""); await button(page, "Join").click(); } },
   { name: "join, used", path: "/#/join?t=x", heading: "This invitation can't be used", api: { "GET /api/invite": error(404, "not_found") } },
+  { name: "stop summary emails", path: "/#/stop-summary?t=x", heading: "Stop summary emails" },
+  { name: "summary emails stopped", path: "/#/stop-summary?t=x", ready: "#stop", heading: "Summary emails are off", act: (page) => button(page, "Stop summary emails").click() },
+  { name: "stop summary emails, old link", path: "/#/stop-summary?t=x", ready: "#stop", heading: "This link no longer works", api: { "POST /api/stop-summary": error(401, "link_expired") }, act: (page) => button(page, "Stop summary emails").click() },
   { name: "confirm email", path: "/#/confirm-email?t=x", heading: "Confirm your email" },
   { name: "email confirmed", path: "/#/confirm-email?t=x", ready: "#confirm", heading: "Your email is confirmed", act: (page) => button(page, "Confirm my email").click() },
   { name: "test doorbell", path: "/#/test/echo", ready: "text=The Echo says", heading: /./ },
