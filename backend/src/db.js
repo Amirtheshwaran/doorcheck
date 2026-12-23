@@ -14,6 +14,7 @@ import {
 import { docClient, TABLE } from "./table.js";
 import { blockHousehold, deleteHousehold } from "./visitStore.js";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
+import { leaveWaitlist } from "./waitlist.js";
 
 /**
  * DynamoDB single-table access layer.
@@ -300,7 +301,8 @@ export async function findClaimedTokensByAccountId(accountId) {
 /**
  * Delete everything DoorCheck stores for one customer: the claimed Ring
  * token, their plan, their household and visits, the app user record, any
- * pending sign-in code, and any unclaimed token still waiting for a link. Used by in-app deletion and by the
+ * pending sign-in code, their waitlist signup, and any unclaimed token still
+ * waiting for a link. Used by in-app deletion and by the
  * app_integration_removed webhook so both remove the same data.
  * Each delete is a no-op if the item doesn't exist. The token goes last: a
  * retried app_integration_removed finds the customer through it, so if a
@@ -314,7 +316,7 @@ export async function deleteAccountData({ userId, email, accountId }) {
   if (userId) await blockHousehold(userId);
   const deletes = [];
   if (userId) deletes.push(deleteHousehold(userId));
-  if (email) deletes.push(deleteUserByEmail(email), deletePasscode(email));
+  if (email) deletes.push(deleteUserByEmail(email), deletePasscode(email), leaveWaitlist(email));
   if (accountId) deletes.push(deleteUnclaimedToken(accountId));
   await Promise.all(deletes);
   if (userId) await deleteLink(userId);

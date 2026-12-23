@@ -1,5 +1,6 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import express from "express";
 import { S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
@@ -188,6 +189,7 @@ test("removing DoorCheck deletes the customer's data before the reply", async ()
     "USER#user-1 DELETING",
     "USER#user-1 PLAN",
     "USER#user-1 TOKEN",
+    `WAITLIST#${createHash("sha256").update("pat@example.com").digest("hex")} SIGNUP`,
   ]);
 });
 

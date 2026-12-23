@@ -104,7 +104,7 @@ Items DoorCheck adds:
 | `HH#<householdId>` | `PUSH#<memberId>#<endpoint hash>` | One browser where a member turned notifications on. Deleted with the household, or when the push service says it's gone |
 | `HH#<householdId>` | `SUMMARY#<date>#<memberId>` | That member got the weekly summary for the week ending on that date. Expires after 14 days |
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
-| `WAITLIST#<email hash>` | `SIGNUP` | An email address from the landing page and when it was added. Expires after 170 days |
+| `WAITLIST#<email hash>` | `SIGNUP` | An email address from the landing page and when it was added. Expires after 170 days. Deleted with the account that has the same address |
 | `WAITLIST#<date>` | `COUNT` | That day's signups, capped at 500 |
 | `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
 | `USER#<userId>` | `DELETING` | Blocks saving a household while the account is being deleted. Gone with the link, or ignored after a minute |

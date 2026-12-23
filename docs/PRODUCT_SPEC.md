@@ -226,7 +226,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 - Delete everything (including backups) on `app_integration_removed` or the in-app delete request.
 - Visitor photos are never used for marketing.
 - Public pages at `/about` (what DoorCheck is, and the waitlist), `/privacy` (with the data deletion policy), `/terms`, and `/support` (with the abuse report link).
-- Waitlist: an email address, used for one email when DoorCheck is ready. It's deleted after that email, or within 6 months.
+- Waitlist: an email address, used for one email when DoorCheck is ready. It's deleted after that email, within 6 months, or when the account with that address is deleted.
 - The public pages open without signing in. Update `/privacy` whenever we store, share, or keep something new.
 
 ### 4.13 Accessibility

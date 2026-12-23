@@ -12,6 +12,7 @@ import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
 import { signSession } from "../src/crypto.js";
 import { deleteAccountData, getClaimedToken, putClaimedToken } from "../src/db.js";
+import { joinWaitlist } from "../src/waitlist.js";
 import { createMemberToken, createVisitToken, visitLinkKey } from "../src/doorcheck/visitLinks.js";
 import { handleQueuedEvent } from "../src/eventWorker.js";
 import { visitHistory } from "../src/doorcheck/history.js";
@@ -84,6 +85,9 @@ async function fakeDynamo(command) {
   switch (command.constructor.name) {
     case "GetCommand":
       return { Item: copy(items.get(keyOf(input.Key))) };
+    case "UpdateCommand": // only the waitlist's daily count
+      assert.equal(input.Key.SK, "COUNT");
+      return {};
     case "PutCommand": {
       const interrupt = beforePut;
       beforePut = null;
@@ -536,6 +540,15 @@ test("deleting an account removes the household, visits, and photos and stops th
   assert.deepEqual([...items.keys()], []);
   await takePhoto(photoRequests[0]); // still in line when the customer left
   assert.deepEqual([...photos.keys()], ["someone-else/1/a.jpg"]);
+});
+
+test("deleting an account takes its email off the waitlist, and nobody else's", async () => {
+  const onList = () => [...items.values()].filter((item) => item.SK === "SIGNUP").map((item) => item.email).sort();
+  await joinWaitlist("Pat@Example.com");
+  await joinWaitlist("sam@example.com");
+  assert.deepEqual(onList(), ["pat@example.com", "sam@example.com"]);
+  await deleteAccountData({ userId: HOME, email: "pat@example.com", accountId: ACCOUNT_ID });
+  assert.deepEqual(onList(), ["sam@example.com"]);
 });
 
 test("a household can't be saved while its account is being deleted", async () => {

@@ -105,7 +105,7 @@ const privacy = (contact) => `
 
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
-<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
+<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
 <p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the weekly summary from your setup link. That link works for 7 days. After that, ask the person who invited you for a new one, or to turn off your emails. The weekly summary has a new link in it too. To have your details removed, write to ${contact}.</p>
 
 <h2>Your choices</h2>
