@@ -51,7 +51,8 @@ test("rings within 3 minutes of the first ring join the same visit", () => {
   const visit = unexpected();
   assert.equal(canMergeRing(visit, T0 + 90 * SEC), true);
   assert.equal(canMergeRing(visit, T0 + MERGE_WINDOW_MS), false);
-  assert.equal(canMergeRing(visit, T0 - 1), false);
+  assert.equal(canMergeRing(visit, T0 - 4 * SEC), true); // delivered out of order
+  assert.equal(canMergeRing(visit, T0 - MERGE_WINDOW_MS), false);
   assert.equal(canMergeRing(closeVisit(visit, T0 + SEC), T0 + 2 * SEC), false);
   assert.equal(canMergeRing(null, T0), false);
 

@@ -1,0 +1,226 @@
+import {
+  DeleteCommand,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { docClient, TABLE } from "./table.js";
+
+/**
+ * Households and visits in DynamoDB.
+ *
+ *   Household  PK = HH#<householdId>  SK = META
+ *   Visit      PK = HH#<householdId>  SK = VISIT#<firstRingAt>#<event hash>
+ *
+ *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit)
+ *
+ * v1 has one household per linked user, so the household ID is the user ID.
+ * A visit ID is "<householdId>/<firstRingAt>/<event hash>", which is enough to
+ * find the visit without an index.
+ */
+
+const RECENT_VISITS = 10;
+const MAX_ATTEMPTS = 5;
+
+const householdKey = (householdId) => ({ PK: `HH#${householdId}`, SK: "META" });
+
+export const visitId = (householdId, firstRingAt, eventHash) =>
+  `${householdId}/${firstRingAt}/${eventHash}`;
+
+function visitKey(id) {
+  const [householdId, firstRingAt, eventHash] = String(id).split("/");
+  return { PK: `HH#${householdId}`, SK: `VISIT#${firstRingAt}#${eventHash}` };
+}
+
+const timerKey = (timerId) => ({ PK: `TIMER#${timerId}`, SK: "VISIT" });
+
+// Present while an account is being deleted, so nothing can save a household in
+// between. It expires in case the deletion fails and is never retried.
+const deletionKey = (userId) => ({ PK: `USER#${userId}`, SK: "DELETING" });
+const DELETION_BLOCK_MS = 60 * 1000;
+
+function withoutKeys({ PK, SK, ...item }) {
+  return item;
+}
+
+export async function getHousehold(householdId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: householdKey(householdId), ConsistentRead: true })
+  );
+  return res.Item ? withoutKeys(res.Item) : null;
+}
+
+/**
+ * Save a household. Written only while the owner's Ring link exists and
+ * isn't being deleted, so it can't reappear after they delete their data.
+ * Returns false if it wasn't saved.
+ */
+export async function putHousehold(household) {
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: { PK: `USER#${household.id}`, SK: "TOKEN" },
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: deletionKey(household.id),
+              ConditionExpression: "attribute_not_exists(PK) OR blockedUntil < :now",
+              ExpressionAttributeValues: { ":now": Date.now() },
+            },
+          },
+          { Put: { TableName: TABLE, Item: { ...householdKey(household.id), ...household } } },
+        ],
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed")) return false;
+    throw err;
+  }
+}
+
+export async function getVisit(id) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: visitKey(id), ConsistentRead: true })
+  );
+  return res.Item ? withoutKeys(res.Item) : null;
+}
+
+export async function findVisitByTimer(timerId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: timerKey(timerId), ConsistentRead: true })
+  );
+  return res.Item?.visitId ?? null;
+}
+
+/** The household's latest visits, newest first. */
+export async function recentVisits(householdId, limit = RECENT_VISITS) {
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
+      ExpressionAttributeValues: { ":pk": `HH#${householdId}`, ":sk": "VISIT#" },
+      ScanIndexForward: false,
+      Limit: limit,
+      ConsistentRead: true,
+    })
+  );
+  return (res.Items || []).map(withoutKeys);
+}
+
+/**
+ * Save a new visit. Returns the stored visit, which is the existing one if a
+ * retried event already created it, or null if the household is gone.
+ */
+export async function createVisit(visit) {
+  const item = { ...visit, version: 1 };
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: householdKey(visit.householdId),
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: { ...visitKey(visit.id), ...item },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+          { Put: { TableName: TABLE, Item: { ...timerKey(visit.timerId), visitId: visit.id } } },
+        ],
+      })
+    );
+    return item;
+  } catch (err) {
+    const [household, existing] = (err.CancellationReasons || []).map((r) => r.Code);
+    if (household === "ConditionalCheckFailed") return null;
+    if (existing === "ConditionalCheckFailed") return getVisit(visit.id);
+    throw err;
+  }
+}
+
+/**
+ * Change a visit with a pure function. Rings, timers, and answers can all land
+ * at the same moment, so each write checks the version it read, and `change`
+ * runs again on the newer visit if another write got there first. Return the
+ * same object from `change` to leave the visit as it is.
+ *
+ * Returns the current visit, or null if it no longer exists.
+ */
+export async function updateVisit(id, change) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    const visit = await getVisit(id);
+    if (!visit) return null;
+    const next = change(visit);
+    if (next === visit) return visit;
+    const item = { ...next, version: visit.version + 1 };
+    try {
+      await docClient.send(
+        new PutCommand({
+          TableName: TABLE,
+          Item: { ...visitKey(id), ...item },
+          ConditionExpression: "version = :read",
+          ExpressionAttributeValues: { ":read": visit.version },
+        })
+      );
+      return item;
+    } catch (err) {
+      if (err.name !== "ConditionalCheckFailedException") throw err;
+    }
+  }
+  throw new Error("Visit kept changing; try again");
+}
+
+/** Block new households for this user until db.js deleteLink removes the block, or for a minute. */
+export async function blockHousehold(userId) {
+  const blockedUntil = Date.now() + DELETION_BLOCK_MS;
+  await docClient.send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { ...deletionKey(userId), blockedUntil, ttl: Math.ceil(blockedUntil / 1000) },
+    })
+  );
+}
+
+/**
+ * Delete a household and all its visits. The household goes first: nothing can
+ * add a visit after that, and a running visit timer stops at its next step.
+ */
+export async function deleteHousehold(householdId) {
+  const remove = (Key) => docClient.send(new DeleteCommand({ TableName: TABLE, Key }));
+  await remove(householdKey(householdId));
+  let ExclusiveStartKey;
+  do {
+    const res = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: { ":pk": `HH#${householdId}` },
+        ConsistentRead: true,
+        Limit: 25,
+        ExclusiveStartKey,
+      })
+    );
+    await Promise.all(
+      (res.Items || []).map(async ({ PK, SK, timerId }) => {
+        if (timerId) await remove(timerKey(timerId));
+        await remove({ PK, SK });
+      })
+    );
+    ExclusiveStartKey = res.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+}

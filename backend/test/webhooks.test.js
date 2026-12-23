@@ -22,6 +22,8 @@ const QUEUED = [
   "app_integration_added",
 ];
 
+const VISIT = { PK: "HH#user-1", SK: "VISIT#1#a", timerId: "t-1" };
+
 // Stand in for DynamoDB and SQS: remember handled request IDs, record every
 // database command, and keep the messages that were queued.
 let seen;
@@ -44,6 +46,7 @@ function fakeDynamo(command) {
     return Promise.resolve(seen.has(input.Key.PK) ? { Item: { PK: input.Key.PK } } : {});
   }
   if (name === "QueryCommand") {
+    if (input.ExpressionAttributeValues[":pk"]) return Promise.resolve({ Items: [VISIT] });
     return Promise.resolve({ Items: [{ userId: "user-1", ringEmail: "pat@example.com" }] });
   }
   return Promise.resolve({});
@@ -174,8 +177,12 @@ test("removing DoorCheck deletes the customer's data before the reply", async ()
   assert.equal(queued.length, 0);
   assert.deepEqual(deletedKeys().sort(), [
     "EMAIL#pat@example.com USER",
+    "HH#user-1 META",
+    "HH#user-1 VISIT#1#a",
     "PASSCODE#pat@example.com CODE",
+    "TIMER#t-1 VISIT",
     `UNCLAIMED#${ACCOUNT_ID} TOKEN`,
+    "USER#user-1 DELETING",
     "USER#user-1 PLAN",
     "USER#user-1 TOKEN",
   ]);

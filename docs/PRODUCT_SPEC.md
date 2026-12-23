@@ -36,6 +36,7 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 
 - On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit.
 - Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
+- A press that reaches us more than 2 minutes after it happened starts no alerts or announcements. It's saved in the visit log as arriving late (Ring retries deliveries for over an hour, and "Someone's at the door" would be wrong by then).
 
 ### 4.2 Classifying a visit (in this order)
 

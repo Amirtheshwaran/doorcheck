@@ -96,17 +96,20 @@ export function alexaPhrases(members) {
  * Push notifications and emails to the family.
  * keys: FAMILY_ALERT, FAMILY_LATE, FAMILY_EXPECTED, FAMILY_ANSWERED, FAMILY_NO_ANSWER
  *
- * fields: { parent, at (epoch ms), timeZone, link, windowLabel, member, decision }
+ * fields: { parent, at (epoch ms), timeZone, link, windowLabel, member, decision,
+ *           parentNotTold (true for homes without an Echo) }
  */
 export function familyMessage(key, fields = {}) {
-  const { parent, at, timeZone, link, windowLabel, member, decision } = fields;
+  const { parent, at, timeZone, link, windowLabel, member, decision, parentNotTold } = fields;
   const time = () => formatClockTime(required(at, "at"), required(timeZone, "timeZone"));
+
+  const callNow = () => (parentNotTold ? ` ${parent} hasn't been told to wait. Call them now.` : "");
 
   switch (key) {
     case "FAMILY_ALERT":
-      return `Someone rang ${possessive(required(parent, "parent"))} doorbell at ${time()}. Nobody's expected. See who's there: ${required(link, "link")}`;
+      return `Someone rang ${possessive(required(parent, "parent"))} doorbell at ${time()}. Nobody's expected.${callNow()} See who's there: ${required(link, "link")}`;
     case "FAMILY_LATE":
-      return `Late ring at ${possessive(required(parent, "parent"))} door, ${time()}. Nobody's expected. See who's there: ${required(link, "link")}`;
+      return `Late ring at ${possessive(required(parent, "parent"))} door, ${time()}. Nobody's expected.${callNow()} See who's there: ${required(link, "link")}`;
     case "FAMILY_EXPECTED":
       return `Doorbell at ${time()}, during ${possessive(required(windowLabel, "windowLabel"))} window. ${required(link, "link")}`;
     case "FAMILY_ANSWERED": {

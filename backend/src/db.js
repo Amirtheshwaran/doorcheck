@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import crypto from "crypto";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
-  DynamoDBDocumentClient,
   PutCommand,
   GetCommand,
   DeleteCommand,
@@ -13,6 +11,8 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { docClient, TABLE } from "./table.js";
+import { blockHousehold, deleteHousehold } from "./visitStore.js";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
 
 /**
@@ -29,18 +29,12 @@ import { encryptToken, decryptToken } from "./tokenCipher.js";
  *
  * Ring tokens are encrypted before they're written (tokenCipher.js).
  *
+ * Households and visits (PK = HH#<householdId>) are in visitStore.js.
+ *
  * A GSI "StatusIndex" (partition key `status`) lets us list unclaimed tokens
  * during account linking.
  */
 
-const client = new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-2" });
-const docClient = DynamoDBDocumentClient.from(client, {
-  marshallOptions: { removeUndefinedValues: true },
-});
-
-// Deployed Lambdas get DYNAMODB_TABLE from the stack. Local dev falls back to
-// the staging table.
-const TABLE = process.env.DYNAMODB_TABLE || "doorcheck-staging";
 const UNCLAIMED_TTL_SECONDS = 15 * 60;
 
 /** The encrypted form of a token pair, tied to the item it's stored on. */
@@ -226,12 +220,12 @@ export async function getClaimedToken(userId) {
   return res.Item ? openTokens(res.Item) : null;
 }
 
-/** Delete a customer's Ring token and saved plan together, or neither. */
+/** Delete a customer's Ring token, saved plan, and deletion block together, or none of them. */
 async function deleteLink(userId) {
   const PK = `USER#${userId}`;
   await docClient.send(
     new TransactWriteCommand({
-      TransactItems: ["TOKEN", "PLAN"].map((SK) => ({
+      TransactItems: ["TOKEN", "PLAN", "DELETING"].map((SK) => ({
         Delete: { TableName: TABLE, Key: { PK, SK } },
       })),
     })
@@ -270,8 +264,8 @@ export async function findClaimedTokensByAccountId(accountId) {
 
 /**
  * Delete everything DoorCheck stores for one customer: the claimed Ring
- * token, their plan, the app user record, any pending sign-in code, and any unclaimed
- * token still waiting for a link. Used by in-app deletion and by the
+ * token, their plan, their household and visits, the app user record, any
+ * pending sign-in code, and any unclaimed token still waiting for a link. Used by in-app deletion and by the
  * app_integration_removed webhook so both remove the same data.
  * Each delete is a no-op if the item doesn't exist. The token goes last: a
  * retried app_integration_removed finds the customer through it, so if a
@@ -282,7 +276,9 @@ export async function deleteAccountData({ userId, email, accountId }) {
   // saved without an email by an older version), find the record by user id
   // so it's never left behind.
   if (!email && userId) email = (await findUserById(userId))?.email;
+  if (userId) await blockHousehold(userId);
   const deletes = [];
+  if (userId) deletes.push(deleteHousehold(userId));
   if (email) deletes.push(deleteUserByEmail(email), deletePasscode(email));
   if (accountId) deletes.push(deleteUnclaimedToken(accountId));
   await Promise.all(deletes);

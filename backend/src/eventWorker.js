@@ -1,5 +1,6 @@
 import { findClaimedTokensByAccountId, deletePlan, isWebhookSeen, markWebhookSeen, savePlan } from "./db.js";
 import { listSubscriptions, withRingToken, RelinkRequiredError } from "./ringClient.js";
+import { handleMotion, handlePress } from "./visitFlow.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("worker/events");
@@ -32,11 +33,12 @@ export async function handleQueuedEvent(payload, config) {
     return;
   }
 
-  if (type === "subscription_activated" || type === "subscription_deactivated") {
-    for (const { userId } of customers) await refreshPlan(userId, config);
+  for (const { userId } of customers) {
+    if (type === "button_press") await handlePress(userId, payload);
+    if (type === "motion_detected") await handleMotion(userId, payload);
+    if (type.startsWith("subscription_")) await refreshPlan(userId, config);
+    // Everything else is only logged for now.
   }
-  // Everything else is only logged for now. Visits start here on button_press
-  // (DC-013).
 
   if (requestId) await markWebhookSeen(requestId);
   log.info("event handled", { type });

@@ -8,6 +8,8 @@ import { accountLinkingRouter } from "./routes/accountLinking.js";
 import { webhookRouter } from "./routes/webhooks.js";
 import { devicesRouter } from "./routes/devices.js";
 import { authRouter } from "./routes/auth.js";
+import { visitsRouter } from "./routes/visits.js";
+import { echoTestRouter } from "./routes/echoTest.js";
 import { cookieParser } from "./session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +44,8 @@ export function createApp() {
   app.use(webhookRouter(config));
   app.use(devicesRouter(config));
   app.use(authRouter());
+  app.use(visitsRouter());
+  if (process.env.DOORCHECK_STAGE === "staging") app.use(echoTestRouter());
 
   // Serve the built SPA (frontend/dist) when present, with a history fallback.
   // The deploy step bundles the frontend build next to the Lambda handler as

@@ -69,13 +69,16 @@ Status: todo
 ### DC-012 Visitor windows
 Status: in progress
 - Done: `validateWindow`, `validateWindows`, `classifyRing`, snooze (`backend/src/doorcheck/schedule.js`) with tests for daylight saving, overnight windows, quiet hours, and snooze.
-- Left: API endpoints and storage for windows and snooze.
+- Visits already use the windows and snooze saved on the household.
+- Left: API endpoints to edit them.
 - Acceptance: windows saved through the API classify real rings correctly.
 
 ### DC-013 Visit lifecycle
-Status: in progress
-- Done: visit rules in `backend/src/doorcheck/visits.js` (merge, escalation schedule, `dueActions`, first answer wins) with tests.
-- Left: create or merge visits from the queue; Step Functions timer that runs `dueActions` and records each step.
+Status: done
+- Presses start or join visits from the queue (`backend/src/visitFlow.js`), and a Step Functions run per visit does the timed steps.
+- Messages are only recorded on the visit's timeline. DC-015 and DC-021 send them.
+- Staging has a pretend Echo at `#/test/echo`: a made-up family, a test press, the parent's messages spoken by the browser, and each family member's alerts. DC-010 replaces the made-up family.
+- `backend/test/visitFlow.test.js` drives every path. A no-answer visit with a late answer was also run on staging.
 - Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
 
 ### DC-014 Snapshots
@@ -85,14 +88,14 @@ Status: todo
 
 ### DC-015 Family alert and visit page
 Status: in progress
-- Done: message copy (`messages.js`) and signed visit links (`visitLinks.js`) with tests.
-- Left: web push (service worker, VAPID keys, Home Screen steps for iPhone) with email as backup; drop expired subscriptions; the extra "Call them now" line for homes without an Echo; visit page with snapshot, Watch live (WHEP proxy), OK to open, Don't open, Call {Parent}, timeline; start the React family app.
+- Done: message copy (`messages.js`, with the extra "Call them now" line for homes without an Echo), signed visit links (`visitLinks.js`), and a basic visit page with both answers.
+- Left: web push (service worker, VAPID keys, Home Screen steps for iPhone) with email as backup; drop expired subscriptions; add the snapshot, Watch live (WHEP proxy), Call {Parent}, and timeline to the visit page; start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays
 Status: in progress
-- Done: `recordDecision` (first answer wins).
-- Left: API endpoint behind the visit link; FAMILY_ANSWERED to the others; relay hook to the parent channel (stubbed until M2).
+- Done: answers through the visit link; first answer wins, even at the same moment; the parent and the other members are told on the timeline.
+- Left: actually send those messages (DC-015, DC-021).
 - Acceptance: two members tapping at once yields one decision and a clear message to the second.
 
 ## M2 Parent side and pilot (Jan 11 to Jan 24)

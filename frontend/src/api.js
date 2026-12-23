@@ -138,3 +138,44 @@ export async function closeStream(sessionUrl) {
     keepalive: true,
   });
 }
+
+// One visit, for the page behind an alert link. The link's token goes in a
+// header so it never shows up in a logged URL.
+export async function fetchVisit(token) {
+  const res = await fetch("/api/visit", { headers: { "X-Visit-Token": token } });
+  if (!res.ok) throw await apiError(res, "load_failed");
+  return res.json();
+}
+
+// Send "OK_TO_OPEN" or "DONT_OPEN". Returns the visit; the first answer wins,
+// so it may show someone else's.
+export async function answerVisit(token, value) {
+  const res = await fetch("/api/visit/answer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Visit-Token": token },
+    body: JSON.stringify({ value }),
+  });
+  if (!res.ok) throw await apiError(res, "answer_failed");
+  return res.json();
+}
+
+// Staging only: the pretend Echo page (echoTestPage.js).
+export async function fetchEchoMessages() {
+  const res = await fetch("/api/test/echo", withCreds);
+  if (!res.ok) throw await apiError(res, "load_failed");
+  return res.json();
+}
+
+export const setTestFamily = (scenario) => postTest("household", { scenario });
+export const ringTestDoorbell = () => postTest("press", {});
+
+async function postTest(path, body) {
+  const res = await fetch(`/api/test/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    ...withCreds,
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await apiError(res, "save_failed");
+  return res.json();
+}
