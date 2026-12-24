@@ -1,6 +1,7 @@
 import express from "express";
 import { DECISIONS, isOver } from "../doorcheck/visits.js";
 import { visitHistory } from "../doorcheck/history.js";
+import { isAlone } from "../doorcheck/family.js";
 import { OWNER_ID, isPhone, parentName } from "../doorcheck/household.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
 import { formatClockTime } from "../doorcheck/time.js";
@@ -162,6 +163,7 @@ async function view(visit, household, memberId) {
       by: household.members.find((m) => m.id === decision.memberId)?.name ?? "Someone",
       byYou: decision.memberId === memberId,
     },
+    suggestInvite: memberId === OWNER_ID && isAlone(household, Date.now()),
     history: visitHistory(visit, household).map(({ at, text }) => ({
       time: formatClockTime(at, household.timeZone),
       text,

@@ -29,6 +29,7 @@ export function renderVisitPage(app, token) {
       </div>
       <p id="answerError" class="error" role="alert"></p>
       <a id="call" class="call" hidden></a>
+      <p id="suggestInvite" hidden>You're the only one who gets these alerts. <a href="#/family">Invite someone who can help</a></p>
       <section id="history" class="history" hidden><h3>What happened</h3><ol></ol></section>
       <p id="loadError" class="error" role="status"></p>
     </div></main>`;
@@ -42,6 +43,7 @@ export function renderVisitPage(app, token) {
   const loadError = app.querySelector("#loadError");
   const watch = app.querySelector("#watch");
   const call = app.querySelector("#call");
+  const suggestInvite = app.querySelector("#suggestInvite");
   const history = app.querySelector("#history");
   const live = setUpLiveView({
     token,
@@ -78,6 +80,7 @@ export function renderVisitPage(app, token) {
     history.hidden = false;
     answers.hidden = Boolean(visit.answer) || visit.closed;
     if (answers.hidden) answerError.textContent = "";
+    suggestInvite.hidden = !visit.suggestInvite || !answers.hidden; // the answer comes first
     loadError.textContent = "";
     keepPlace(had);
   }
@@ -111,7 +114,7 @@ export function renderVisitPage(app, token) {
         ? "<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call them now.</p>"
         : "<h2>Visit not found</h2><p>This visit is no longer available.</p>";
     showWatch(false);
-    answers.hidden = photo.hidden = call.hidden = history.hidden = true;
+    answers.hidden = photo.hidden = call.hidden = suggestInvite.hidden = history.hidden = true;
     answerError.textContent = loadError.textContent = "";
     keepPlace(had);
   }

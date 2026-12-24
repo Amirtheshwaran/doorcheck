@@ -94,6 +94,7 @@ async function getOwn(req) {
 }
 
 const view = (household) => ({
+  shareUrl: process.env.RING_LISTING_URL || null, // not until Ring approves DoorCheck
   photoDays: photoDays(household),
   photosUnfinished: Boolean(household.photoChange),
   notifyLink: household.members.some((m) => m.id === OWNER_ID) ? memberSetupPath(household.id, OWNER_ID) : null,

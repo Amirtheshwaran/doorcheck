@@ -30,6 +30,9 @@ export class FamilyError extends Error {
 
 const openInvites = (household, now) => (household.invites ?? []).filter((i) => i.expiresAt > now);
 
+/** True if only the owner gets alerts, and nobody has been invited. */
+export const isAlone = (household, now) => household.members.length === 1 && !openInvites(household, now).length;
+
 /**
  * Count an email to an address nobody has confirmed. The daily limit keeps
  * DoorCheck from being used to send mail to strangers.

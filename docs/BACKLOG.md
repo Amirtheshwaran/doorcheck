@@ -243,8 +243,10 @@ Status: done on staging, not yet on prod
 - Alert speed, answer time and visit counts (spec 4.14): `npm run speed` reads them from the last 30 days of logs, which is as long as we keep them. An alarm goes off when 3 alerts in an hour are late or don't send. Test rings count toward alert speed, but not toward visits or answers.
 
 ### DC-042 Invite and share, by Mar 1
-Status: todo
+Status: done on staging, sharing off until Ring approves the app
 - "Invite your siblings" from alerts and the weekly email; a share link for friends whose parents have Ring. No paid incentives.
+- Done: an owner who gets the alerts alone sees an invitation link on the visit page (after the answer) and in the summary email. It goes away once they invite someone. Settings has "Share DoorCheck", a plain link to our Ring Appstore page with nothing about the family in it.
+- Left: after approval, set `RING_LISTING_URL` and deploy. It stays hidden until then, because an app can't be promoted before Ring approves it.
 
 ### DC-043 Judge evidence pack, by Apr 15
 Status: todo

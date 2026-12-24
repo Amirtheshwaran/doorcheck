@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { listClaimedLinks } from "./db.js";
+import { isAlone } from "./doorcheck/family.js";
+import { OWNER_ID } from "./doorcheck/household.js";
 import { isMonthly, monthToSend, summaryEmail, weekToSend } from "./doorcheck/summary.js";
 import { memberSetupPath, stopSummaryPath } from "./doorcheck/visitLinks.js";
 import { sendEmail, sendingLimits } from "./email.js";
@@ -95,7 +97,8 @@ async function sendTo(householdId, { now, count, config, pace, canSend }) {
     const stopLink = process.env.PUBLIC_URL + stopSummaryPath(householdId, member.id);
     const period = isForMonth(member) ? month : week;
     const inPeriod = visits.filter((v) => v.firstRingAt >= period.from);
-    const message = summaryEmail({ household, visits: inPeriod, week: period, link, stopLink, now });
+    const inviteLink = member.id === OWNER_ID && isAlone(household, now) ? `${process.env.PUBLIC_URL}/#/family` : null;
+    const message = summaryEmail({ household, visits: inPeriod, week: period, link, stopLink, inviteLink, now });
     if (!(await claimSummary(householdId, week.date, member.id))) {
       count.alreadySent += 1;
       continue;

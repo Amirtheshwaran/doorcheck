@@ -2835,3 +2835,27 @@ test("alert and answer times are logged, but not for test rings, and with nothin
     spy.mock.restore();
   }
 });
+
+test("only an owner who gets alerts alone is asked to invite someone", async () => {
+  const suggested = async (memberId) =>
+    (await (await call("/api/visit", { token: token(await latest(), memberId) })).json()).suggestInvite;
+  await family({ members: [PRIYA] });
+  await press(Date.now());
+  assert.equal(await suggested("owner"), true);
+  await ask("POST", "/api/family/invites", { name: "Leo" });
+  assert.equal(await suggested("owner"), false);
+  await family({ members: [PRIYA, { id: "leo", name: "Leo", pronoun: "he", order: 2 }] });
+  assert.deepEqual([await suggested("owner"), await suggested("leo")], [false, false]);
+});
+
+test("sharing stays off until DoorCheck has a page in the Ring Appstore", async () => {
+  await ownHome();
+  const shareUrl = async () => (await settingsApi("GET", "/api/settings")).body.settings.shareUrl;
+  assert.equal(await shareUrl(), null);
+  process.env.RING_LISTING_URL = "https://ring.example/doorcheck";
+  try {
+    assert.equal(await shareUrl(), "https://ring.example/doorcheck");
+  } finally {
+    delete process.env.RING_LISTING_URL;
+  }
+});

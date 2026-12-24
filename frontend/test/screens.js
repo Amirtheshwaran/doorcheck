@@ -321,6 +321,18 @@ export const screens = [
   { name: "settings", path: "/#/settings", heading: "Settings", ready: "text=How long should" },
   { name: "settings, saved as 7 days", path: "/#/settings", heading: "Settings", ready: "text=How long should", api: { "GET /api/settings": { settings: { ...photoSettings, photoDays: 7 } } } },
   { name: "settings, change unfinished", path: "/#/settings", heading: "Settings", ready: "text=The last change didn't finish", api: { "GET /api/settings": { settings: { ...photoSettings, photosUnfinished: true } } } },
+  {
+    name: "settings, share", path: "/#/settings", heading: "Settings", ready: "text=Tell a friend",
+    api: { "GET /api/settings": { settings: { ...photoSettings, shareUrl: "https://ring.example/doorcheck" } } },
+    async act(page) {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+        Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      });
+      await button(page, "Share DoorCheck").click();
+      await page.getByText("Copy this link:").waitFor();
+    },
+  },
   { name: "settings, not set up", path: "/#/settings", heading: "Settings", ready: "text=Set up DoorCheck", api: { "GET /api/settings": { settings: null } } },
   { name: "settings, not loaded", path: "/#/settings", heading: "Settings", ready: "text=We couldn't load your settings", api: { "GET /api/settings": error(500, "server_error") } },
   {
@@ -363,6 +375,7 @@ export const screens = [
   },
   { name: "visit, answered", path: "/#/visit?t=x", heading: "Someone's at Mom's door", ready: "text=OK to open", act: (page) => button(page, "OK to open").click() },
   { name: "visit, answer not sent", path: "/#/visit?t=x", heading: "Someone's at Mom's door", ready: "text=OK to open", api: { "POST /api/visit/answer": error(500, "failed") }, act: (page) => button(page, "Don't open").click() },
+  { name: "visit, answered by an owner on their own", path: "/#/visit?t=x", ready: "text=Invite someone who can help", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, closed: true, suggestInvite: true } } },
   { name: "visit, test", path: "/#/visit?t=x", ready: "text=the test Priya started", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, testBy: "Priya" } } },
   { name: "visit, link expired", path: "/#/visit?t=x", heading: "Link expired", api: { "GET /api/visit": error(401, "expired") } },
   { name: "notifications", path: "/#/notify?t=x&back", ready: "text=Other alert settings", heading: /^(Hi Maya|Notifications)/ },

@@ -105,7 +105,7 @@ export function expectedNextWeek(windows = [], date) {
 }
 
 /** The email: { subject, text }. `link` opens the reader's own alert settings, and `stopLink` only stops this email. */
-export function summaryEmail({ household, visits, week, link, stopLink, now }) {
+export function summaryEmail({ household, visits, week, link, stopLink, inviteLink, now }) {
   const { timeZone } = household;
   const parent = parentName(household);
   const stats = weekStats(visits.filter((v) => !v.isTest), now);
@@ -152,6 +152,10 @@ export function summaryEmail({ household, visits, week, link, stopLink, now }) {
 
   const next = expectedNextWeek(household.windows, week.date);
   sections.push(`Expected next week\n${next.length ? list(next) : "No visits planned."}`);
+
+  if (inviteLink) {
+    sections.push(`Share the alerts\nYou're the only one who gets alerts from ${parent}'s door. If you can't answer, a brother, sister, or someone else you trust could. Invite them: ${inviteLink}`);
+  }
 
   const weekNumber = Math.floor(Date.parse(`${week.date}T00:00:00Z`) / (DAYS * 24 * 60 * 60 * 1000));
   sections.push(`Stay safe\n${TIPS[weekNumber % TIPS.length](parent)}`);

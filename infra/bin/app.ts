@@ -33,6 +33,7 @@ new DoorCheckStack(app, `DoorCheck-${stage}`, {
   ringClientId: requireEnv("RING_CLIENT_ID"),
   sesFromEmail: requireEnv("SES_FROM_EMAIL"),
   supportEmail: requireEnv("SUPPORT_EMAIL"),
+  listingUrl: optionalUrl("RING_LISTING_URL"),
 });
 
 // Which copy of the app to deploy. Staging and prod get separate stacks,
@@ -44,6 +45,12 @@ function resolveStage(): string {
       "DOORCHECK_STAGE must start with a letter and use only lowercase letters, numbers, and hyphens (for example staging or prod)."
     );
   }
+  return value;
+}
+
+function optionalUrl(name: string): string {
+  const value = process.env[name]?.trim() ?? "";
+  if (value && !value.startsWith("https://")) throw new Error(`${name} must start with https://.`);
   return value;
 }
 

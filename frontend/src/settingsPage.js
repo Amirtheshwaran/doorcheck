@@ -64,6 +64,24 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
       buttons.forEach((b) => b.removeAttribute("aria-disabled"));
     }
   }
+  const SHARE = `<section>
+      <h3>Tell a friend</h3>
+      <p>Know someone whose parent has a Ring doorbell? Send them a link to DoorCheck. It says nothing about you or your family.</p>
+      <button type="button" id="share" class="ghost">Share DoorCheck</button>
+      <p id="shareStatus" role="status"></p>
+    </section>`;
+  async function share() {
+    const { shareUrl } = settings;
+    try {
+      if (navigator.share) return await navigator.share({ title: "DoorCheck", url: shareUrl });
+      await navigator.clipboard.writeText(shareUrl);
+      $("shareStatus").textContent = "Copied the link.";
+    } catch (err) {
+      if (err.name === "AbortError" || stopped) return undefined; // they closed the share menu
+      $("shareStatus").innerHTML = `Copy this link: <span class="link">${escapeHtml(shareUrl)}</span>`;
+    }
+    return undefined;
+  }
   const NEWS = `<p id="settingsStatus" role="status" tabindex="-1"></p><p id="settingsError" class="error" role="alert"></p>`;
 
   function showSettings(news = "") {
@@ -102,6 +120,7 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
           <li><a href="/privacy">What we store and for how long</a></li>
         </ul>
       </section>
+      ${settings?.shareUrl ? SHARE : ""}
       <section>
         <h3>Your account</h3>
         <button type="button" id="signOut" class="ghost">Sign out</button>
@@ -131,6 +150,7 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
     });
     on("signOut", () => busy(onSignOut, "Signing out…"));
     on("delete", confirmDelete);
+    on("share", share);
   }
 
   /** Before setup, the choices are made here. After it, on the owner's own alert page. */

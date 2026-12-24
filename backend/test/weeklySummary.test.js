@@ -353,3 +353,17 @@ test("emails still go out if the sending limits can't be read", async () => {
   addHome(household({ members: household().members.slice(0, 1) }));
   assert.equal((await sendWeeklySummaries(SUNDAY)).sent, 1);
 });
+
+test("an owner on their own gets a link to invite someone", async () => {
+  const [owner, maya] = household().members;
+  const inviteIn = () => emails.map((e) => e.text.includes("Invite them: https://x.test/#/family"));
+  addHome(household({ members: [owner] }));
+  await sendWeeklySummaries(SUNDAY);
+  assert.deepEqual(inviteIn(), [true]);
+  assert.match(emails[0].text, /You're the only one who gets alerts from Mom's door\./);
+
+  emails = [];
+  addHome(household({ members: [owner, maya] }));
+  await sendWeeklySummaries(SUNDAY + 7 * 24 * HOUR);
+  assert.deepEqual(inviteIn(), [false, false]);
+});

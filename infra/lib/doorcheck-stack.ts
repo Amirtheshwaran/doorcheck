@@ -38,6 +38,8 @@ export interface DoorCheckStackProps extends StackProps {
   sesFromEmail: string;
   /** Contact address on the public privacy, terms, and support pages. Alarms go here too. */
   supportEmail: string;
+  /** DoorCheck's page in the Ring Appstore, or "" until Ring approves it. */
+  listingUrl: string;
 }
 
 /**
@@ -51,7 +53,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 Lambda that renews every Ring link once a day
  *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
- *   - 3 alarms that email the support address
+ *   - 4 alarms that email the support address
  *
  * The rest of the visit pipeline (Alexa) gets added
  * here as the backlog lands. See docs/ARCHITECTURE.md.
@@ -180,6 +182,7 @@ export class DoorCheckStack extends Stack {
         // Verified SES sender for passwordless sign-in code emails.
         SES_FROM_EMAIL: props.sesFromEmail,
         SUPPORT_EMAIL: props.supportEmail,
+        RING_LISTING_URL: props.listingUrl,
         // The Lambda serves the SPA itself, so the frontend origin is "" (same origin).
         FRONTEND_URL: "",
       },
