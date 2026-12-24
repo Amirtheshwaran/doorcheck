@@ -13,7 +13,9 @@ const config = {
 export async function handler({ Records }) {
   for (const record of Records) {
     try {
-      await handleQueuedEvent(JSON.parse(record.body), config);
+      // When the webhook queued it, so we can measure how long an alert takes.
+      const receivedAt = Number(record.attributes?.SentTimestamp) || undefined;
+      await handleQueuedEvent(JSON.parse(record.body), config, receivedAt);
     } catch (err) {
       await retrySoon(record.receiptHandle, err.retryAfter).catch(() => {}); // then it's tried again later
       throw err;

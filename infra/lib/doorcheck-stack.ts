@@ -456,6 +456,26 @@ export class DoorCheckStack extends Stack {
         metricName: "LostRingLinks",
       })
       .metric({ statistic: "Sum", period: Duration.hours(1) });
+    // The worker and the visit timer both send alerts.
+    const badAlerts = new cloudwatch.MathExpression({
+      expression: "FILL(worker, 0) + FILL(timer, 0)",
+      usingMetrics: Object.fromEntries(
+        Object.entries({ worker, timer }).map(([sender, { logGroup }]) => [
+          sender,
+          logGroup
+            .addMetricFilter("BadAlerts", {
+              filterPattern: logs.FilterPattern.literal(
+                '{ $.webhook_to_family_alert_ms > 10000 || $.msg = "message not sent" }'
+              ),
+              metricNamespace: name,
+              metricName: `BadAlerts-${sender}`,
+            })
+            .metric({ statistic: "Sum" }),
+        ])
+      ),
+      period: Duration.hours(1),
+      label: "Alerts late or not sent",
+    });
     // Dead events stay queued for days, so watch for new ones, not how many there are.
     const newDeadEvents = new cloudwatch.MathExpression({
       expression: "DIFF(FILL(waiting, 0))",
@@ -483,6 +503,7 @@ export class DoorCheckStack extends Stack {
     // One is normal: Ring rejects the link of someone who removed DoorCheck.
     // Retries can count the same link three times.
     alarm("RingLinksLost", lostLinks, 7, "Ring rejected at least 3 links that worked a day ago.");
+    alarm("AlertsLateOrFailed", badAlerts, 3, "At least 3 alerts in an hour took over 10 seconds or failed to send.");
     alarm(
       "EventsGivenUp",
       newDeadEvents,

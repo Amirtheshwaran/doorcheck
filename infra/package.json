@@ -15,6 +15,7 @@
     "free-access": "node scripts/free-access.mjs",
     "deletions": "node scripts/deletions.mjs",
     "funnel": "node scripts/funnel.mjs",
+    "speed": "node scripts/speed.mjs",
     "deploy": "cdk deploy --require-approval never",
     "destroy": "cdk destroy --force"
   },
@@ -26,6 +27,7 @@
     "typescript": "^5.6.0"
   },
   "dependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "^3.670.0",
     "@aws-sdk/client-dynamodb": "^3.670.0",
     "@aws-sdk/client-ssm": "^3.670.0",
     "aws-cdk-lib": "^2.275.0",

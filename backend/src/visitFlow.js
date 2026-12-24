@@ -81,7 +81,7 @@ export function runDue(visit, household, now) {
 const classify = (ringAt, household, isTest) =>
   isTest ? { status: "unexpected", late: false, window: null } : classifyRing(ringAt, household);
 
-function newVisit({ household, deviceId, eventHash, ringAt, isTest, now }) {
+function newVisit({ household, deviceId, eventHash, ringAt, receivedAt, isTest, now }) {
   let visit = {
     ...startVisit({
       id: visitId(household.id, ringAt, eventHash),
@@ -93,6 +93,7 @@ function newVisit({ household, deviceId, eventHash, ringAt, isTest, now }) {
     ...(isTest && { isTest, testFrom: household.testRing.from }),
     schedule: alertSchedule(household.members, household),
     timerId: crypto.randomUUID(),
+    receivedAt,
     events: [eventHash],
     timeline: [],
   };
@@ -121,9 +122,9 @@ function readEvent(payload, now) {
 /**
  * A doorbell press: join the open visit or start a new one. Safe to repeat.
  * Without a plan (plan.js) it starts nothing, but a visit that's already open
- * goes on to its end.
+ * goes on to its end. `receivedAt` is when Ring told us about it.
  */
-export async function handlePress(householdId, payload, now = Date.now(), config = {}) {
+export async function handlePress(householdId, payload, now = Date.now(), config = {}, receivedAt = now) {
   const household = await getHousehold(householdId);
   if (!household) {
     log.info("press ignored, household not set up");
@@ -162,9 +163,10 @@ export async function handlePress(householdId, payload, now = Date.now(), config
       return;
     }
     visit = await createVisit(
-      claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, isTest, now }), ringAt, now)
+      claimPhoto(newVisit({ household, deviceId, eventHash, ringAt, receivedAt, isTest, now }), ringAt, now)
     );
     if (!visit) return; // the household was deleted a moment ago
+    if (isMeasured(visit, household)) log.info("visit started", { status: visit.status, arrivedLate: visit.arrivedLate });
     await finishTest(visit, household);
     await runVisit(visit, household, ringAt, now);
     if (!household.test) await countStep(householdId, isTest ? "testRing" : "visit");
@@ -172,6 +174,9 @@ export async function handlePress(householdId, payload, now = Date.now(), config
     await plan.finish();
   }
 }
+
+/** Test rings and the made-up family on staging would skew the numbers (infra/scripts/speed.mjs). */
+const isMeasured = (visit, household) => !visit.isTest && !household.test;
 
 /** Stop waiting for a test ring once it's here. The alert matters more, so a problem here can't stop it. */
 async function finishTest(visit, household) {
@@ -263,6 +268,7 @@ export async function tick({ timerId, retry = false }, now = Date.now()) {
   const id = await findVisitByTimer(timerId);
   const household = id && (await getHousehold(id.split("/")[0]));
   let visit = household && (await updateVisit(id, (v) => runDue(v, household, now)));
+  if (visit?.noAnswerSentAt === now && isMeasured(visit, household)) log.info("nobody answered");
   if (visit) visit = await deliver(visit, household, now);
   if (!visit || (retry ? !hasUnsent(visit, now) : visit.closedAt != null)) return { timerId, done: true };
   return { timerId, done: false, nextAt: wakeAt(visit, household, now), ...(retry && { retry }) };
@@ -293,7 +299,9 @@ export async function answerVisit({ visitId: id, memberId, value }, now = Date.n
     return next;
   });
   if (!visit) return null;
-  if (result.accepted) log.info("visit answered", { value, afterMs: now - visit.firstRingAt });
+  if (result.accepted && isMeasured(visit, household)) {
+    log.info("visit answered", { value, answer_time_ms: now - visit.firstRingAt });
+  }
   if (result.accepted) {
     // The answer is saved either way, so a problem here can't undo it.
     try {

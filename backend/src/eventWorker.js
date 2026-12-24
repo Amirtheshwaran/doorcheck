@@ -22,7 +22,7 @@ const log = createLogger("worker/events");
  *
  * Log the event type only, never Ring account or device IDs (AGENTS.md).
  */
-export async function handleQueuedEvent(payload, config) {
+export async function handleQueuedEvent(payload, config, receivedAt) {
   const type = payload.data.type;
   const requestId = payload.meta?.request_id;
   const accountId = payload.meta?.account_id;
@@ -58,7 +58,7 @@ export async function handleQueuedEvent(payload, config) {
   // Together, so one household never waits for another's.
   const results = await Promise.allSettled(
     customers.map(async ({ userId }) => {
-      if (type === "button_press") await handlePress(userId, payload, Date.now(), config);
+      if (type === "button_press") await handlePress(userId, payload, Date.now(), config, receivedAt);
       if (type === "motion_detected") await handleMotion(userId, payload);
       if (type.startsWith("subscription_")) await planChanged(userId, config);
       if (type === "device_removed") await doorbellRemoved(userId, payload.data.attributes?.source, config);

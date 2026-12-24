@@ -99,6 +99,12 @@ export async function deliver(visit, household, now = Date.now()) {
   return covered.size ? deliver(saved, household, now) : saved;
 }
 
+/** Later alerts wait on purpose, so only the first shows how fast we are. */
+const isFirstAlert = ({ key, to }, { receivedAt, schedule }) =>
+  Boolean(receivedAt) &&
+  (key === "FAMILY_ALERT" || key === "FAMILY_LATE") &&
+  schedule.some((s) => s.memberId === to && s.afterMs === 0);
+
 /** Send one entry by every channel it uses. Returns the ones that worked, or null if all failed. */
 async function send(entry, visit, household) {
   const member = household.members.find((m) => m.id === entry.to);
@@ -138,6 +144,7 @@ async function send(entry, visit, household) {
     key: entry.key,
     by: worked,
     ring_to_send_ms: Date.now() - visit.firstRingAt,
+    ...(isFirstAlert(entry, visit) && { webhook_to_family_alert_ms: Date.now() - visit.receivedAt }),
   });
   return worked.length || !failed ? worked : null;
 }

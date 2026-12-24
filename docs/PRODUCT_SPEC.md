@@ -243,7 +243,7 @@ WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible fo
 
 - `webhook_to_family_alert_ms`, `webhook_to_parent_message_ms`
 - `visits_total`, `visits_unexpected`, `decisions_ok`, `decisions_dont_open`, `no_answer_total`
-- `answer_time_ms` (median and p90)
+- `answer_time_ms` (median and p90), from the first ring
 - `setup_completed`, `alexa_setup_completed`, `first_test_ring`
 - Funnel: linked, setup done, first test ring, first visit, first answer, trial, paid, removed (follow Ring's Customer Lifecycle Analytics guide). Each home counts once per step, in the week it linked. Only totals outlive an account
 

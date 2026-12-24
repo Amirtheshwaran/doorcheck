@@ -2803,3 +2803,35 @@ test("an answer that reached everyone starts no retry, and a retry gives up when
   assert.equal(state.done, true);
   assert.ok(ticks <= 21, `${ticks} tries`);
 });
+
+test("alert and answer times are logged, but not for test rings, and with nothing personal", async () => {
+  const lines = [];
+  const spy = mock.method(console, "log", (line) => lines.push(line));
+  const logged = (msg) => lines.map((l) => JSON.parse(l)).filter((l) => l.msg === msg);
+  try {
+    await turnOn("maya", MAYA_PHONE);
+    await turnOn("leo", LEO_PHONE);
+    const now = Date.now();
+    await family({ quietHours: null });
+    await handlePress(HOME, event("button_press", "timed-1", now), now, {}, now - 3 * SECOND);
+    await runTimer(now + 61 * SECOND); // Leo's turn
+    const alerts = logged("message sent").filter((l) => l.key === "FAMILY_ALERT");
+    assert.equal(alerts.length, 2);
+    assert.ok(alerts[0].webhook_to_family_alert_ms >= 3 * SECOND && alerts[0].webhook_to_family_alert_ms < 8 * SECOND);
+    assert.equal(alerts[1].webhook_to_family_alert_ms, undefined); // it waits on purpose
+    await runTimer(now + 125 * SECOND);
+    assert.equal(logged("nobody answered").length, 1);
+    await answer(await latest(), "maya", "OK_TO_OPEN", now + 130 * SECOND);
+    assert.deepEqual(logged("visit answered").map((l) => l.answer_time_ms), [130 * SECOND]);
+    assert.equal(logged("visit started").length, 1);
+
+    await family({ quietHours: null, testRing: { from: now + 20 * MINUTE, until: now + 40 * MINUTE } });
+    await press(now + 21 * MINUTE, "timed-test");
+    assert.equal((await latest()).isTest, true);
+    await answer(await latest(), "maya", "OK_TO_OPEN", now + 21 * MINUTE + SECOND);
+    assert.deepEqual([logged("visit started").length, logged("visit answered").length], [1, 1]);
+    assert.doesNotMatch(lines.join("\n"), /Maya|Leo|Rose|maya|leo/);
+  } finally {
+    spy.mock.restore();
+  }
+});

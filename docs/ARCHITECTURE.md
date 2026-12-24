@@ -140,4 +140,4 @@ Events find their household through the linked Ring account, so no index on `dev
 - `DOORCHECK_STAGE` picks the stack: `DoorCheck-staging` or `DoorCheck-prod`, each with its own table, Lambda, logs, and URLs. Prod keeps its table and logs if the stack is deleted.
 - Each stage needs its own Ring endpoint settings (staging vs production in the Ring Developer Console) and its own Alexa skill stage.
 - CI (GitHub Actions) runs install, syntax check, unit tests, dashboard build, and infra type check on every push and PR. Deploying staging from CI with AWS OIDC is DC-002. Prod deploys stay manual.
-- CloudWatch alarms to add: DLQ depth above 0, webhook 5xx, p95 webhook-to-alert above 10s, push and email send failures, token refresh failures.
+- CloudWatch alarms: events given up on, failed renewals, lost Ring links, and alerts that took over 10s from the webhook or failed to send. To add: webhook 5xx.
