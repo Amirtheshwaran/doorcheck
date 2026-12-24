@@ -188,9 +188,9 @@ function pose(t, lines) {
   const down = ease(17.5, 18.7);
   const back = ease(19.9, 21);
   const zoom = mix(mix(mix(1.25, 1.62, part(14.6, 17.6)), 1.75, down), 1.3, back);
-  const y = mix(mix(mix(-150, -240, part(14.6, 17.6)), -345, down), -150, back);
+  const y = mix(mix(mix(-200, -300, part(14.6, 17.6)), -345, down), -150, back);
   $("p2").style.transform = `translateY(${y}px) rotateY(${mix(mix(9, 3, part(14.6, 17.6)), -5, ease(17.5, 21.9))}deg) scale(${zoom})`;
-  $("press").style.opacity = during(19, 20.1, 0.2);
+  $("press").style.opacity = during(19, 19.75, 0.2);
   $("press").style.transform = `scale(${mix(1.08, 1, ease(19, 19.35))})`;
   $("answered").style.opacity = ease(19.7, 20);
 

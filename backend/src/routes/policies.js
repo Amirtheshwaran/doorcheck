@@ -64,7 +64,7 @@ const privacy = (contact) => `
 <h2>What we collect</h2>
 <ul>
 <li><strong>From Ring, after you add DoorCheck:</strong> your Ring account's email address and ID, your devices' names, IDs, settings, and online status, the state and country they're in, your DoorCheck subscription status, and keys that let DoorCheck reach your Ring account. We never get your Ring password.</li>
-<li><strong>When someone rings:</strong> the time, motion during the visit, a photo from the doorbell if Ring has one, who was alerted, what your family answered, and which family members watched live video from an alert.</li>
+<li><strong>When someone rings:</strong> the time, motion during the visit, a photo from the doorbell if Ring has one, who was alerted, what your family answered, and which family members watched live video or tapped the call button from an alert.</li>
 <li><strong>From you:</strong> your relative's name, nickname, phone number, and time zone, the visits you're expecting, and the name and, if you enter it, email address of anyone you invite.</li>
 <li><strong>About each family member:</strong> first name, how to refer to them, email address, alert settings, and, for each browser with notifications on, the address its push service gives us.</li>
 <li><strong>If you join the waitlist:</strong> your email address and when you joined.</li>

@@ -1,6 +1,6 @@
 import express from "express";
 import { DECISIONS, isOver } from "../doorcheck/visits.js";
-import { visitHistory } from "../doorcheck/history.js";
+import { lastCall, visitHistory } from "../doorcheck/history.js";
 import { isAlone } from "../doorcheck/family.js";
 import { OWNER_ID, isPhone, parentName } from "../doorcheck/household.js";
 import { DECISION_LABELS } from "../doorcheck/messages.js";
@@ -22,6 +22,7 @@ import { sendRingError } from "./ringErrors.js";
 
 const log = createLogger("api/visit");
 
+const CALL_AGAIN_MS = 60 * 1000; // a second tap within a minute is the same call
 const STOP_GRACE_MS = 2 * 60 * 1000; // longer than any live session
 
 /**
@@ -30,6 +31,7 @@ const STOP_GRACE_MS = 2 * 60 * 1000; // longer than any live session
  *
  *   GET  /api/visit         - what the page shows
  *   POST /api/visit/answer  - { value: "OK_TO_OPEN" | "DONT_OPEN" }
+ *   POST /api/visit/call    - they tapped the button to call the parent
  *   POST /api/visit/stream   - live video: SDP offer in, SDP answer out
  *   DELETE /api/visit/stream - { session } stops it
  *
@@ -85,6 +87,22 @@ export function visitsRouter({ clientId, clientSecret }) {
     }
   });
 
+  // So the others know someone is already calling, and don't all call at once.
+  router.post("/api/visit/call", async (req, res) => {
+    const token = readToken(req);
+    if (!token) return res.status(401).json({ error: "link_expired" });
+    try {
+      const found = await load(token);
+      if (!found) return res.status(404).json({ error: "not_found" });
+      if (!isPhone(found.household.parent.phone)) return res.status(409).json({ error: "no_phone" });
+      await noteCall(token.visitId, token.memberId);
+      return res.json({ status: "noted" });
+    } catch (err) {
+      log.error("could not note a call", { error: err.name });
+      return res.status(500).json({ error: "not_noted" });
+    }
+  });
+
   router.post("/api/visit/stream", async (req, res) => {
     const token = readToken(req);
     if (!token) return res.status(401).json({ error: "link_expired" });
@@ -129,6 +147,17 @@ export function visitsRouter({ clientId, clientSecret }) {
   return router;
 }
 
+/** Leaves the visit alone once it's over, and when it's the same call again. */
+function noteCall(visitId, memberId) {
+  const now = Date.now();
+  const same = ({ key, by, at }) => key === "CALLED" && by === memberId && now - at < CALL_AGAIN_MS;
+  return updateVisit(visitId, (v) =>
+    isOver(v, now) || v.timeline.some(same)
+      ? v
+      : { ...v, timeline: [...v.timeline, { at: now, to: null, key: "CALLED", by: memberId }] }
+  );
+}
+
 /** Everyone in the family can see who watched. Once per person is enough. */
 async function noteWatching(visitId, memberId) {
   const isTheirs = ({ key, by }) => key === "WATCHED" && by === memberId;
@@ -146,6 +175,7 @@ async function noteWatching(visitId, memberId) {
 async function view(visit, household, memberId) {
   const { decision, photo } = visit;
   const status = photoStatus(visit, Date.now());
+  const call = lastCall(visit, household, memberId);
   return {
     parent: parentName(household),
     parentHears: household.hasEcho,
@@ -163,6 +193,7 @@ async function view(visit, household, memberId) {
       by: household.members.find((m) => m.id === decision.memberId)?.name ?? "Someone",
       byYou: decision.memberId === memberId,
     },
+    calling: call && { by: call.name, time: formatClockTime(call.at, household.timeZone) },
     suggestInvite: memberId === OWNER_ID && isAlone(household, Date.now()),
     history: visitHistory(visit, household).map(({ at, text }) => ({
       time: formatClockTime(at, household.timeZone),

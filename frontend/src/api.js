@@ -164,6 +164,11 @@ export async function answerVisit(token, value) {
   return res.json();
 }
 
+// Tell the family this person is calling the parent. `keepalive` lets it finish
+// while the phone app opens.
+export const noteCall = (token) =>
+  fetch("/api/visit/call", { method: "POST", headers: { "X-Visit-Token": token }, keepalive: true });
+
 // Notification setup, behind a family member's setup link.
 export const fetchNotificationSetup = (token, endpoint) =>
   notifications("GET", token, undefined, endpoint && { "X-Push-Endpoint": endpoint });

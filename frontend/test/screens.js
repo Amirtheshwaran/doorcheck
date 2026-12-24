@@ -378,6 +378,7 @@ export const screens = [
   { name: "visit, answered", path: "/#/visit?t=x", heading: "Someone's at Mom's door", ready: "text=OK to open", act: (page) => button(page, "OK to open").click() },
   { name: "visit, answer not sent", path: "/#/visit?t=x", heading: "Someone's at Mom's door", ready: "text=OK to open", api: { "POST /api/visit/answer": error(500, "failed") }, act: (page) => button(page, "Don't open").click() },
   { name: "visit, answered by an owner on their own", path: "/#/visit?t=x", ready: "text=Invite someone who can help", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, closed: true, suggestInvite: true } } },
+  { name: "visit, someone is calling", path: "/#/visit?t=x", ready: "text=Priya started calling Mom", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, calling: { by: "Priya", time: "2:15 PM" } } } },
   { name: "visit, test", path: "/#/visit?t=x", ready: "text=the test Priya started", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, testBy: "Priya" } } },
   { name: "visit, link expired", path: "/#/visit?t=x", heading: "Link expired", api: { "GET /api/visit": error(401, "expired") } },
   { name: "notifications", path: "/#/notify?t=x&back", ready: "text=Other alert settings", heading: /^(Hi Maya|Notifications)/ },

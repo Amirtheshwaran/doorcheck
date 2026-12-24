@@ -1,4 +1,4 @@
-import { fetchVisit, answerVisit } from "./api.js";
+import { fetchVisit, answerVisit, noteCall } from "./api.js";
 import { escapeHtml, isShown } from "./html.js";
 import { setUpLiveView } from "./liveView.js";
 
@@ -139,6 +139,9 @@ export function renderVisitPage(app, token) {
     }
   }
 
+  // The call goes ahead whether or not this is saved.
+  call.addEventListener("click", () => noteCall(token).catch(() => {}));
+
   answers.addEventListener("click", async (e) => {
     const value = e.target.dataset.answer;
     if (!value || answering) return;
@@ -169,6 +172,9 @@ export function renderVisitPage(app, token) {
   };
 }
 
+const calling = ({ calling: { by, time }, parent }) =>
+  `<strong>${escapeHtml(by)} started calling ${escapeHtml(parent)}</strong> at ${escapeHtml(time)}.`;
+
 function visitHtml(visit) {
   const parent = escapeHtml(visit.parent);
   const lines = [`<h2>Someone's at ${parent}'s door</h2>`];
@@ -189,7 +195,11 @@ function visitHtml(visit) {
   } else if (visit.testBy) {
     lines.push(`<p>If you don't know who it is, call ${parent} now. Otherwise, choose an answer to try it out.</p>`);
   } else if (!visit.parentHears && !visit.windowLabel) {
-    lines.push(`<p>${parent} hasn't been told to wait. Call them now.</p>`);
+    lines.push(
+      visit.calling
+        ? `<p class="answered">${calling(visit)} If you don't hear from ${escapeHtml(visit.calling.by)} soon, call too.</p>`
+        : `<p>${parent} hasn't been told to wait. Call them now.</p>`
+    );
   }
   return lines.join("");
 }

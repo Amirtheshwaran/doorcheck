@@ -1,6 +1,6 @@
 # DoorCheck product spec (v1)
 
-v1 scope is locked for certification submission on Feb 1, 2027. Any change needs an entry in `DECISIONS.md`.
+v1 is submitted for certification by February 15, 2027. Any change to what it does needs an entry in `DECISIONS.md`.
 
 ## 1. The job
 
@@ -38,6 +38,7 @@ A visit is one stretch of doorbell activity. The rules below are implemented in 
 - On `button_press`: if an open visit exists for that doorbell and its first ring was under 3 minutes ago, add a ring to it. Otherwise create a new visit. A ring after someone has answered is always a new visit, because it may be someone else.
 - An unexpected ring never joins a snoozed or expected visit. It starts its own visit, so the family is alerted. This happens when alerts come back on, or a visitor window ends, between two rings.
 - When a family member watches live video, the visit's timeline says who, once per person. The owner also sees it in Past visits.
+- When a family member taps Call {Parent}, the others see it on their visit page, with the time: "{Member} started calling {Parent} at {time}. If you don't hear from {Member} soon, call too." It isn't an answer, and alerts go on, because we can't tell if anyone picked up.
 - Motion events are stored on the visit timeline if one is open, but never start a visit in v1.
 - A press that reaches us more than 2 minutes after it happened starts no alerts or announcements. It's saved in the visit log as arriving late (Ring retries deliveries for over an hour, and "Someone's at the door" would be wrong by then).
 

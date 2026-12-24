@@ -41,6 +41,8 @@ export function visitHistory(visit, household) {
       events.push({ at, text: "Motion at the door" });
     } else if (key === "WATCHED") {
       events.push({ at, text: `${nameOf(by) ?? "Someone"} watched live video` });
+    } else if (key === "CALLED") {
+      events.push({ at, text: `${nameOf(by) ?? "Someone"} started a call to ${parent}` });
     } else if (to === "parent") {
       // The pretend Echo on staging speaks every message.
       if (sent || household.test) events.push({ at: sent?.at ?? at, text: parentHeard[key] });
@@ -57,6 +59,15 @@ export function visitHistory(visit, household) {
   return events
     .sort((a, b) => a.at - b.at)
     .filter(({ text }, i, all) => text !== "Motion at the door" || all[i - 1]?.text !== text);
+}
+
+/**
+ * The last time someone else in the family started calling the parent: { at, name }, or null.
+ * We only know they tapped the button, not that anyone picked up.
+ */
+export function lastCall(visit, { members }, memberId) {
+  const call = visit.timeline.findLast(({ key, by }) => key === "CALLED" && by !== memberId);
+  return call ? { at: call.at, name: members.find((m) => m.id === call.by)?.name ?? "Someone" } : null;
 }
 
 /** The names of the members who watched live video during a visit. */

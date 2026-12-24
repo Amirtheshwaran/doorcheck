@@ -1094,6 +1094,31 @@ test("everyone in the family can see who watched live video", async () => {
   assert.equal(page.history.filter(({ text }) => text === "Maya watched live video").length, 1);
 });
 
+test("the others see who is already calling the parent", async () => {
+  const calls = (visit, member = "maya") => call("/api/visit/call", { body: {}, token: token(visit, member) });
+  const page = async (visit, member) => (await call("/api/visit", { token: token(visit, member) })).json();
+  await press(Date.now());
+  const visit = await latest();
+  assert.equal((await calls(visit)).status, 409); // there's no number to call
+  await family({ parent: { name: "Rose", phone: "+12025550143" } });
+  assert.equal((await page(visit, "leo")).calling, null);
+
+  assert.equal((await calls(visit)).status, 200);
+  await calls(visit); // tapped twice
+  const leo = await page(visit, "leo");
+  assert.equal(leo.calling.by, "Maya");
+  assert.equal(leo.history.filter(({ text }) => /^Maya started a call to /.test(text)).length, 1);
+  assert.equal((await page(visit, "maya")).calling, null); // they know
+  assert.equal((await latest()).decision ?? null, null); // calling isn't an answer
+
+  assert.equal((await call("/api/visit/call", { body: {}, token: "x" })).status, 401);
+  await press(Date.now() - 16 * MINUTE, "old");
+  const old = [...items.values()].find((i) => i.firstRingAt < visit.firstRingAt);
+  await calls(old); // it's over
+  const after = [...items.values()].find((i) => i.firstRingAt === old.firstRingAt);
+  assert.doesNotMatch(JSON.stringify(after.timeline), /CALLED/);
+});
+
 test("a busy Ring is asked again before giving up", async () => {
   await press(Date.now());
   const visit = await latest();
