@@ -1,4 +1,4 @@
-import { fetchNotificationSetup, turnOffNotifications, turnOnNotifications } from "./api.js";
+import { fetchNotificationSetup, turnOffNotifications, turnOffOtherNotifications, turnOnNotifications } from "./api.js";
 import { renderAlertSettings } from "./alertSettings.js";
 import { escapeHtml, isShown } from "./html.js";
 
@@ -22,6 +22,10 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
       <div id="setupButtons" class="answers" hidden>
         <button type="button" id="turnOn">Turn on notifications</button>
         <button type="button" id="turnOff" class="ghost" hidden>Turn off</button>
+      </div>
+      <div id="others" hidden>
+        <p></p>
+        <button type="button" id="turnOffOthers" class="ghost">Turn off everywhere else</button>
       </div>
       <p id="setupStatus" role="status"></p>
       ${back ? `<a class="button ghost" href="#/">Back to Home</a>` : ""}
@@ -57,6 +61,12 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
     }
     if (stopped) return;
     renderAlertSettings($("settings"), token, info.settings, showLeft);
+    if (info.others) {
+      $("others").querySelector("p").textContent =
+        `You have notifications on in ${info.others === 1 ? "1 other browser" : `${info.others} other browsers`}. ` +
+        "If you've lost a phone or don't use one anymore, turn them off there.";
+      $("others").hidden = false;
+    }
 
     if (supported) {
       const working = Notification.permission === "granted" && usesKey(subscription, info.publicKey);
@@ -75,14 +85,14 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
 
   function showLeft() {
     if (stopped) return;
-    $("settings").hidden = $("setupButtons").hidden = true;
+    $("settings").hidden = $("setupButtons").hidden = $("others").hidden = true;
     $("setupStatus").textContent = $("setupError").textContent = "";
     show("You've left", "DoorCheck deleted your details, and you won't get alerts anymore. You can close this page.");
     $("setup").focus();
   }
 
   function showProblem(err, subscription) {
-    $("setupButtons").hidden = true;
+    $("setupButtons").hidden = $("others").hidden = true;
     if (err.status === 401) {
       show("Link expired", "Ask for a new setup link. If notifications are already on here, they'll keep working.");
       if (!subscription) return;
@@ -124,18 +134,19 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
 
   async function run(action, problem) {
     const from = document.activeElement;
-    for (const button of $("setupButtons").children) button.disabled = true;
+    const buttons = app.querySelectorAll(".visit button");
+    for (const button of buttons) button.disabled = true;
     $("setupStatus").textContent = $("setupError").textContent = "";
     try {
       await action();
     } catch (err) {
-      const subscription = await registration.pushManager.getSubscription().catch(() => null);
+      const subscription = await registration?.pushManager.getSubscription().catch(() => null);
       if (stopped) return;
       if (err.status === 401 || err.status === 404) showProblem(err, subscription);
       else $("setupError").textContent = problem;
     }
     if (stopped) return;
-    for (const button of $("setupButtons").children) button.disabled = false;
+    for (const button of buttons) button.disabled = false;
     // Disabling a button drops the focus. Put it back, or on the message if the button is gone.
     if (document.activeElement === document.body) (isShown(from) ? from : $("setup")).focus();
   }
@@ -175,6 +186,17 @@ export function renderNotifyPage(app, token, { back = false, moved = false } = {
     if (!stopped) showState(false);
   }
 
+  async function turnOffOthers() {
+    const subscription = await registration?.pushManager.getSubscription();
+    await turnOffOtherNotifications(token, subscription?.endpoint);
+    if (stopped) return;
+    $("others").hidden = true;
+    $("setupStatus").textContent = "Notifications are off everywhere else.";
+  }
+
+  $("turnOffOthers").addEventListener("click", () =>
+    run(turnOffOthers, "We couldn't turn off the others. Try again.")
+  );
   $("turnOn").addEventListener("click", () =>
     run(turnOn, isOn ? "We couldn't send a test. Try again." : "We couldn't turn on notifications. Try again.")
   );

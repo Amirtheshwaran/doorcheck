@@ -1283,6 +1283,25 @@ test("two people can share a browser, and each turns off only their own", async 
   assert.deepEqual([await isOn("maya"), await isOn("leo")], [true, false]);
 });
 
+test("notifications can be turned off everywhere else, such as on a lost phone", async () => {
+  const t = memberToken("leo");
+  const endpoints = [LEO_PHONE, `${LEO_PHONE}-lost`, `${LEO_PHONE}-old`];
+  for (const endpoint of endpoints) await setUp("POST", { token: t, body: { subscription: { endpoint, keys: KEYS } } });
+  await setUp("POST", { token: memberToken("maya"), body: { subscription: { endpoint: MAYA_PHONE, keys: KEYS } } });
+  const seen = async (endpoint) => {
+    const { on, others } = await (await setUp("GET", { token: t, endpoint })).json();
+    return [on, others];
+  };
+  assert.deepEqual([await seen(LEO_PHONE), await seen(undefined)], [[true, 2], [false, 3]]);
+
+  assert.equal((await setUp("DELETE", { token: t, body: { others: true, endpoint: 42 } })).status, 400);
+  assert.equal((await setUp("DELETE", { token: t, body: { others: true, endpoint: LEO_PHONE } })).status, 200);
+  assert.deepEqual(await seen(LEO_PHONE), [true, 0]);
+  assert.equal((await setUp("DELETE", { token: t, body: { others: true } })).status, 200);
+  assert.deepEqual(await seen(LEO_PHONE), [false, 0]);
+  assert.equal((await listPushSubscriptions(HOME, "maya")).length, 1);
+});
+
 test("notification setup refuses bad links and addresses that aren't push services", async () => {
   await press(Date.now());
   const visitToken = token(await latest(), "maya");

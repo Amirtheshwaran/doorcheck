@@ -382,6 +382,7 @@ export const screens = [
   { name: "visit, link expired", path: "/#/visit?t=x", heading: "Link expired", api: { "GET /api/visit": error(401, "expired") } },
   { name: "notifications", path: "/#/notify?t=x&back", ready: "text=Other alert settings", heading: /^(Hi Maya|Notifications)/ },
   { name: "notifications, no plan", path: "/#/notify?t=x", ready: "text=there's no active plan", heading: /^(Hi Maya|Notifications)/, api: { "GET /api/notifications": { member: "Maya", parent: "Mom", publicKey: "key", on: false, settings, noPlan: true } } },
+  { name: "notifications, on elsewhere", path: "/#/notify?t=x", ready: "text=in 2 other browsers", heading: /^(Hi Maya|Notifications)/, api: { "GET /api/notifications": { member: "Maya", parent: "Mom", publicKey: "key", on: false, others: 2, settings } } },
   { name: "notifications, leaving", path: "/#/notify?t=x", ready: "text=Other alert settings", heading: "Leave this family?", act: (page) => button(page, "Leave this family").click() },
   { name: "notifications, link expired", path: "/#/notify?t=x", heading: "Link expired", api: { "GET /api/notifications": error(401, "expired") } },
   { name: "join", path: "/#/join?t=x", heading: "Help look out for Mom" },

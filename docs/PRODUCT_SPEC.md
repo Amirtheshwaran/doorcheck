@@ -26,7 +26,7 @@ DoorCheck is a second check before the door opens. It is not a security system, 
 - US Ring account with a Ring Video Doorbell (`capabilities.button_press.supported: true`) covered by a Ring Protect plan.
 - End-to-end encryption off on that doorbell (E2EE devices are invisible to the API). Setup detects this and explains it.
 - DoorCheck doesn't talk to the parent in v1. The family gets the alert and calls them; setup and the listing say so plainly.
-- Each family member turns on notifications. On iPhone that means iOS 16.4 or later with DoorCheck added to the Home Screen.
+- Each family member turns on notifications. On iPhone that means iOS 16.4 or later with DoorCheck added to the Home Screen. They can turn them off on their other devices, such as a lost phone.
 - Optional: the parent's phone number, for the Call {Parent} button.
 
 ## 4. Visit flow

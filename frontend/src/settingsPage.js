@@ -208,7 +208,7 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
     page(
       "Sign out on all devices?",
       `<p>You'll be signed out of DoorCheck in every browser, including this one. To sign back in, you'll need a code from your email.</p>
-       <p>Alerts don't stop. Phones and browsers with notifications on keep getting them, and links we've already sent work until they expire.</p>
+       <p>Alerts don't stop. Phones and browsers with notifications on keep getting them. To turn those off, go to Your alerts and emails in Settings. Links we've already sent work until they expire.</p>
        ${NEWS}
        <button type="button" id="confirm">Sign out on all devices</button>
        <button type="button" id="back" class="ghost">Cancel</button>`

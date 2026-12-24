@@ -834,6 +834,20 @@ test("the owner can remove a family member, and the focus stays on the page", ()
     assert.equal(await focused(page), "Family");
   }));
 
+test("notifications can be turned off everywhere else", () =>
+  open(screen("notifications, on elsewhere"), PHONE, async (page) => {
+    let sent;
+    await page.route("**/api/notifications", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { status: "off" } });
+    });
+    await page.getByRole("button", { name: "Turn off everywhere else" }).click();
+    await page.getByText("Notifications are off everywhere else.").waitFor();
+    assert.equal(sent.others, true);
+    assert.equal(await page.locator("#others").isVisible(), false);
+    assert.equal(await focused(page), "setup");
+  }));
+
 test("a family member can leave from their own link, but the owner can't", async () => {
   await open(screen("notifications, leaving"), PHONE, async (page) => {
     assert.equal(await focused(page), "stay");

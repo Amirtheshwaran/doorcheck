@@ -4,8 +4,9 @@ import { readMemberToken, visitLinkKey } from "../doorcheck/visitLinks.js";
 import { cleanSubscription, sendPush, vapidPublicKey } from "../push.js";
 import {
   deletePushSubscription,
+  deletePushSubscriptions,
   getHousehold,
-  hasPushSubscription,
+  listPushSubscriptions,
   putPushSubscription,
 } from "../visitStore.js";
 import { createLogger } from "../logger.js";
@@ -18,10 +19,13 @@ const log = createLogger("api/notifications");
  * token from a family member's setup link says who they are.
  *
  *   GET    /api/notifications       - who this link is for, the key browsers need, and whether
- *                                     the browser in X-Push-Endpoint is on for this member.
+ *                                     the browser in X-Push-Endpoint is on for this member,
+ *                                     and how many others are.
  *                                     Their other settings are changed in routes/family.js
  *   POST   /api/notifications       - { subscription } turns this browser on and sends a test
- *   DELETE /api/notifications       - { endpoint } turns this browser off
+ *   DELETE /api/notifications       - { endpoint } turns this browser off.
+ *                                     { others: true, endpoint } turns off all the others,
+ *                                     such as a lost phone
  */
 export function notificationsRouter() {
   const router = express.Router();
@@ -42,13 +46,16 @@ export function notificationsRouter() {
   router.get("/api/notifications", async (req, res) => {
     const endpoint = req.get("X-Push-Endpoint");
     try {
+      const browsers = await listPushSubscriptions(req.household.id, req.member.id);
+      const others = browsers.filter((b) => b.endpoint !== endpoint).length;
       return res.json({
         member: req.member.name,
         parent: parentName(req.household),
         publicKey: vapidPublicKey(),
         settings: memberSettings(req.member),
         noPlan: req.household.toldPaused === true,
-        on: Boolean(endpoint) && (await hasPushSubscription(req.household.id, req.member.id, endpoint)),
+        on: others < browsers.length,
+        others,
       });
     } catch (err) {
       return fail(res, "could not check notifications", err);
@@ -84,9 +91,17 @@ export function notificationsRouter() {
   });
 
   router.delete("/api/notifications", async (req, res) => {
-    if (typeof req.body?.endpoint !== "string") return res.status(400).json({ error: "invalid_subscription" });
+    const { endpoint, others } = req.body ?? {};
+    if (typeof endpoint !== "string" && !(others === true && endpoint === undefined)) {
+      return res.status(400).json({ error: "invalid_subscription" });
+    }
     try {
-      await deletePushSubscription(req.household.id, req.member.id, req.body.endpoint);
+      if (others === true) {
+        await deletePushSubscriptions(req.household.id, req.member.id, { keep: endpoint });
+        log.info("notifications turned off on other browsers");
+        return res.json({ status: "off" });
+      }
+      await deletePushSubscription(req.household.id, req.member.id, endpoint);
       return res.json({ status: "off" });
     } catch (err) {
       return fail(res, "could not turn off notifications", err);

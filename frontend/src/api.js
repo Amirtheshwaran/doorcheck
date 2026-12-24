@@ -169,6 +169,9 @@ export const fetchNotificationSetup = (token, endpoint) =>
   notifications("GET", token, undefined, endpoint && { "X-Push-Endpoint": endpoint });
 export const turnOnNotifications = (token, subscription) => notifications("POST", token, { subscription });
 export const turnOffNotifications = (token, endpoint) => notifications("DELETE", token, { endpoint });
+/** Turn off all of this person's browsers except the one at `endpoint`, if there is one. */
+export const turnOffOtherNotifications = (token, endpoint) =>
+  notifications("DELETE", token, { others: true, endpoint });
 
 async function notifications(method, token, body, headers) {
   const res = await fetch("/api/notifications", {

@@ -371,22 +371,15 @@ export async function listPushSubscriptions(householdId, memberId) {
   return (res.Items || []).map(withoutKeys);
 }
 
-export async function hasPushSubscription(householdId, memberId, endpoint) {
-  const res = await docClient.send(
-    new GetCommand({ TableName: TABLE, Key: pushKey(householdId, memberId, endpoint), ConsistentRead: true })
-  );
-  return Boolean(res.Item);
-}
-
 export async function deletePushSubscription(householdId, memberId, endpoint) {
   await docClient.send(
     new DeleteCommand({ TableName: TABLE, Key: pushKey(householdId, memberId, endpoint) })
   );
 }
 
-/** Forget every browser where this member turned notifications on. */
-export async function deletePushSubscriptions(householdId, memberId) {
-  const subscriptions = await listPushSubscriptions(householdId, memberId);
+/** Forget every browser where this member turned notifications on, except the one at `keep`. */
+export async function deletePushSubscriptions(householdId, memberId, { keep } = {}) {
+  const subscriptions = (await listPushSubscriptions(householdId, memberId)).filter((s) => s.endpoint !== keep);
   await Promise.all(subscriptions.map((s) => deletePushSubscription(householdId, memberId, s.endpoint)));
 }
 
