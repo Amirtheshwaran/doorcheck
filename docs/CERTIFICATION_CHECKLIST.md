@@ -56,7 +56,7 @@ Last run: 2026-12-23, on staging. Ring's preflight checklist 2.16.2 (on the cert
 - [x] PASS: Skippable first-visit tutorial with progress
   - `frontend/test/screens.js` (introduction).
 - [x] PASS: Devices shown by Ring name with online/offline; offline dimmed
-  - `frontend/src/main.js`. A device Ring gives no status for says "Status unknown".
+  - `frontend/src/devices.js`. A device Ring gives no status for says "Status unknown".
 - [x] PASS: Settings we can't change point to the Ring app
   - `frontend/src/homePage.js`, `/support`.
 - [ ] OPEN: No tokens, device IDs, account IDs, or subscription IDs anywhere in the UI

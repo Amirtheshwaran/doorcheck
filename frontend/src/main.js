@@ -1,14 +1,18 @@
 // Copyright (c) 2026 Amazon
 // SPDX-License-Identifier: MIT-0
 
-import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, fetchHome, openStream, closeStream } from "./api.js";
-import { CANT_PLAY, startStream } from "./webrtc.js";
+import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, fetchHome } from "./api.js";
+import { dotClass, onlineLabel, orderDevices } from "./devices.js";
+import { MENU, renderDeviceList, stopMenu, wireMenu } from "./homeMenu.js";
+import { planHtml } from "./planText.js";
+import { closeTutorial, maybeShowTutorial } from "./tutorial.js";
+import { addTile, stopAllStreams } from "./videoTile.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
 import { renderSetupPage } from "./setupPage.js";
 import { renderFamilyPage } from "./familyPage.js";
 import { renderDoorCardPage } from "./doorCardPage.js";
-import { TUTORIAL_SEEN_KEY, forgetEverything, remember, remembered, setUpHome } from "./homePage.js";
+import { forgetEverything, setUpHome } from "./homePage.js";
 import { forgetChoices } from "./alertChoices.js";
 import { renderPastVisitsPage } from "./pastVisitsPage.js";
 import { renderSettingsPage } from "./settingsPage.js";
@@ -23,7 +27,6 @@ import { renderEchoTestPage } from "./echoTestPage.js";
 // #/join (invitations), #/confirm-email, #/stop-summary, #/notify (notification setup links),
 // #/test/echo (staging only).
 const app = document.getElementById("app");
-const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
 let latestRender = 0;
 let justLinked = null; // the devices Ring shared, when they come from the linking confirmation
@@ -423,10 +426,6 @@ function linkErrorMessage(err) {
   }
 }
 
-/** Ring doesn't always say if a device is online. */
-const onlineLabel = ({ online }) => (online === true ? "Online" : online === false ? "Offline" : "Status unknown");
-const dotClass = ({ online }) => `dot ${online === true ? "on" : "off"}`;
-
 // In case Ring doesn't list the devices of an account that was just linked right away.
 const DEVICE_TRIES = 8;
 const DEVICE_WAIT_MS = 1500;
@@ -526,42 +525,12 @@ function relinkedText({ doorbells, pausedUntil, timeZone, reachable }, devices, 
   return `${saved} Alerts work again from the next ring.`;
 }
 
-// Order devices so Elite 360 (multi-lens) cameras are listed first, keeping
-// each camera's lenses grouped together, with single-lens devices after. Uses
-// a stable sort so the API's original ordering is preserved within each group.
-function orderDevices(devices) {
-  return [...devices].sort(
-    (a, b) => (b.isMultiCamera ? 1 : 0) - (a.isMultiCamera ? 1 : 0)
-  );
-}
-
 // The Home page: today at the door, and live video from the shared cameras.
 async function renderGrid() {
   app.innerHTML = `
     <header class="topbar">
       <h1>DoorCheck</h1>
-      <div class="menu" id="menu">
-        <button id="menuBtn" class="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="menuPanel">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
-        </button>
-        <div id="menuPanel" class="menu-panel" hidden>
-          <button id="household" class="menu-item">Household details</button>
-          <button id="visitorsMenu" class="menu-item">Visitors and pausing</button>
-          <button id="pastVisitsMenu" class="menu-item">Past visits</button>
-          <button id="familyMenu" class="menu-item">Family</button>
-          <button id="doorCardMenu" class="menu-item">Door card</button>
-          <button id="testRingMenu" class="menu-item">Test ring</button>
-          <button id="showTutorial" class="menu-item">How this works</button>
-          <div class="menu-sep"></div>
-          <div class="menu-head" id="subHead">Subscription</div>
-          <div id="subStatus" class="sub-status" role="group" aria-labelledby="subHead">Loading…</div>
-          <div class="menu-sep"></div>
-          <div class="menu-head" id="devicesHead">Connected devices</div>
-          <ul id="deviceList" class="device-list" aria-labelledby="devicesHead"></ul>
-          <div class="menu-sep"></div>
-          <button id="settingsMenu" class="menu-item">Settings</button>
-        </div>
-      </div>
+      ${MENU}
     </header>
     <main>
       <h2 tabindex="-1">Home</h2>
@@ -712,8 +681,10 @@ async function renderGrid() {
       ? device.components.map((lens) => [`${device.name} · ${lens.name}`, lens.componentId])
       : [[device.name, undefined]];
   const views = devices.flatMap((device) => lensesOf(device).map(([label, componentId]) => ({ id: device.id, label, componentId })));
+  const drawnFor = latestRender;
+  const isCurrent = () => drawnFor === latestRender;
   views.forEach(({ id, label, componentId }) => {
-    wall.push(addTile(grid, devices.find((d) => d.id === id), label, componentId, nameToggle));
+    wall.push(addTile(grid, devices.find((d) => d.id === id), label, componentId, { onChange: nameToggle, isCurrent }));
   });
   nameToggle();
 
@@ -739,521 +710,8 @@ async function renderGrid() {
   };
 }
 
-const CHECK_HEALTH = "In the Ring app, select this camera and check Device Health for power and Wi-Fi.";
-
 // Starting many cameras at the exact same instant can trip Ring's rate limit.
 const STAGGER_MS = 120;
-const START_LIMIT_MS = 15 * 1000;
-
-// Tell screen readers about a camera. Cameras often drop together, so news that
-// comes at the same time is read out as one message.
-const news = new Map();
-let newsTimer;
-function announce(label, text) {
-  news.set(label, `${label}: ${text}`);
-  clearTimeout(newsTimer);
-  newsTimer = setTimeout(() => {
-    const el = document.getElementById("tileNews");
-    if (el) el.textContent = `${[...news.values()].join(". ")}.`;
-    news.clear();
-  }, 400);
-}
-
-// Create a single video tile, with its video off. `componentId` selects a
-// lens for Elite 360 cameras (undefined for single-lens).
-//
-// Each tile makes its state unmistakable:
-//   • LIVE      - red pulsing badge, full-brightness video
-//   • STILL     - the last frame frozen as an image after the live feed drops,
-//                 dimmed, with a "Signal lost" overlay + Reconnect button
-//   • CONNECTING - spinner while (re)establishing the session
-//   • OFFLINE   - camera reported offline by Ring; only tried if someone asks,
-//                 because Ring's status can be out of date
-//   • STOPPED   - not started yet, or stopped with "Stop all video"
-// Calls onChange when its state changes. Returns { start, stop, isRunning, isOffline, setOnline }.
-function addTile(grid, device, label, componentId, onChange) {
-  const key = componentId !== undefined && componentId !== null
-    ? `${device.id}__${componentId}`
-    : device.id;
-
-  const tile = document.createElement("div");
-  tile.className = "tile";
-  tile.tabIndex = -1; // the menu's device list moves the focus here
-  tile.dataset.key = key;
-  tile.innerHTML = `
-    <img class="still" alt="" hidden />
-    <span class="live-badge" hidden><span class="live-dot"></span>LIVE</span>
-    <span class="still-badge" hidden>STILL</span>
-    <button type="button" class="fs-btn" title="Fullscreen" aria-label="View ${escapeHtml(label)} fullscreen"><span aria-hidden="true">⛶</span></button>
-    <div class="tile-bar">
-      <span class="name">${escapeHtml(label)}</span>
-      <span class="device-status">
-        <span class="${dotClass(device)}"></span>
-        <span class="device-state">${onlineLabel(device)}</span>
-      </span>
-    </div>
-    <div class="tile-overlay" hidden>
-      <div class="overlay-inner">
-        <svg class="overlay-icon" aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        <span class="overlay-text">Signal lost</span>
-        <button type="button" class="reconnect-btn" aria-label="Reconnect ${escapeHtml(label)}">Reconnect</button>
-      </div>
-    </div>
-    <div class="tile-msg"></div>`;
-  tile.setAttribute("role", "group");
-  tile.setAttribute("aria-label", `${label} - ${onlineLabel(device).toLowerCase()}`);
-  grid.appendChild(tile);
-
-  // Added to the page when the video is first started. It has no sound: it's
-  // always muted.
-  const video = document.createElement("video");
-  video.autoplay = video.muted = video.playsInline = true;
-  const still = tile.querySelector(".still");
-  const msg = tile.querySelector(".tile-msg");
-  const liveBadge = tile.querySelector(".live-badge");
-  const stillBadge = tile.querySelector(".still-badge");
-  const overlay = tile.querySelector(".tile-overlay");
-
-  // `text` overrides the default message for a state (used for the
-  // rate-limit countdown).
-  const overlayText = tile.querySelector(".overlay-text");
-  const reconnect = tile.querySelector(".reconnect-btn");
-
-  let online = device.online; // what Ring says, which can be out of date
-  let asked = false; // someone chose the button on this camera
-  const setState = (state, text) => {
-    tile.dataset.state = state;
-    liveBadge.hidden = state !== "live";
-    stillBadge.hidden = state !== "still" && !(state === "stopped" && !still.hidden);
-    // The Reconnect overlay covers both a dropped feed and a feed that
-    // couldn't start, each with its own guidance.
-    overlay.hidden = !["still", "unavailable", "stopped", "offline"].includes(state);
-    const action = { stopped: "Start", offline: "Try live video" }[state] ?? "Reconnect";
-    reconnect.textContent = action;
-    reconnect.setAttribute("aria-label", state === "offline" ? `${action} from ${label}` : `${action} ${label}`);
-    // What's wrong → why it matters → where to fix it (Ring UX guide pattern).
-    overlayText.textContent =
-      state === "unavailable"
-        ? text ?? "Live view isn't available right now, so this camera can't show video on the wall. " +
-          "In the Ring app, select this camera and check Device Health for battery and Wi-Fi. " +
-          "Live view can also be turned off for the current Mode, or in Device Settings → Privacy Settings. " +
-          "Then select Reconnect."
-        : state === "offline"
-          ? "Ring says this camera is offline, so live video probably won't start. " + CHECK_HEALTH
-          : state === "stopped" ? "Video is off" : "Signal lost";
-    if (state === "still") announce(label, "signal lost");
-    if (state === "unavailable") announce(label, "live view isn't available");
-    if (["unavailable", "offline"].includes(state)) still.hidden = true; // or it would cover the message
-    // They asked for this one, so say how it goes. The first load stays quiet.
-    if (asked && state === "connecting") announce(label, text ?? "connecting");
-    if (asked && state === "live") announce(label, "live");
-    if (state !== "connecting") asked = false;
-    msg.textContent = state === "connecting" ? text ?? "Connecting…" : "";
-    if (state === "live") {
-      still.hidden = true;
-      video.style.visibility = "visible";
-    }
-    onChange();
-  };
-
-  // Freeze the current frame so a dropped tile shows the last image, not black.
-  const freezeFrame = () => {
-    try {
-      if (video.videoWidth) {
-        const canvas = document.createElement("canvas");
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        canvas.getContext("2d").drawImage(video, 0, 0);
-        still.src = canvas.toDataURL("image/jpeg", 0.8);
-        still.hidden = false;
-        video.style.visibility = "hidden";
-      }
-    } catch (_) {
-      /* keep whatever is showing */
-    }
-  };
-
-  tile.querySelector(".fs-btn").addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleFullscreen(tile);
-  });
-
-  // Rate-limit backoff (Ring's error-handling guide): wait Retry-After seconds
-  // if Ring sent it; otherwise 1s, doubling each time, capped at 60s. Give up
-  // after a few tries and show the "unavailable" overlay with Reconnect.
-  const MAX_RATE_LIMIT_RETRIES = 5;
-  let rateLimitRetries = 0;
-
-  let attempt = 0; // goes up when a newer start or a stop replaces this one
-  const drawnFor = latestRender;
-  let startLimit;
-
-  // `reason` is an error, or the stream when no video arrived.
-  const giveUp = (reason) => {
-    attempt += 1; // a connection that's still being made closes itself
-    clearTimeout(startLimit);
-    active.get(key)?.stop().catch(() => {});
-    active.delete(key);
-    let text;
-    if (reason?.status === 402) text = "There's no live video while DoorCheck is paused. Once your plan is active, select Reconnect.";
-    else if (reason?.status === 429) text = "Ring is busy. Wait a moment, then select Reconnect.";
-    else if (reason?.cantPlay) text = CANT_PLAY;
-    // Ring isn't consistent about the error it gives for these.
-    else if (online === false && [undefined, 502, 503].includes(reason?.status)) {
-      text = `Live video didn't start. Ring says this camera is offline. ${CHECK_HEALTH} Then select Reconnect.`;
-    }
-    setState("unavailable", text);
-  };
-
-  const connect = async () => {
-    const run = ++attempt;
-    // The customer may have moved on. The tile stays a moment while the next page loads.
-    const isWanted = () => tile.isConnected && drawnFor === latestRender && run === attempt;
-    if (!isWanted()) return;
-    if (!video.isConnected) tile.prepend(video);
-    setState("connecting");
-    // A camera can accept the connection and never send a picture.
-    let stream;
-    clearTimeout(startLimit);
-    startLimit = setTimeout(async () => {
-      const isStarting = () => isWanted() && tile.dataset.state === "connecting";
-      // The browser can hold back a video in a background tab, though pictures arrive.
-      const pictures = isStarting() && (await stream?.framesDecoded().catch(() => 0));
-      if (isStarting()) pictures ? setState("live") : giveUp(stream);
-    }, START_LIMIT_MS);
-    // Tear down any previous handle for this tile first.
-    const prev = active.get(key);
-    if (prev) { active.delete(key); await prev.stop().catch(() => {}); }
-    if (!isWanted()) return;
-    video.addEventListener("playing", () => {
-      if (isWanted() && tile.dataset.state === "connecting") setState("live");
-    }, { once: true });
-    try {
-      const starting = startStream(video, {
-        audio: true,
-        open: (offer) => openStream(device.id, offer, componentId),
-        close: closeStream,
-        isWanted,
-        onState: (s) => {
-          if (!isWanted()) return;
-          const { state } = tile.dataset;
-          if (s === "live" && state === "still") {
-            setState("live"); // it came back by itself
-          } else if (s === "disconnected" && state === "live") {
-            freezeFrame();
-            setState("still");
-          } else if (s === "disconnected" && state === "connecting") giveUp(stream);
-        },
-      });
-      // Autoplay alone waits until the tile is scrolled into view.
-      video.play().catch(() => {});
-      stream = await starting;
-      if (!isWanted()) {
-        // The customer left this page or stopped the video while it was connecting.
-        await stream.stop().catch(() => {});
-        return;
-      }
-      active.set(key, stream);
-      rateLimitRetries = 0;
-    } catch (err) {
-      if (!isWanted()) return;
-      if (err.status === 429 && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
-        const waitSeconds = Math.min(err.retryAfter ?? 2 ** rateLimitRetries, 60);
-        rateLimitRetries++;
-        clearTimeout(startLimit); // the next try has its own
-        setState("connecting", `Ring is busy. Retrying in ${Math.ceil(waitSeconds)}s…`);
-        setTimeout(() => isWanted() && connect(), waitSeconds * 1000);
-        return;
-      }
-      giveUp(err);
-    }
-  };
-
-  const start = (delay = 0) => {
-    const run = ++attempt;
-    rateLimitRetries = 0;
-    setState("connecting");
-    setTimeout(() => run === attempt && connect(), delay);
-  };
-  const stop = () => {
-    attempt += 1;
-    clearTimeout(startLimit);
-    if (tile.dataset.state === "live") freezeFrame();
-    setState(online === false ? "offline" : "stopped");
-    active.get(key)?.stop().catch(() => {});
-    active.delete(key);
-  };
-  reconnect.addEventListener("click", (e) => {
-    e.stopPropagation();
-    asked = true;
-    start();
-    tile.focus(); // the button is hidden while it connects
-  });
-
-  // Ring's news about this camera. Leaves a video that's on alone.
-  const setOnline = (now) => {
-    const { state } = tile.dataset;
-    if (now === false && state === "stopped") setState("offline");
-    else if (now !== false && online === false && ["offline", "unavailable"].includes(state)) setState("stopped");
-    online = now;
-  };
-
-  const isRunning = () => ["connecting", "live"].includes(tile.dataset.state);
-  setState(online === false ? "offline" : "stopped");
-  return {
-    start,
-    stop,
-    isRunning,
-    isOffline: () => online === false && !isRunning(),
-    setOnline,
-  };
-}
-
-function toggleFullscreen(el) {
-  if (document.fullscreenElement) {
-    document.exitFullscreen().catch(() => {});
-  } else if (el.requestFullscreen) {
-    el.requestFullscreen().catch(() => {});
-  }
-}
-
-// ── First-visit tutorial (Ring UX guide) ────────────────────────────────────
-// A short, skippable walkthrough shown once, on the first page after linking or
-// the first visit to Home, and
-// replayable any time via the "How this works" menu item. "Seen" is tracked in
-// localStorage so it doesn't nag on every load.
-
-const TUTORIAL_STEPS = [
-  {
-    title: "When someone rings",
-    body: "If nobody's expected, DoorCheck alerts your family. The alert shows a photo, if Ring has one, and live video. Choose \"OK to open\" or \"Don't open\". The first answer counts, and the rest of the family sees it.",
-  },
-  {
-    title: "Then call your parent",
-    body: "DoorCheck doesn't talk to your parent. Call them to say if it's OK to open. If you saved their number, the alert has a Call button.",
-  },
-  {
-    title: "Expected visitors",
-    body: "Add regular visits, like a home aide on weekday mornings, and nobody gets the usual alert at those times. DoorCheck goes by the time. It never recognizes who's there.",
-  },
-  {
-    title: "Your doorbell and the Ring app",
-    body: "DoorCheck needs your doorbell online, and the Home page tells you if it isn't. Change the doorbell's own settings, the devices you share, and your plan in the Ring app.",
-  },
-  {
-    title: "You're ready to start",
-    body: "Once DoorCheck is set up, try a test ring. You can run one at any time from the menu (⋮) on the Home page. DoorCheck isn't an emergency service. If you feel unsafe, call 911.",
-  },
-];
-
-let closeTutorial = null; // takes an open tutorial off the page
-
-function maybeShowTutorial() {
-  if (!remembered(TUTORIAL_SEEN_KEY)) showTutorial();
-}
-
-function showTutorial() {
-  // Remove any existing instance first (e.g. replay while one is open).
-  closeTutorial?.();
-
-  // A modal <dialog> keeps the focus inside, closes on Escape, and gives the
-  // focus back when it's done.
-  let step = 0;
-  const dialog = document.createElement("dialog");
-  dialog.className = "tutorial";
-  dialog.setAttribute("aria-labelledby", "tutorialTitle");
-  document.body.appendChild(dialog);
-
-  const remove = () => {
-    closeTutorial = null;
-    dialog.close();
-    dialog.remove();
-    // The page behind may have been drawn after this opened, with nothing to go back to.
-    if (document.activeElement === document.body) app.querySelector("h2")?.focus();
-  };
-  const close = () => {
-    remember(TUTORIAL_SEEN_KEY);
-    remove();
-  };
-  closeTutorial = remove;
-
-  const next = () => {
-    if (step < TUTORIAL_STEPS.length - 1) { step++; paint(); }
-    else close();
-  };
-  const prev = () => {
-    if (step > 0) { step--; paint(); }
-  };
-
-  function paint() {
-    const s = TUTORIAL_STEPS[step];
-    const isLast = step === TUTORIAL_STEPS.length - 1;
-    dialog.innerHTML = `
-      <div class="tutorial-card">
-        <div class="tut-top">
-          <span>Step ${step + 1} of ${TUTORIAL_STEPS.length}</span>
-          <button class="tut-skip ghost" type="button">Skip</button>
-        </div>
-        <h2 id="tutorialTitle" tabindex="-1">${escapeHtml(s.title)}</h2>
-        <p>${escapeHtml(s.body)}</p>
-        <div class="tut-actions">
-          <button class="tut-back ghost" type="button" ${step === 0 ? "disabled" : ""}>Back</button>
-          <button class="tut-next" type="button">${isLast ? "Got it" : "Next"}</button>
-        </div>
-      </div>`;
-    dialog.querySelector(".tut-skip").addEventListener("click", close);
-    dialog.querySelector(".tut-back").addEventListener("click", prev);
-    dialog.querySelector(".tut-next").addEventListener("click", next);
-    dialog.querySelector("h2").focus(); // so each step is read out
-  }
-
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    close();
-  });
-  // Clicking the backdrop (outside the card) skips the tutorial.
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) close();
-  });
-
-  dialog.showModal();
-  paint();
-}
-
-// ── Top-right dropdown menu ─────────────────────────────────────────────────
-
-let stopMenu = null; // drops the menu's listeners on the whole page
-let closeMenu = null;
-
-function wireMenu() {
-  stopMenu?.abort();
-  stopMenu = new AbortController();
-  const { signal } = stopMenu;
-  const menu = document.getElementById("menu");
-  const btn = document.getElementById("menuBtn");
-  const panel = document.getElementById("menuPanel");
-
-  const close = () => {
-    panel.hidden = true;
-    btn.setAttribute("aria-expanded", "false");
-  };
-  closeMenu = close;
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const open = panel.hidden;
-    panel.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
-  });
-  document.addEventListener("click", (e) => {
-    if (!menu.contains(e.target)) close();
-  }, { signal });
-  menu.addEventListener("focusout", ({ relatedTarget }) => {
-    if (relatedTarget && !menu.contains(relatedTarget)) close();
-  });
-  // Keyboard: Escape closes the menu and returns focus to the button.
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !panel.hidden) { close(); btn.focus(); }
-  }, { signal });
-
-  document.getElementById("household").addEventListener("click", () => {
-    window.location.hash = "/setup";
-  });
-  document.getElementById("visitorsMenu").addEventListener("click", () => {
-    window.location.hash = "/visitors";
-  });
-  document.getElementById("familyMenu").addEventListener("click", () => {
-    window.location.hash = "/family";
-  });
-  document.getElementById("doorCardMenu").addEventListener("click", () => {
-    window.location.hash = "/door-card";
-  });
-  document.getElementById("testRingMenu").addEventListener("click", () => {
-    window.location.hash = "/test-ring";
-  });
-
-  // Replayable Help (Ring UX guide): re-open the tutorial on demand.
-  document.getElementById("showTutorial").addEventListener("click", () => {
-    close();
-    btn.focus(); // where the focus returns afterwards
-    showTutorial();
-  });
-
-  document.getElementById("pastVisitsMenu").addEventListener("click", () => {
-    window.location.hash = "/past-visits";
-  });
-  document.getElementById("settingsMenu").addEventListener("click", () => {
-    window.location.hash = "/settings";
-  });
-}
-
-// Render the device list inside the dropdown: the device's product image (from
-// Ring's device discovery API `image_url`) + name + status dot, one row per lens.
-// Falls back to a camera icon if the device has no image_url or it fails to load.
-function renderDeviceList(devices) {
-  const list = document.getElementById("deviceList");
-  if (!list) return;
-  if (!devices.length) {
-    list.innerHTML = `<li class="device-empty">No devices</li>`;
-    return;
-  }
-
-  const rows = [];
-  for (const device of orderDevices(devices)) {
-    const lenses = device.isMultiCamera
-      ? device.components.map((l) => ({ label: `${device.name} · ${l.name}`, componentId: l.componentId }))
-      : [{ label: device.name, componentId: undefined }];
-    for (const lens of lenses) {
-      const key = lens.componentId !== undefined && lens.componentId !== null
-        ? `${device.id}__${lens.componentId}`
-        : device.id;
-      // Show EITHER the product image OR the camera icon - never both. When a
-      // device has an image_url we render the <img> and keep the icon hidden;
-      // if the image fails to load (error listener below) we reveal the icon.
-      const thumbInner = device.imageUrl
-        ? `<img class="device-img" src="${escapeHtml(device.imageUrl)}" alt="" loading="lazy" />` +
-          `<span class="device-icon-wrap" hidden>${cameraSvg()}</span>`
-        : cameraSvg();
-      rows.push(`
-        <li><button type="button" class="device-row" data-key="${escapeHtml(key)}">
-          <span class="device-thumb">${thumbInner}</span>
-          <span class="device-name">${escapeHtml(lens.label)}</span>
-          <span class="device-status">
-            <span class="${dotClass(device)}"></span>
-            <span class="device-state">${onlineLabel(device).toLowerCase()}</span>
-          </span>
-        </button></li>`);
-    }
-  }
-  list.innerHTML = rows.join("");
-
-  // If a product image fails to load, hide it and reveal the icon fallback.
-  list.querySelectorAll(".device-img").forEach((img) => {
-    img.addEventListener("error", () => {
-      img.hidden = true;
-      const iconWrap = img.parentNode.querySelector(".device-icon-wrap");
-      if (iconWrap) iconWrap.hidden = false;
-    });
-  });
-
-  // Selecting a device goes to its tile and briefly highlights it.
-  list.querySelectorAll(".device-row").forEach((row) => {
-    row.addEventListener("click", () => {
-      const tile = document.querySelector(`.tile[data-key="${CSS.escape(row.dataset.key)}"]`);
-      if (tile) {
-        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        tile.classList.add("flash");
-        closeMenu();
-        tile.focus({ preventScroll: true });
-        tile.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-        setTimeout(() => tile.classList.remove("flash"), 1200);
-      }
-    });
-  });
-}
-
-function cameraSvg() {
-  return `<svg class="device-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>`;
-}
 
 // Load the user's subscription/trial status (Subscriptions Query API) and show
 // a summary in the dropdown. Non-blocking: the grid renders regardless.
@@ -1308,39 +766,6 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && planBanner.textContent) loadPlan();
 });
 
-// What the menu says about each state: [dot, label, detail, hint]. Ring doesn't
-// say whether a plan has been cancelled, so an active one is "paid through". An
-// ended one can still have a later date, from before it was cut short.
-// Plans are bought, managed, and cancelled in the Ring app, never here.
-function planText({ state, until, paused }) {
-  const date = until && formatDate(until);
-  const on = date ? ` on ${date}` : "";
-  const ended = until && Date.parse(until) <= Date.now() ? date : "";
-  const subscribe = "Subscribe to DoorCheck in the Ring Appstore, in the Ring app.";
-  // Free access, like the accounts Ring's reviewers use.
-  if (!paused && state !== "PAID" && state !== "TRIAL") {
-    return ["on", "Free access", "No plan needed right now", "DoorCheck works on this account without a subscription for now."];
-  }
-  switch (state) {
-    case "PAID":
-      return ["on", "Active", date ? `Paid through ${date}` : "Paid plan",
-        "It renews then, unless you've cancelled it in the Ring app, under My Apps. After you cancel, DoorCheck works until the end of the month you've paid for."];
-    case "TRIAL": {
-      const days = until ? daysUntil(until) : null;
-      return ["on", "Free trial", days == null ? "Active" : days > 0 ? `${days} day${days === 1 ? "" : "s"} left` : "Ends today",
-        `It becomes a paid plan${on}, unless you cancel before then in the Ring app, under My Apps. If you cancel, DoorCheck stops right away.`];
-    }
-    case "OTHER_HOME":
-      return ["off", "Different home", "Your plan doesn't cover this doorbell", "Ring charges for each doorbell. Add this one in the Ring Appstore, in the Ring app."];
-    case "PAID_ENDED":
-      return ["off", "Ended", ended ? `Plan ended ${ended}` : "Your plan has ended", subscribe];
-    case "TRIAL_ENDED":
-      return ["off", "Trial ended", ended ? `Ended ${ended}` : "Your free trial has ended", subscribe];
-    default:
-      return ["off", "No plan", "No subscription or free trial", subscribe];
-  }
-}
-
 /** Fill in the plan, in the menu or on the Settings page, if it has loaded for this page. */
 function renderSubscription() {
   const el = document.getElementById("subStatus");
@@ -1350,38 +775,5 @@ function renderSubscription() {
     el.innerHTML = `<span class="sub-muted">Status unavailable</span>`;
     return;
   }
-  const [dot, label, detail, hint] = planText(plan);
-  el.innerHTML = `${subRow(dot, label, detail)}<p class="sub-hint">${escapeHtml(hint)}</p>`;
+  el.innerHTML = planHtml(plan);
 }
-
-// Short, locale-aware date such as "Dec 4, 2026".
-function formatDate(iso) {
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
-function subRow(dot, label, detail) {
-  return `<div class="sub-row">
-    <span class="device-status"><span class="dot ${dot}"></span><span class="device-state">${escapeHtml(label)}</span></span>
-    <span class="sub-detail">${escapeHtml(detail)}</span>
-  </div>`;
-}
-
-// Whole days from now until an ISO 8601 date (floored, never negative-rounded).
-function daysUntil(iso) {
-  const ms = new Date(iso).getTime() - Date.now();
-  if (!Number.isFinite(ms)) return null;
-  return Math.max(0, Math.ceil(ms / 86400000));
-}
-
-async function stopAllStreams() {
-  const handles = [...active.values()];
-  active.clear();
-  await Promise.all(handles.map((h) => h.stop().catch(() => {})));
-}
-
-window.addEventListener("beforeunload", () => {
-  // Best effort: close Ring sessions when the tab closes.
-  active.forEach((h) => h.stop());
-});
