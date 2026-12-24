@@ -459,6 +459,22 @@ for (const [codecs, says] of [[["H264"], "a newer kind of video"], [["H264", "H2
     }));
 }
 
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+test("a camera whose live video fails shows its latest picture until it's tried again", () =>
+  open(screen("dashboard", oneCamera), PHONE, async (page) => {
+    const takenAt = new Date(2026, 11, 24, 15, 2).getTime();
+    await page.route("**/api/devices/d1/picture", (route) => route.fulfill({ contentType: "image/png", headers: { "X-Taken-At": String(takenAt) }, body: PIXEL }));
+    await page.route("**/api/devices/d1/stream", (route) => route.fulfill({ status: 503, json: {} }));
+    await page.getByRole("button", { name: "Start Front Door" }).click();
+    await page.getByRole("img", { name: "Latest picture from Front Door" }).waitFor();
+    await page.getByText(/^Not live. Latest picture, Thursday.* 3:02\sPM$/).waitFor();
+    await page.locator("#tileNews").getByText("Showing the latest picture").waitFor({ state: "attached" });
+    await page.unroute("**/api/devices/d1/stream");
+    await page.getByRole("button", { name: "Reconnect Front Door" }).click();
+    await page.locator('.tile[data-state="live"]').waitFor();
+    assert.equal(await page.locator(".last-picture").isVisible(), false);
+  }));
+
 test("live view on a visit says when the browser can't play the camera's video", () =>
   open(screen("visit", { act: null, before: (page) => page.addInitScript(fakeCamera) }), PHONE, async (page) => {
     await page.evaluate(listCodecs, ["H264"]);

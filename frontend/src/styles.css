@@ -257,6 +257,10 @@ button.ghost {
   gap: 10px;
   color: var(--text);
 }
+.last-picture { width: 100%; margin: 0; }
+.last-picture img { display: block; width: 100%; border-radius: 6px; }
+.last-picture figcaption { margin-top: 8px; font-size: 1.125rem; font-weight: 600; text-align: center; }
+.overlay-icon[hidden] { display: none; }
 .overlay-icon { color: #f3b4a8; }
 .overlay-text {
   font-size: 1.125rem;

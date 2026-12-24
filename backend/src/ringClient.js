@@ -458,20 +458,32 @@ export async function listDevices(auth, { setup = false } = {}) {
 
 const MEDIA_TIMEOUT_MS = 8000;
 
+/** The recorded frame closest to `at` (epoch ms), within 10 seconds. */
+export const downloadSnapshot = (auth, deviceId, at) =>
+  downloadPicture(auth, deviceId, { type: "at_timestamp", timestamp: at }, { width: 1920, height: 1080 });
+
+/** The newest frame recorded since `since` (epoch ms), which can be 24 hours ago at most. */
+export const downloadLatestPicture = (auth, deviceId, since, componentId) =>
+  downloadPicture(
+    auth,
+    deviceId,
+    { type: "latest_in_range", start_timestamp: since, ...(componentId != null && { components: [{ component_id: String(componentId) }] }) },
+    { width: 1280, height: 720 }
+  );
+
 /**
- * POST /v1/devices/{id}/media/image/download - the recorded frame closest to
- * `at` (epoch ms), within 10 seconds. Ring answers with a 303 to a short-lived
- * address that needs no token. Returns { body, contentType, takenAt }.
+ * POST /v1/devices/{id}/media/image/download. Ring never takes a new picture, it
+ * only looks for one. It answers with a 303 to a short-lived address that needs
+ * no token. Returns { body, contentType, takenAt }.
  */
-export async function downloadSnapshot(auth, deviceId, at) {
+async function downloadPicture(auth, deviceId, search, resolution) {
   const res = await fetch(`${AVA_BASE_URL}/v1/devices/${encodeURIComponent(deviceId)}/media/image/download`, {
     method: "POST",
     redirect: "manual",
     headers: ringHeaders(auth, { "Content-Type": "application/json" }),
     body: JSON.stringify({
-      type: "at_timestamp",
-      timestamp: at,
-      image_options: { format: "jpeg", resolution: { width: 1920, height: 1080 } },
+      ...search,
+      image_options: { format: "jpeg", resolution },
     }),
     signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
   });
@@ -484,7 +496,7 @@ export async function downloadSnapshot(auth, deviceId, at) {
   return {
     body: Buffer.from(await media.arrayBuffer()),
     contentType,
-    takenAt: Number(media.headers.get("X-Media-Timestamp")) || at,
+    takenAt: Number(media.headers.get("X-Media-Timestamp")) || search.timestamp || null,
   };
 }
 

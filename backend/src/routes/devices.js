@@ -4,6 +4,7 @@
 import express from "express";
 import {
   withRingToken,
+  downloadLatestPicture,
   listDevices,
   startWhepSession,
   closeWhepSession,
@@ -20,6 +21,8 @@ import { sendRingError } from "./ringErrors.js";
 
 const log = createLogger("devices");
 
+const PICTURE_RANGE_MS = 24 * 60 * 60 * 1000 - 60 * 1000; // Ring allows a day, and its clock may differ
+
 /**
  * Device + live streaming routes for the DoorCheck camera grid.
  *
@@ -27,6 +30,7 @@ const log = createLogger("devices");
  *   GET    /api/subscription            - the user's plan / trial status
  *   GET    /api/devices                 - list the user's shared cameras
  *   POST   /api/devices/:id/stream      - WHEP proxy: SDP offer in, SDP answer out
+ *   GET    /api/devices/:id/picture     - the newest picture Ring has, for when live video fails
  *   DELETE /api/stream                  - close a WHEP session
  *   DELETE /api/account                 - delete the user's DoorCheck data
  *
@@ -113,6 +117,27 @@ export function devicesRouter(config) {
       }
     }
   );
+
+  // The newest picture Ring recorded in the last day. Shown when live video can't
+  // play. It's passed on, never kept. 404 when there isn't one.
+  router.get("/api/devices/:id/picture", async (req, res) => {
+    const userId = requireUser(req, res);
+    if (!userId) return;
+    try {
+      const { paused } = await checkPause(userId, config);
+      if (paused) return res.status(402).json({ error: "plan_required" });
+      // Ring refuses to look further back than when the customer linked.
+      const token = await getClaimedToken(userId);
+      const since = Math.max(Date.now() - PICTURE_RANGE_MS, token?.linkedAt ?? 0);
+      const picture = await ring(userId, (auth) => downloadLatestPicture(auth, req.params.id, since, req.query.component_id));
+      res.set({ "Content-Type": picture.contentType, "Cache-Control": "no-store" });
+      if (picture.takenAt) res.set("X-Taken-At", String(picture.takenAt));
+      res.send(picture.body);
+    } catch (err) {
+      if ([404, 416].includes(err.status)) return res.status(404).json({ error: "no_picture" });
+      sendRingError(res, err, "picture failed", log);
+    }
+  });
 
   // Close a WHEP session (called on teardown so battery cameras stop streaming).
   router.delete("/api/stream", async (req, res) => {

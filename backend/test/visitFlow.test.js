@@ -46,6 +46,7 @@ let emailDown;
 let failTimer;
 let photos; // key -> { type, bytes, tag }
 let photoRequests;
+let latestAsked; // searches for the newest picture
 let failPhotoRequest;
 let failTagging; // a photo that S3 won't tag
 let failDelete; // a key DynamoDB won't delete
@@ -256,7 +257,9 @@ async function fakeFetch(address, options) {
       if (devicesError) return new Response("{}", { status: devicesError });
       return new Response(JSON.stringify(ringDevices));
     }
-    ringAsked.push(JSON.parse(options.body).timestamp);
+    const search = JSON.parse(options.body);
+    if (search.type === "latest_in_range") latestAsked.push({ path: address.split("/v1/devices/")[1], ...search });
+    else ringAsked.push(search.timestamp);
     const next = ring.length > 1 ? ring.shift() : ring[0];
     if (next instanceof Error) throw next;
     if (next.post) return new Response("{}", { status: next.post });
@@ -371,6 +374,7 @@ beforeEach(async () => {
   beforePut = null;
   photos = new Map();
   photoRequests = [];
+  latestAsked = [];
   failPhotoRequest = false;
   failTagging = null;
   failDeleting = null;
@@ -2097,6 +2101,39 @@ test("the owner sees the plan without Ring's IDs, and can't stream while paused"
 
   subscriptions = 500;
   assert.deepEqual(await plan(), { state: "UNKNOWN", until: null, paused: false });
+});
+
+test("the owner gets a camera's newest picture, which isn't kept", async () => {
+  await withMembers();
+  const get = (query = "") => fetch(`${url}/api/devices/${DOORBELL}/picture${query}`, { headers: ownerHeaders() });
+  const DAY = 24 * 60 * MINUTE;
+
+  subscriptions = [ringPlan("paid", "active")];
+  ring = [{}];
+  const res = await get();
+  assert.deepEqual([res.status, res.headers.get("content-type"), res.headers.get("cache-control")], [200, "image/jpeg", "no-store"]);
+  assert.equal(res.headers.get("x-taken-at"), String(NOON + 400));
+  assert.equal(await res.text(), "picture");
+  assert.equal(photos.size, 0);
+  assert.equal(latestAsked[0].path, `${DOORBELL}/media/image/download`);
+  assert.equal(latestAsked[0].components, undefined);
+  assert.ok(latestAsked[0].start_timestamp > Date.now() - DAY);
+
+  // One lens, and no further back than when they linked.
+  const linkedAt = Date.now() - 5 * MINUTE;
+  await saveLink(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", expiresAt: Date.now() + 60 * MINUTE, linkedAt });
+  await get("?component_id=0");
+  assert.deepEqual(latestAsked[1].components, [{ component_id: "0" }]);
+  assert.equal(latestAsked[1].start_timestamp, linkedAt);
+
+  ring = [{ get: 416 }];
+  assert.equal((await get()).status, 404);
+  ring = [{ post: 500 }];
+  assert.equal((await get()).status, 502);
+  subscriptions = [ringPlan("trial", "inactive", { days: -1 })];
+  assert.equal((await ownerPlan()).paused, true);
+  assert.equal((await get()).status, 402);
+  assert.equal((await fetch(`${url}/api/devices/${DOORBELL}/picture`)).status, 401);
 });
 
 test("runs that overlap tell the family once between them", async () => {

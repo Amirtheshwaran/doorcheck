@@ -2,7 +2,7 @@
 
 Text and images for the listing in the Ring Developer Portal. `npm run listing` checks the lengths below against Ring's limits and makes the images again. Every name, number, and visit in the images is made up.
 
-Everything here except the video is saved in the portal (2026-12-23). The customer type is Home, the supported device is Doorbell, and the category is Security and Access Control. The portal also requires a camera type, so that's Outdoor.
+Everything here except the video is saved in the portal (2026-12-24). The customer type is Home, the supported device is Doorbell, and the category is Security and Access Control. The portal also requires a camera type, so that's Outdoor.
 
 When you paste, change straight quotes and apostrophes to curly ones and leave out the dashes. The portal rejects straight quotes and adds its own bullets.
 
@@ -16,9 +16,9 @@ When your parent's doorbell rings and nobody's expected, your family gets an ale
 
 ## Detailed description (500)
 
-When someone rings an older parent's doorbell and nobody's expected, DoorCheck alerts your family. Look at the photo or watch live, choose "OK to open" or "Don't open", and call your parent. No answer? The next person is alerted.
+When someone rings an older parent's doorbell and nobody's expected, DoorCheck alerts your family. See the photo or watch live, choose "OK to open" or "Don't open", and call your parent.
 
-We use your Ring email, doorbell events, photos, and video. Photos are kept 7 or 30 days. Video is never stored. We keep the rest until you delete it or remove DoorCheck.
+We use your Ring email, doorbell events, photos, and video. Photos stay 30 or 7 days, your choice. Video is never stored. Visit history and family details stay until you delete your account or remove DoorCheck.
 
 DoorCheck doesn't identify visitors. Alerts can be late or missed. If you feel unsafe, call 911.
 
@@ -30,7 +30,7 @@ DoorCheck doesn't identify visitors. Alerts can be late or missed. If you feel u
 - Quiet at times you expect a visit, whoever rings
 - A large-print card for your parent's door
 - No facial recognition and no video recording by DoorCheck
-- Photos kept 7 or 30 days, then deleted within 2 days
+- Photos kept 30 or 7 days, your choice, then deleted within 2 days
 
 ## Requirements (500)
 

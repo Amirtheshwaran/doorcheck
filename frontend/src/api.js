@@ -123,6 +123,15 @@ export async function openStream(deviceId, offerSdp, componentId) {
   return { answerSdp: await res.text(), session: res.headers.get("X-Session-Url") };
 }
 
+// The newest picture a camera recorded in the last day, as { url, takenAt }, or
+// null if there isn't one. The caller has to revoke the URL.
+export async function fetchPicture(deviceId, componentId) {
+  const lens = componentId != null ? `?component_id=${encodeURIComponent(componentId)}` : "";
+  const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/picture${lens}`, withCreds);
+  if (!res.ok || !/^image\//.test(res.headers.get("Content-Type") ?? "")) return null;
+  return { url: URL.createObjectURL(await res.blob()), takenAt: Number(res.headers.get("X-Taken-At")) || null };
+}
+
 // Delete the data DoorCheck stores for the signed-in user.
 export async function deleteAccount() {
   const res = await fetch("/api/account", { method: "DELETE", ...withCreds });

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Amazon
 // SPDX-License-Identifier: MIT-0
 
-import { closeStream, openStream } from "./api.js";
+import { closeStream, fetchPicture, openStream } from "./api.js";
 import { dotClass, onlineLabel } from "./devices.js";
 import { escapeHtml } from "./html.js";
 import { CANT_PLAY, startStream } from "./webrtc.js";
@@ -10,6 +10,9 @@ const active = new Map(); // deviceId -> stream handle
 
 const CHECK_HEALTH = "In the Ring app, select this camera and check Device Health for power and Wi-Fi.";
 const START_LIMIT_MS = 15 * 1000;
+
+const pictureTime = (at) =>
+  new Date(at).toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" });
 
 // Tell screen readers about a camera. Cameras often drop together, so news that
 // comes at the same time is read out as one message.
@@ -61,6 +64,7 @@ export function addTile(grid, device, label, componentId, { onChange, isCurrent 
     </div>
     <div class="tile-overlay" hidden>
       <div class="overlay-inner">
+        <figure class="last-picture" hidden><img alt="" /><figcaption></figcaption></figure>
         <svg class="overlay-icon" aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         <span class="overlay-text">Signal lost</span>
         <button type="button" class="reconnect-btn" aria-label="Reconnect ${escapeHtml(label)}">Reconnect</button>
@@ -86,10 +90,35 @@ export function addTile(grid, device, label, componentId, { onChange, isCurrent 
   const overlayText = tile.querySelector(".overlay-text");
   const reconnect = tile.querySelector(".reconnect-btn");
 
+  const picture = tile.querySelector(".last-picture");
+  const pictureImg = picture.querySelector("img");
+  const icon = tile.querySelector(".overlay-icon");
+  const hidePicture = () => {
+    picture.hidden = true;
+    icon.removeAttribute("hidden");
+    if (pictureImg.src) URL.revokeObjectURL(pictureImg.src);
+    pictureImg.removeAttribute("src");
+  };
+
+  // Live video didn't work, so show the newest picture Ring has, if any.
+  const showPicture = async (run) => {
+    const found = await fetchPicture(device.id, componentId).catch(() => null);
+    if (!found) return;
+    if (run !== attempt || !tile.isConnected || tile.dataset.state !== "unavailable") return URL.revokeObjectURL(found.url);
+    pictureImg.src = found.url;
+    pictureImg.alt = `Latest picture from ${label}`;
+    const caption = found.takenAt ? `Not live. Latest picture, ${pictureTime(found.takenAt)}` : "Not live. Latest picture";
+    picture.querySelector("figcaption").textContent = caption;
+    picture.hidden = false;
+    icon.setAttribute("hidden", "");
+    announce(label, `live view isn't available. Showing the latest picture${found.takenAt ? `, ${pictureTime(found.takenAt)}` : ""}`);
+  };
+
   let online = device.online; // what Ring says, which can be out of date
   let asked = false; // someone chose the button on this camera
   const setState = (state, text) => {
     tile.dataset.state = state;
+    hidePicture();
     liveBadge.hidden = state !== "live";
     stillBadge.hidden = state !== "still" && !(state === "stopped" && !still.hidden);
     // The Reconnect overlay covers both a dropped feed and a feed that
@@ -101,7 +130,7 @@ export function addTile(grid, device, label, componentId, { onChange, isCurrent 
     // What's wrong → why it matters → where to fix it (Ring UX guide pattern).
     overlayText.textContent =
       state === "unavailable"
-        ? text ?? "Live view isn't available right now, so this camera can't show video on the wall. " +
+        ? text ?? "Live view isn't available right now, so this camera can't show video. " +
           "In the Ring app, select this camera and check Device Health for battery and Wi-Fi. " +
           "Live view can also be turned off for the current Mode, or in Device Settings → Privacy Settings. " +
           "Then select Reconnect."
@@ -169,6 +198,7 @@ export function addTile(grid, device, label, componentId, { onChange, isCurrent 
       text = `Live video didn't start. Ring says this camera is offline. ${CHECK_HEALTH} Then select Reconnect.`;
     }
     setState("unavailable", text);
+    if (![402, 403, 429].includes(reason?.status)) showPicture(attempt);
   };
 
   const connect = async () => {
