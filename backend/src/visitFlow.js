@@ -239,17 +239,33 @@ async function startTimer(visit, household, now) {
 }
 
 /**
+ * After an answer, the visit's timer can sleep until the visit closes, and by
+ * then a message is too old to send. So messages that failed get a run of their
+ * own, which ends once they're sent or too old.
+ */
+async function startRetry(visit, now) {
+  const nextAt = new Date(Math.ceil((now + RETRY_AFTER_MS) / 1000) * 1000).toISOString();
+  await sfn.send(
+    new StartExecutionCommand({
+      stateMachineArn: process.env.VISIT_TIMER_ARN,
+      name: `${visit.timerId}-answer`, // a visit has one answer
+      input: JSON.stringify({ timerId: visit.timerId, nextAt, retry: true }),
+    })
+  );
+}
+
+/**
  * One timer step. Returns when to wake up next, or done: true. Step Functions
  * keeps its history for 90 days, even after a customer deletes their data, so
  * it only ever sees the random timer ID.
  */
-export async function tick({ timerId }, now = Date.now()) {
+export async function tick({ timerId, retry = false }, now = Date.now()) {
   const id = await findVisitByTimer(timerId);
   const household = id && (await getHousehold(id.split("/")[0]));
   let visit = household && (await updateVisit(id, (v) => runDue(v, household, now)));
   if (visit) visit = await deliver(visit, household, now);
-  if (!visit || visit.closedAt != null) return { timerId, done: true };
-  return { timerId, done: false, nextAt: wakeAt(visit, household, now) };
+  if (!visit || (retry ? !hasUnsent(visit, now) : visit.closedAt != null)) return { timerId, done: true };
+  return { timerId, done: false, nextAt: wakeAt(visit, household, now), ...(retry && { retry }) };
 }
 
 /**
@@ -280,7 +296,15 @@ export async function answerVisit({ visitId: id, memberId, value }, now = Date.n
   if (result.accepted) log.info("visit answered", { value, afterMs: now - visit.firstRingAt });
   if (result.accepted) {
     // The answer is saved either way, so a problem here can't undo it.
-    await deliver(visit, household, now).catch((err) => log.error("answer not passed on", { error: err.name }));
+    try {
+      const sent = await deliver(visit, household, now).catch((err) => {
+        log.error("answer not passed on", { error: err.name });
+        return visit;
+      });
+      if (sent && hasUnsent(sent, now)) await startRetry(sent, now);
+    } catch (err) {
+      log.error("answer won't be retried soon", { error: err.name });
+    }
     if (!household.test && !visit.isTest) await countStep(household.id, "answered");
   }
   return { visit, household, accepted: result.accepted, reason: result.reason };

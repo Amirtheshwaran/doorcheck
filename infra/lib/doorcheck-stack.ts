@@ -4,6 +4,7 @@
 import * as path from "path";
 import { Construct } from "constructs";
 import {
+  ArnFormat,
   Stack,
   StackProps,
   Duration,
@@ -352,6 +353,16 @@ export class DoorCheckStack extends Stack {
     });
     visitTimer.grantStartExecution(worker);
     worker.addEnvironment("VISIT_TIMER_ARN", visitTimer.stateMachineArn);
+    // The API starts one when an answer didn't reach everyone. The timer needs the
+    // API's address, so using the ARN itself here would be a circular reference.
+    const visitTimerArn = this.formatArn({
+      service: "states",
+      resource: "stateMachine",
+      resourceName: `${name}-visits`,
+      arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+    });
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["states:StartExecution"], resources: [visitTimerArn] }));
+    fn.addEnvironment("VISIT_TIMER_ARN", visitTimerArn);
 
     // ── Daily Ring link renewal ──────────────────────────────────────────────
     const renewal = new NodejsFunction(this, "RenewalFunction", {

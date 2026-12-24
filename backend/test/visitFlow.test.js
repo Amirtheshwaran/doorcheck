@@ -2760,3 +2760,46 @@ test("a doorbell added later is suggested on Home until setup is saved", async (
   await add("side", "side-3");
   assert.deepEqual(await suggested(), []);
 });
+
+test("a failed answer message is tried again within seconds, not at the visit's next step", async () => {
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  await runTimer(NOON + 60 * SECOND); // Leo is alerted
+  pushes = [];
+  const started = timers.size;
+  pushError = 503;
+  const at = NOON + 70 * SECOND;
+  await answer(await latest(), "maya", "OK_TO_OPEN", at);
+  assert.equal(timers.size, started + 1);
+  const [name, retry] = [...timers.entries()].at(-1);
+  assert.match(name, /-answer$/);
+  assert.equal(Date.parse(retry.nextAt), at + 15 * SECOND);
+
+  let state = await tick(retry, at + 15 * SECOND); // still down
+  assert.deepEqual([state.done, state.retry, Date.parse(state.nextAt)], [false, true, at + 30 * SECOND]);
+  pushError = null;
+  state = await tick(state, at + 30 * SECOND);
+  assert.equal(state.done, true);
+  assert.deepEqual(pushes.map((p) => p.body), ["Maya answered the 12:00 PM ring: OK to open."]);
+  assert.equal((await latest()).closedAt, null); // the visit's own timer still closes it
+});
+
+test("an answer that reached everyone starts no retry, and a retry gives up when the message is too old", async () => {
+  await turnOn("leo", LEO_PHONE);
+  await press();
+  const started = timers.size;
+  await answer(await latest(), "maya", "OK_TO_OPEN", NOON + 10 * SECOND);
+  assert.equal(timers.size, started);
+
+  await press(NOON + 30 * MINUTE, "press-2");
+  pushError = 503;
+  await answer(await latest(), "maya", "DONT_OPEN", NOON + 30 * MINUTE + 10 * SECOND);
+  let state = [...timers.values()].at(-1);
+  let ticks = 0;
+  while (!state.done && ticks < 100) {
+    state = await tick(state, Date.parse(state.nextAt));
+    ticks += 1;
+  }
+  assert.equal(state.done, true);
+  assert.ok(ticks <= 21, `${ticks} tries`);
+});

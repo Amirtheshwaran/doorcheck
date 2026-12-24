@@ -112,7 +112,7 @@ Status: in progress
 - Later tickets: DC-010 saves the parent's phone number, which the call button needs. DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
 - Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Not tried with a real one yet.
 - Not supported: choosing a camera on doorbells with several.
-- Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); start the React family app.
+- Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
 ### DC-016 Decisions and relays
