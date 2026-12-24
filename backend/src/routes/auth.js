@@ -9,13 +9,17 @@ import {
   putPasscode,
   getPasscode,
   countPasscodeAttempt,
+  countPasscodeSent,
+  forgetPasscodesSent,
   deletePasscode,
 } from "../db.js";
 import { signSession } from "../crypto.js";
 import { setSessionCookie, clearSessionCookie } from "../session.js";
 import { createLogger } from "../logger.js";
+import { handleWith } from "./changes.js";
 
 const log = createLogger("auth");
+const handle = handleWith(log);
 
 /**
  * Passwordless e-mail sign-in for the dashboard (sign out → sign back in).
@@ -26,7 +30,7 @@ const log = createLogger("auth");
  * A code only works for an email that is already linked (i.e. a user that was
  * auto-provisioned during Ring account linking). Codes are single-use, expire
  * in 10 minutes, and allow a small number of attempts before being invalidated.
- * A new code is sent at most once a minute per email.
+ * A new code is sent at most once a minute per email, and 10 times a day.
  *
  * Errors are short, stable codes (for example "code_expired"). The SPA turns
  * them into plain-language messages, so wording lives in one place.
@@ -43,10 +47,13 @@ export function authRouter() {
   // being used to flood someone's inbox, and stops a guesser from requesting
   // fresh codes to reset the attempt counter faster than once a minute.
   const RESEND_COOLDOWN_MS = 60 * 1000;
+  // Each code allows a few guesses, so this also caps the guesses in a day. And
+  // all our email shares one daily limit, which doorbell alerts need.
+  const MAX_CODES_PER_DAY = 10;
   const router = express.Router();
 
   // Request a sign-in code.
-  router.post("/api/auth/send-code", express.json(), async (req, res) => {
+  router.post("/api/auth/send-code", express.json(), handle(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!email) return res.status(400).json({ error: "email_required" });
 
@@ -66,6 +73,12 @@ export function authRouter() {
     const existing = await getPasscode(email);
     if (existing?.issuedAt && Date.now() - existing.issuedAt < RESEND_COOLDOWN_MS) {
       log.info("sign-in code resend skipped (cooldown)");
+      return res.json({ status: "sent" });
+    }
+
+    // The same answer again. It's rare enough that /support explains it.
+    if (!(await countPasscodeSent(email, MAX_CODES_PER_DAY))) {
+      log.warn("sign-in code not sent (daily limit)");
       return res.json({ status: "sent" });
     }
 
@@ -107,10 +120,10 @@ export function authRouter() {
     }
 
     res.json({ status: "sent" });
-  });
+  }));
 
   // Verify a sign-in code and return the session (userId).
-  router.post("/api/auth/verify-code", express.json(), async (req, res) => {
+  router.post("/api/auth/verify-code", express.json(), handle(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const code = String(req.body?.code || "").trim();
     if (!email || !code) return res.status(400).json({ error: "code_required" });
@@ -143,11 +156,12 @@ export function authRouter() {
     }
 
     await deletePasscode(email); // single use
+    await forgetPasscodesSent(email);
 
     // Issue the session as a signed, httpOnly cookie (same as account linking).
     setSessionCookie(res, signSession(user.id));
     res.json({ status: "verified", email: user.email });
-  });
+  }));
 
   // Sign out: clear the session cookie.
   router.post("/api/auth/logout", (_req, res) => {

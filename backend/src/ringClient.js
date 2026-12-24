@@ -428,7 +428,7 @@ export async function listDevices(auth, { setup = false } = {}) {
     // component_id (0-based lens index - can be 0!) and an optional name.
     const items = caps?.components?.items || null;
     const components = Array.isArray(items)
-      ? items.map((c, i) => ({
+      ? items.filter((c) => c.component_type === "lens").map((c, i) => ({
           componentId: c.component_id,
           name: c.component_name || `View ${i + 1}`,
         }))

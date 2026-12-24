@@ -32,6 +32,19 @@ export function safetyHeaders(req, res, next) {
   next();
 }
 
+/**
+ * Only our own pages may change something. The session cookie is SameSite=Lax,
+ * which already keeps it out of other sites' requests. This also covers a site
+ * on a sibling address, which browsers count as the same site. Browsers too old
+ * to say where a request came from still have the cookie rule.
+ */
+export function ownPagesOnly(req, res, next) {
+  const from = req.get("Sec-Fetch-Site");
+  if (["GET", "HEAD"].includes(req.method) || !from || from === "same-origin") return next();
+  log.warn("refused a change from another site", { from });
+  return res.status(403).json({ error: "other_site" });
+}
+
 /** Nothing else answered this request. */
 export function notFound(_req, res) {
   res.status(404).json({ error: "not_found" });

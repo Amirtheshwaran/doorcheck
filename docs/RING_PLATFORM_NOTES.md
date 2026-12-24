@@ -96,7 +96,7 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
   - An offline Ring Emulator doorbell still answers 201 but never sends video, so the browser needs its own time limit. Seen on staging, 2026-12-22.
 - RTSP (server side): `rtsps://video.rtsp.amazonvision.com:322/v1/devices/{id}/stream`
 - Mandatory watermark (Ring logo, device ID, app name, timestamp). Request 1920x1080 to keep it small.
-- Multi-camera devices (Elite): `component_id` query param; clips and snapshots take a `components` array with exactly one ID.
+- Multi-camera devices: `component_id` query param; clips and snapshots take a `components` array with exactly one ID, and need it, because Ring doesn't say which camera you get without it. Skip components whose `component_type` isn't `lens`. The docs list only Ring Elite 140, 180, 270, and 360, all cameras. If a doorbell ever has several, `downloadSnapshot` has to send `components`. (Checked 2026-12-23.)
 
 ## Sensors and chimes (Early Access)
 

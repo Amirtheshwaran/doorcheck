@@ -53,7 +53,7 @@ If the token exchange in step 2 fails, `/oauth/token` answers 502, never a misle
 Linking creates the user. After signing out, they sign back in with an email code:
 
 1. They enter their email; the dashboard calls **`POST /api/auth/send-code`**.
-2. The backend generates a 6-digit code, stores it (`PASSCODE#<email>`, 10-minute expiry, at most 5 attempts), and emails it through SES from `SES_FROM_EMAIL`. A new code goes out at most once a minute per email. Unknown emails get the same `sent` response, so the endpoint doesn't reveal who has an account.
+2. The backend generates a 6-digit code, stores it (`PASSCODE#<email>`, 10-minute expiry, at most 5 attempts), and emails it through SES from `SES_FROM_EMAIL`. A new code goes out at most once a minute and 10 times a day per email. Signing in starts the count again. Unknown emails get the same `sent` response, so the endpoint doesn't reveal who has an account.
 3. They enter the code; **`POST /api/auth/verify-code`** compares it in constant time, deletes the single-use code, and sets the signed, httpOnly session cookie.
 
 ## Live view (WHEP)
@@ -95,6 +95,7 @@ On `app_integration_removed` (the customer removed DoorCheck in Ring My Apps), R
 | Plan | `USER#<userId>` | `PLAN` | Subscription status from Ring; missing means "ask Ring" |
 | App user | `EMAIL#<email>` | `USER` | DoorCheck's side of the link |
 | Sign-in code | `PASSCODE#<email>` | `CODE` | 6-digit code, 10-minute expiry + TTL |
+| Codes sent today | `PASSCODE#<email>` | `SENT` | Count for the day, 2-day TTL |
 | Webhook seen | `WEBHOOK#<request_id>` | `SEEN` | Dedupe record, 24-hour TTL |
 | Refresh lock | `REFRESHLOCK#<userId>` | `LOCK` | 70-second lease while a token refreshes |
 
@@ -103,6 +104,8 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 ## Security notes
 
 - Webhook signatures are verified over the raw request bytes before anything else.
+- Requests that change something are refused if the browser says they come from another site (`backend/src/webSafety.js`), on top of the `SameSite=Lax` cookie.
+- The API takes 100 requests a second at most, so a flood can't run up the bill.
 - Nonces are compared with `crypto.timingSafeEqual`.
 - Dashboard API routes require a signed, httpOnly, Secure session cookie, keyed from the stage's `SESSION_SECRET` (or `RING_CLIENT_SECRET` if that isn't set) and checked on every `/api` route.
 - Every request to `api.amazonvision.com` and `oauth.ring.com` sends Ring's required headers: `User-Agent: DoorCheck/<version>` and a `Hardware_Id` UUID that's stable per customer (derived from their Ring account ID). Ring's firewall may answer requests without them with 406.
@@ -118,13 +121,12 @@ Every screen in PRODUCT_SPEC 4.7 is built.
 ## Before real families use it
 
 - **SES production access** and a verified domain with DKIM for `SES_FROM_EMAIL`.
-- **Sessions:** add CSRF tokens for state-changing requests and a server-side revocation store. To sign everyone out, change the stage's `SESSION_SECRET` parameter and deploy.
-- **Sign-in codes:** add per-IP rate limiting (API Gateway throttling or WAF).
-- **IAM:** scope the SES policy to the verified identity and review the DynamoDB grant.
+- **Sessions:** a way to sign out one customer everywhere (a server-side revocation store). To sign everyone out, change the stage's `SESSION_SECRET` parameter and deploy.
+- **IAM:** review the DynamoDB grant. Email can already only be sent from `SES_FROM_EMAIL`.
 - **Lambda concurrency:** the account can run 1,000 at once (checked 2026-12-23), and the worker uses up to 20. New AWS accounts start at 10, so check again if the account changes.
-- **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
+- **Table protection:** prod keeps its table if the stack is deleted. No point-in-time recovery, on purpose (D-043).
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.
-- **Alarms:** five exist already, for events we refuse, events given up on, failed renewals, lost Ring links, and alerts that are late or don't send. Add one for API Gateway throttling.
+- **Alarms:** six exist already, for events we refuse, events given up on, failed renewals, lost Ring links, alerts that are late or don't send, and unusual traffic.
 
 ## A note on `npm audit`
 

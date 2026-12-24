@@ -92,6 +92,7 @@ Existing items (from the Watchtower foundation):
 | `FREE#<hash of Ring email>` | `ACCESS` | Works without a plan until its TTL (`npm run free-access`) |
 | `EMAIL#<email>` | `USER` | App user |
 | `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
+| `PASSCODE#<email>` | `SENT` | How many codes went out that day, 2-day TTL |
 | `WEBHOOK#<requestId>` | `SEEN` | Dedupe marker, 24-hour TTL |
 | `REFRESHLOCK#<userId>` | `LOCK` | 70-second lease while a token refreshes |
 
@@ -132,7 +133,7 @@ Events find their household through the linked Ring account, so no index on `dev
 - Tokens never reach the browser or the logs. The backend encrypts them with AES-256-GCM before they're stored, tied to the record they belong to.
 - Secrets are encrypted parameters under `/doorcheck/<stage>/` in SSM Parameter Store, loaded at cold start. The stack only knows the path (D-021).
 - Visit links: HMAC-signed, one visit and one member, 30-minute expiry. First answer wins in storage.
-- Least-privilege IAM per Lambda. Scope the SES policy to the verified identity.
+- Least-privilege IAM per Lambda. They can only send email from `SES_FROM_EMAIL`.
 - Static egress IP through a NAT only if Ring returns 406 for Lambda IPs (ask Ring support first).
 
 ## Environments and delivery

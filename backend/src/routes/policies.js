@@ -100,7 +100,7 @@ const privacy = (contact) => `
 <li>Technical logs: 30 days.</li>
 <li>Records of requests to delete an account: 2 years. They hold the dates, whether you asked in DoorCheck or in the Ring app, and a reference number. They don't say who you are.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
-<li>Sign-in codes: they stop working after 10 minutes and are removed soon after.</li>
+<li>Sign-in codes: they stop working after 10 minutes and are removed soon after. How many we emailed you that day is kept for up to 4 days, or until you sign in.</li>
 <li>Doorbell events waiting to be handled: up to 5 days, and usually seconds.</li>
 <li>Totals, such as how many homes linked in a week, finished setup, or removed DoorCheck: we keep these. They're only numbers, and don't say who.</li>
 <li>Everything else, including your visit history: until you delete it.</li>
@@ -156,6 +156,7 @@ ${EMERGENCY}
 
 <h2>Common problems</h2>
 <ul>
+<li><strong>No sign-in code:</strong> check your spam folder, and that you typed the email address of your Ring account. We send at most 10 codes a day to one address, so if you've asked for that many, try again tomorrow.</li>
 <li><strong>No alerts:</strong> check that alerts aren't paused on the Visitors page, that the ring wasn't during an expected visit, that notifications are on for your phone, and that your DoorCheck plan and your Ring plan are both active in the Ring app.</li>
 <li><strong>Notifications on iPhone:</strong> you need iOS 16.4 or later. Open your setup link in Safari, tap Share, then Add to Home Screen. Open DoorCheck from the new icon and turn on notifications there. Account owners can find their link under Household details, as <em>Notifications on this device</em>. If yours has expired, ask the person who invited you for a new one.</li>
 <li><strong>Few or no motion notes on a visit:</strong> DoorCheck lists motion only if the doorbell reports it. In the Ring app, check the doorbell's motion settings: Motion Detection, Motion Zones, and Smart Alerts. Rings don't depend on these.</li>

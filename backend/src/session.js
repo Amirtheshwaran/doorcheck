@@ -45,7 +45,7 @@ export function setSessionCookie(res, token) {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true, // not readable by JS - unlike the old localStorage userId
     secure: true, // HTTPS only (the deployed app is HTTPS, same origin)
-    sameSite: "lax", // baseline CSRF mitigation; add CSRF tokens before launch
+    sameSite: "lax", // with ownPagesOnly (webSafety.js), keeps other sites from acting as the customer
     path: "/",
     maxAge: MAX_AGE_MS,
   });

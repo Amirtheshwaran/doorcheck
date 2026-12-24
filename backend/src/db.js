@@ -26,6 +26,7 @@ import { leaveWaitlist } from "./waitlist.js";
  *   Plan             PK = USER#<userId>          SK = PLAN
  *   App user         PK = EMAIL#<email>          SK = USER
  *   Sign-in code     PK = PASSCODE#<email>       SK = CODE                       (11-min TTL)
+ *   Codes sent       PK = PASSCODE#<email>       SK = SENT                       (2-day TTL)
  *   Webhook seen     PK = WEBHOOK#<request_id>   SK = SEEN                       (24-h TTL)
  *   Refresh lock     PK = REFRESHLOCK#<userId>   SK = LOCK                       (70-s lease + TTL)
  *
@@ -393,7 +394,7 @@ export async function deleteAccountData({ userId, email }) {
   const deletes = [deleteHousehold(userId)];
   // Another customer may have this email by now. Then what's saved under it is theirs.
   if (email && (!user || user.id === userId)) {
-    deletes.push(deleteUserByEmail(email, userId), deletePasscode(email), leaveWaitlist(email));
+    deletes.push(deleteUserByEmail(email, userId), deletePasscode(email), forgetPasscodesSent(email), leaveWaitlist(email));
   }
   await Promise.all(deletes);
   await countRemoval(userId);
@@ -663,6 +664,49 @@ export async function countPasscodeAttempt(email, max) {
     if (err.name === "ConditionalCheckFailedException") return false;
     throw err;
   }
+}
+
+const passcodesSentKey = (email) => ({ PK: `PASSCODE#${email.toLowerCase()}`, SK: "SENT" });
+
+/** Count one code sent to this address today (UTC). Returns false, and counts nothing, once there have been `max`. */
+export async function countPasscodeSent(email, max, now = Date.now()) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE,
+        Key: passcodesSentKey(email),
+        UpdateExpression: "ADD sent :one",
+        ConditionExpression: "#day = :day AND sent < :max",
+        ExpressionAttributeNames: { "#day": "day" },
+        ExpressionAttributeValues: { ":one": 1, ":day": day, ":max": max },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.name !== "ConditionalCheckFailedException") throw err;
+  }
+  // Either today's limit is reached, or this is the first one today.
+  try {
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE,
+        Item: { ...passcodesSentKey(email), day, sent: 1, ttl: Math.floor(now / 1000) + 2 * 24 * 60 * 60 },
+        ConditionExpression: "attribute_not_exists(PK) OR #day <> :day",
+        ExpressionAttributeNames: { "#day": "day" },
+        ExpressionAttributeValues: { ":day": day },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err.name !== "ConditionalCheckFailedException") throw err;
+    return false;
+  }
+}
+
+/** Start counting again: they signed in, or deleted their account. */
+export async function forgetPasscodesSent(email) {
+  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: passcodesSentKey(email) }));
 }
 
 export async function deletePasscode(email) {

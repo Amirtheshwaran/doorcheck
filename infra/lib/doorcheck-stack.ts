@@ -53,7 +53,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 Lambda that renews every Ring link once a day
  *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
- *   - 5 alarms that email the support address
+ *   - 6 alarms that email the support address
  *
  * The rest of the visit pipeline (Alexa) gets added
  * here as the backlog lands. See docs/ARCHITECTURE.md.
@@ -232,6 +232,7 @@ export class DoorCheckStack extends Stack {
     const sendEmail = new iam.PolicyStatement({
       actions: ["ses:SendEmail", "ses:SendRawEmail"],
       resources: ["*"],
+      conditions: { StringEquals: { "ses:FromAddress": props.sesFromEmail } },
     });
     fn.addToRolePolicy(sendEmail);
 
@@ -546,6 +547,19 @@ export class DoorCheckStack extends Stack {
       apiName: name,
       defaultIntegration: integration,
     });
+
+    // Far more than families need. Without a limit, a flood of requests could
+    // run up the bill. Ring sends an event again if it's turned away.
+    (api.defaultStage!.node.defaultChild as apigwv2.CfnStage).defaultRouteSettings = {
+      throttlingRateLimit: 100, // requests a second
+      throttlingBurstLimit: 300,
+    };
+    alarm(
+      "UnusualTraffic",
+      api.metricCount({ period: Duration.hours(1) }),
+      50_000,
+      "The API got at least 50,000 requests in an hour. Above 100 a second it turns requests away, doorbell events included."
+    );
 
     // Family emails link to the visit page, so the senders need the full address.
     for (const sender of [worker, timer, weekly]) sender.addEnvironment("PUBLIC_URL", api.apiEndpoint);

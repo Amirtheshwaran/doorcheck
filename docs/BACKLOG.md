@@ -101,7 +101,7 @@ Status: done with Ring Emulator (a press on a real doorbell waits for the pilot,
 - Photos are in a private S3 bucket for 30 days, or 7 with `photoDays: 7` on the household (the owner picks in Settings, DC-037). The visit page uses links that expire after 5 minutes.
 - Deleting an account or removing the app deletes its photos, including one still being saved.
 - Checked on staging with Ring Emulator: the photo was saved about 3 seconds after the press, and the alert went out in 0.7 seconds.
-- Left: Ring Elite and other devices with several cameras need a `components` entry in the request; watch the first photos expire after 30 days.
+- Left: watch the first photos expire after 30 days.
 - Acceptance: the snapshot shows on the visit page for a real press; expired objects disappear.
 
 ### DC-015 Family alert and visit page
@@ -112,7 +112,7 @@ Status: in progress
 - Done: Watch live, Call {Parent}, and "What happened" on the visit page (`liveView.js`, `doorcheck/history.js`). Checked on staging with Ring Emulator's doorbell.
 - Later: DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
 - Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Not tried with a real one yet.
-- Not supported: choosing a camera on doorbells with several.
+- Not needed: choosing a camera on doorbells with several. Ring's docs list only the Elite cameras, and describe no doorbell like that.
 - Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
