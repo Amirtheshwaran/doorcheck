@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #eaf1ef;
   --panel: #fff;
   --border: #bccdc8;
@@ -14,6 +14,28 @@
   --error: #9b1c1c;
   --header: #0d3f3a;
   --lamp: #f2b544;
+  --warning: #7a4300;
+  --on-mark: #fff; /* the tick on a green circle */
+}
+
+/* For phones set to dark, so an alert at night isn't blinding. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12201d;
+    --panel: #1c2e2a;
+    --border: #435a54;
+    --text: #eef4f2;
+    --muted: #bccbc7;
+    --accent: #7fc4b8;
+    --button: #26766c;
+    --field: #8fa59f;
+    --link: #9ed6cb;
+    --on: #6fcf8e;
+    --off: #a5b6b1;
+    --error: #ffb4a9;
+    --warning: #f2c27a;
+    --on-mark: #0c1a17;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -477,7 +499,7 @@ button.ghost {
   justify-content: center;
   border-radius: 50%;
   background: var(--on);
-  color: #fff;
+  color: var(--on-mark);
 }
 .confirm-next { display: flex; flex-wrap: wrap; gap: 12px; }
 .confirm-device-list {
@@ -636,12 +658,12 @@ button.ghost {
 .family section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border); }
 .people { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; gap: 14px; }
 .person { padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
-.person h3 { margin-top: 0; }
+.people .person h3, .settings section h3, .family section h3 { margin-top: 0; }
 .person p { margin: 0 0 6px; }
 .person .answers { margin-top: 10px; }
 .person .answers > * { flex: 1 1 150px; width: auto; margin: 0; }
 .setup button.ghost { background: transparent; border-color: var(--field); color: var(--text); }
-.card .warning { color: #7a4300; }
+.card .warning { color: var(--warning); }
 .setup .link { user-select: all; color: var(--text); overflow-wrap: anywhere; }
 
 /* Visitors */
@@ -706,7 +728,7 @@ main > h2 { margin: 0 0 14px; }
 .steps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-weight: 600; }
 .steps p { margin: 0; }
 .step-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 8px; border: 2px solid var(--field); border-radius: 50%; }
-.step-mark.done { border-color: var(--on); background: var(--on); color: #fff; }
+.step-mark.done { border-color: var(--on); background: var(--on); color: var(--on-mark); }
 .today li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
 .today li span:first-child { flex: 0 0 84px; color: var(--muted); }
 .button-row { display: flex; flex-wrap: wrap; gap: 10px; }

@@ -239,7 +239,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 
 ### 4.13 Accessibility
 
-WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible focus, respects reduced motion, plain language, captions on the setup video.
+WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible focus, respects reduced motion, follows the phone's light or dark setting, plain language, captions on the setup video.
 
 ### 4.14 Metrics we log (no personal data in metrics)
 

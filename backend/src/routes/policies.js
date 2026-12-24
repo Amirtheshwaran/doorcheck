@@ -21,6 +21,7 @@ const page = (title, body) => `<!doctype html>
 <title>${title} - DoorCheck</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
+:root { color-scheme: light dark; }
 body { margin: 0; background: #fff; color: #11302c; font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
 nav { display: flex; flex-wrap: wrap; gap: 0 24px; padding: 8px max(20px, 50% - 360px); background: #0d3f3a; }
@@ -35,6 +36,13 @@ a { color: #0f544d; }
 a:focus-visible { outline: 3px solid #0f544d; outline-offset: 3px; }
 .updated { color: #3c5a55; }
 .note { border-left: 4px solid #9b1c1c; padding: 4px 16px; }
+@media (prefers-color-scheme: dark) {
+  body { background: #12201d; color: #eef4f2; }
+  main a { color: #9ed6cb; }
+  main a:focus-visible { outline-color: #9ed6cb; }
+  .updated { color: #bccbc7; }
+  .note { border-color: #ffb4a9; }
+}
 </style>
 </head>
 <body>

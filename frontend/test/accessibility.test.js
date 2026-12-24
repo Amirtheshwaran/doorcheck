@@ -74,6 +74,14 @@ async function open(screen, viewport, check) {
 const describeElement = `(el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : el.classList.length ? "." + [...el.classList].join(".") : "") + " " + JSON.stringify((el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 40))`;
 const inPage = (page, fn, ...args) => page.evaluate(`(${fn})(${[describeElement, ...args.map((a) => JSON.stringify(a))].join(",")})`);
 
+/** The same check with the phone or computer set to dark. */
+async function dark(page) {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const problems = await axe(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  return problems.map((p) => `dark: ${p}`);
+}
+
 /** Everything axe reports, whatever its impact. */
 async function axe(page) {
   await page.evaluate(AXE);
@@ -814,7 +822,7 @@ describe("accessibility", AT_ONCE, () => {
     test(screen.name, async () => {
       const found = [
         ...(await open(screen, PHONE, async (page) => [...(await sizes(page)), ...(await title(page)), ...(await axe(page))])),
-        ...(await open(screen, DESKTOP, async (page) => [...(await axe(page)), ...(await keyboard(page))])),
+        ...(await open(screen, DESKTOP, async (page) => [...(await axe(page)), ...(await dark(page)), ...(await keyboard(page))])),
         ...(await open(screen, ZOOMED, reflow)),
       ];
       assert.equal([...new Set(found)].join("\n"), "");
