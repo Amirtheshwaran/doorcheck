@@ -111,7 +111,7 @@ Status: in progress
 - Checked on staging: a test ring reached a real Apple device by push, and an inbox by email, each sent within half a second.
 - Done: Watch live, Call {Parent}, and "What happened" on the visit page (`liveView.js`, `doorcheck/history.js`). Checked on staging with Ring Emulator's doorbell.
 - Later: DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
-- Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Not tried with a real one yet.
+- Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Ring's own test camera answers this way (2026-12-23). Not seen playing yet, because that browser couldn't.
 - Not needed: choosing a camera on doorbells with several. Ring's docs list only the Elite cameras, and describe no doorbell like that.
 - Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
@@ -224,8 +224,9 @@ Status: in progress
   - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040), but the cameras are Ring's.
 - Done: a fourth run the same day, with D-040 on prod. Linking passed and nothing is paused, so Ring tried live video. Its cameras were offline, and Ring answered 400 with a reason our log left out. The log now has it. It also wanted the plan, trial, and renewal date on the Settings or Home page, not only in the menu. They're on Settings now.
 - Done: prod updated and a fifth run (2026-12-23). Linking passed, and the plan finding is gone. Left on the report: the questionnaire, and live video.
-- Found in that run: signed-in requests that send something (live video, setup, settings, visitors, family) failed with a 500. serverless-express closes the request once the app first waits, and the "signed out everywhere" check waits on the database before the body was read. Bodies under `/api` are now read before that check, and the tests go through the same Lambda adapter, so this can't pass unnoticed again. Fixed and checked on staging.
-- Left: put that fix on prod, then run Ring's check again.
+- Found in that run: signed-in requests that send something (live video, setup, settings, visitors, family) failed with a 500. serverless-express closes the request once the app first waits, and the "signed out everywhere" check waits on the database before the body was read. Bodies under `/api` are now read before that check, and the tests go through the same Lambda adapter, so this can't pass unnoticed again. Fixed on staging and prod.
+- Done: a sixth run the same day, with the fix. Ring accepted live video from prod for the first time. Its garage camera answered with H.265 only, which the tester's browser can't play, so the page said so and closed the session. Both of Ring's cameras were also marked offline. Nothing left to fix on our side; tell the reviewers to use a browser that plays H.265, or a camera that sends H.264.
+- Checked an ordinary camera with the same player (Indoor Cam, 2nd Gen): it still answers with H.264, 1280x720 at 15 frames a second, with a picture in about 3 seconds.
 - Done: the rest of the listing is saved in the console (2026-12-23), except the video, which waits for Ring's PR team.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
