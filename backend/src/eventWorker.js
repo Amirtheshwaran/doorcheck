@@ -20,7 +20,7 @@ const log = createLogger("worker/events");
  * everything we store for them is deleted. The record of it uses Ring's request ID
  * as the reference, so a retry updates the same record.
  *
- * Log the event type only, never Ring account or device IDs (AGENTS.md).
+ * Log the event type only, never Ring account or device IDs.
  */
 export async function handleQueuedEvent(payload, config, receivedAt) {
   const type = payload.data.type;

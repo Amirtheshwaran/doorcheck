@@ -1,6 +1,6 @@
 # Ring platform notes
 
-Last checked 2026-12-10. Ring's docs change often (watch the release notes). For anything not here, check Ring's docs (their MCP server is `https://knowledge.appstore-mcp.ring.amazon.dev/mcp`) and add what you learn.
+Last checked 2026-12-10. Ring's docs change often (watch the release notes). For anything not here, check Ring's docs and add what you learn.
 
 ## Links
 
@@ -138,7 +138,6 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 
 - Reviewers check: functionality matches the listing, nonce-validated linking, prompt webhook handling, HMAC verification, token storage, HTTPS, content policy, UX and error handling, privacy practices matching your policy.
 - Pre-submission: metadata (name, description, screenshots, privacy policy URL), live backend, real-device testing, end-to-end OAuth and webhook checks, reviewer notes, automated security scan.
-- Ring publishes a preflight checklist meant for AI coding agents (see the certify page).
 
 ## UX guide must-dos
 

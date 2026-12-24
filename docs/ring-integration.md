@@ -131,7 +131,3 @@ Every screen in PRODUCT_SPEC 4.7 is built.
 ## A note on `npm audit`
 
 `npm audit` may flag a moderate `minimatch` advisory bundled inside `aws-cdk-lib`. It's only used to deploy and never reaches the Lambda or the browser. Updating `aws-cdk-lib` picks up the fix once AWS ships it.
-
-## Readiness checklist exceptions
-
-[`.ring-readiness.json`](../.ring-readiness.json) lists Ring readiness checks that aren't met yet, with the reason. Right now there aren't any.

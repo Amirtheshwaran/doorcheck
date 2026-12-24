@@ -9,7 +9,7 @@
 | Visit logic (`backend/src/doorcheck/`) | Built, used by the visit pipeline (`visitFlow.js`) |
 | Household setup: doorbells, parent details, owner as first member | Built (`backend/src/doorcheck/household.js`, `routes/household.js`) |
 | Settings (how long photos are kept) and past visits | Built (`backend/src/routes/settings.js`, `doorcheck/photoRules.js`) |
-| Family circle: invitations, alert order, member settings | Built, except removing members (`backend/src/doorcheck/family.js`, `routes/family.js`) |
+| Family circle: invitations, alert order, member settings | Built (`backend/src/doorcheck/family.js`, `routes/family.js`) |
 | Visits: household storage, press to visit, timers, answers, visit page, pretend Echo (staging) | Built (`backend/src/visitFlow.js`) |
 | Family alerts: web push, email, notification setup page | Built (`backend/src/notifier.js`) |
 | Public privacy, terms, and support pages | Built (`backend/src/routes/policies.js`) |
@@ -65,7 +65,7 @@ flowchart LR
 | Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | Built (`snapshot.js`, `photoStore.js`) |
 | Live view proxy (`routes/devices.js`, `routes/visits.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server. An alert link only reaches the doorbell of its own visit, while that visit is open | Working |
 | Visit links | Signed, expiring tokens naming one visit and one member | Built (`doorcheck/visitLinks.js`) |
-| Family web app | React PWA. Replaces today's developer dashboard | DC-015 |
+| Family web app (`frontend/`) | Vite and plain JavaScript, served by the API Lambda | Built |
 | Weekly summary | One Lambda, run every hour on Sundays and Mondays UTC. It emails homes where it's Sunday from 6:30 pm to midnight, and claims each member first so later runs skip them. Members who chose monthly get the whole month on its first Sunday (`backend/src/weeklySummary.js`) | DC-024 |
 | Alarms | Emails the support address when the daily renewal fails three times, when several Ring links are lost at once, or when an event failed every try (`infra/lib/doorcheck-stack.ts`) | DC-035 |
 | Alexa skill | Smart home skill exposing four virtual contact sensors per household; sends ChangeReports | DC-021 |
@@ -141,5 +141,5 @@ Events find their household through the linked Ring account, so no index on `dev
 
 - `DOORCHECK_STAGE` picks the stack: `DoorCheck-staging` or `DoorCheck-prod`, each with its own table, Lambda, logs, and URLs. Prod keeps its table and logs if the stack is deleted.
 - Each stage needs its own Ring endpoint settings (staging vs production in the Ring Developer Console) and its own Alexa skill stage.
-- CI (GitHub Actions) runs install, syntax check, unit tests, dashboard build, and infra type check on every push and PR. Deploying staging from CI with AWS OIDC is DC-002. Prod deploys stay manual.
+- CI (GitHub Actions) runs install, syntax check, unit tests, app build, and infra type check on every push and PR. Deploying staging from CI with AWS OIDC is DC-002. Prod deploys stay manual.
 - CloudWatch alarms: events given up on, failed renewals, lost Ring links, and alerts that took over 10s from the webhook or failed to send. To add: webhook 5xx.

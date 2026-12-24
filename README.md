@@ -29,9 +29,9 @@ The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the des
 | `backend/` | Express app on AWS Lambda: Ring account linking, webhooks, devices and live view API, sign-in |
 | `backend/src/doorcheck/` | Visit logic: visitor windows, visit rules, message copy, signed links |
 | `backend/test/` | Unit tests |
-| `frontend/` | Developer dashboard (Vite): link confirmation, devices, live view |
-| `infra/` | AWS CDK stack: HTTP API, Lambda, DynamoDB, logs |
-| `docs/` | Spec, architecture, Ring notes, backlog, decisions, checklists |
+| `frontend/` | The family app (Vite, plain JavaScript): setup, alerts, visits, visitors, family, settings |
+| `infra/` | AWS CDK stack: HTTP API, Lambdas, queue, timers, DynamoDB, photos, alarms |
+| `docs/` | Spec, architecture, Ring notes, backlog, decisions, certification |
 
 ## Requirements
 
@@ -65,21 +65,22 @@ The full behavior is in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and the des
    | Token Exchange URL | `TokenExchangeUrl` | `https://<api-url>/oauth/token` |
    | Webhook URL | `WebhookUrl` | `https://<api-url>/webhooks/ring` |
 
-6. **Link a test account.** Add your Ring account as a test user, open the Ring Appstore in the Ring app, install DoorCheck, and pick your doorbell. You land on the dashboard with a live view.
+6. **Link a test account.** Add your Ring account as a test user, open the Ring Appstore in the Ring app, install DoorCheck, and pick your doorbell. You land on a confirmation page that leads into setup.
 
 Production is a separate stack: run `npm run secrets` and `npm run deploy` with `DOORCHECK_STAGE=prod`. The prod table and logs are kept if the stack is ever deleted.
 
 ## Local development
 
-`npm run dev` runs the backend on `localhost:3000` and the dashboard on `localhost:5173`, using your `.env` and the deployed staging table. Account linking and webhooks still need the deployed URLs, because Ring can't call `localhost`.
+`npm run dev` runs the backend on `localhost:3000` and the app on `localhost:5173`, using your `.env` and the deployed staging table. Account linking and webhooks still need the deployed URLs, because Ring can't call `localhost`.
 
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `npm test` | Unit tests |
-| `npm run dev` | Backend and dashboard locally |
-| `npm run build` | Build the dashboard |
+| `npm run test:accessibility` | Check every screen in Chrome (build first) |
+| `npm run dev` | Backend and app locally |
+| `npm run build` | Build the app |
 | `npm run listing` | Check the Appstore listing text and make its images |
 | `npm run listing:video` | Make the Appstore video (needs ffmpeg and Ring's badge) |
 | `npm run typecheck:infra` | Type-check the CDK app |
@@ -94,7 +95,7 @@ Production is a separate stack: run `npm run secrets` and `npm run deploy` with 
 - [Ring integration](docs/ring-integration.md): how linking, sign-in, live view, token refresh, and webhooks work
 - [Ring platform notes](docs/RING_PLATFORM_NOTES.md): API facts and gotchas, with sources
 - [Backlog](docs/BACKLOG.md) and [decisions](docs/DECISIONS.md)
-- [Certification checklist](docs/CERTIFICATION_CHECKLIST.md) and [pilot plan](docs/PILOT_PLAN.md)
+- [Certification checklist](docs/CERTIFICATION_CHECKLIST.md)
 
 ## License
 

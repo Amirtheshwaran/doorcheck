@@ -2,7 +2,7 @@
   "name": "doorcheck-frontend",
   "version": "0.1.0",
   "private": true,
-  "description": "DoorCheck developer dashboard: account link confirmation, connected devices, and live view.",
+  "description": "The DoorCheck family app.",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
