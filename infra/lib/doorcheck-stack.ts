@@ -266,9 +266,9 @@ export class DoorCheckStack extends Stack {
     worker.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [photos.bucketArn] }));
     worker.addToRolePolicy(readSecrets);
     worker.addToRolePolicy(sendEmail);
-    // One event at a time, and at most two workers: new AWS accounts can only
-    // run 10 Lambdas at once, and the API needs most of those.
-    worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 2 }));
+    // One event at a time per worker, so a slow one never holds up another
+    // doorbell's. The limit keeps a burst from flooding Ring or the API.
+    worker.addEventSource(new SqsEventSource(events, { batchSize: 1, maxConcurrency: 20 }));
 
     // ── Lambda (visit photos) ────────────────────────────────────────────────
     const snapshot = new NodejsFunction(this, "SnapshotFunction", {

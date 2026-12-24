@@ -121,11 +121,10 @@ Every screen in PRODUCT_SPEC 4.7 is built.
 - **Sessions:** add CSRF tokens for state-changing requests and a server-side revocation store. To sign everyone out, change the stage's `SESSION_SECRET` parameter and deploy.
 - **Sign-in codes:** add per-IP rate limiting (API Gateway throttling or WAF).
 - **IAM:** scope the SES policy to the verified identity and review the DynamoDB grant.
-- **Dead-letter queue alarm**, so a failed event gets noticed.
-- **Lambda concurrency:** new AWS accounts can only run 10 at once. Ask AWS for more.
+- **Lambda concurrency:** the account can run 1,000 at once (checked 2026-12-23), and the worker uses up to 20. New AWS accounts start at 10, so check again if the account changes.
 - **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.
-- **Alarms:** CloudWatch alarms on `"refresh token rejected"`, `"renewal incomplete"`, and `"webhook processing error"` log lines, plus API Gateway throttling.
+- **Alarms:** four exist already, for events given up on, failed renewals, lost Ring links, and alerts that are late or don't send. Add one for `"webhook processing error"` log lines, and API Gateway throttling.
 
 ## A note on `npm audit`
 

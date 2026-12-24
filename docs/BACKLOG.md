@@ -7,10 +7,9 @@ Status values: `todo`, `in progress`, `done`, `blocked`.
 ## M0 Foundations (Dec 10 to Dec 20)
 
 ### DC-000 Accounts and access
-Status: todo
-- Ring Developer Portal account; try the Playground (devices, history, snapshot).
-- AWS account with budget alerts at $25 and $75, plus an admin profile for CDK.
-- Amazon Developer account (Alexa console access).
+Status: in progress
+- Done: Ring Developer Portal, Amazon Developer, and AWS accounts, with an AWS profile for CDK.
+- Left: budget alerts at $25 and $75, the domain, and SES production access.
 - Domain for the landing page and the sender address. The GitHub Student Developer Pack lists domains that are free for students (seen 2026-12-22); check the renewal price first.
 - SES production access once the domain is verified. Until then, email only reaches verified addresses.
 - Office hours questions submitted.
@@ -36,16 +35,17 @@ Status: in progress
 
 ### DC-004 Webhook queue
 Status: done
-- Signature check on the raw body, then an SQS FIFO queue (one group per device or account) with a DLQ and a worker Lambda. `app_integration_removed` still deletes data before the reply.
+- Signature check on the raw body, then an SQS FIFO queue (one group per device or account) with a DLQ and a worker Lambda. `app_integration_removed` goes through it too (D-039).
 - `subscription_*` events make the worker ask Ring for the current plan and save it. No saved plan means "ask Ring", and linking clears it, because one user can relink with a different Ring account.
 - Ring Emulator's `button_press` and subscription events go through the queue on staging.
 - Measured on staging: p95 17 ms over 100 signed deliveries to a warm Lambda. A cold start adds about 0.7 s.
-- Before launch: ask AWS to raise the account's limit of 10 concurrent Lambdas, then raise the worker's limit of 2.
+- The worker handles up to 20 events at once, one at a time per doorbell. It was 2 while the AWS account could only run 10 Lambdas.
 - Acceptance: signed sample payload tests for every event type; an invalid signature returns 401 and enqueues nothing; p95 handler time under 300 ms; duplicate deliveries processed once.
 
 ### DC-005 Static IP check
-Status: todo
-- If Ring returns 406 from Lambda, request an allowlisted static egress IP from Ring support and add a NAT path. Otherwise close.
+Status: done, not needed
+- Ring has never returned 406 to our Lambdas: none in the staging or prod logs (checked 2026-12-23), and linking, token renewal, photos, and live video all work from them.
+- If it ever does, request an allowlisted static egress IP from Ring support and add a NAT path.
 
 ### DC-006 Daily token refresh job
 Status: done (`backend/src/renewal.js`)
@@ -53,7 +53,7 @@ Status: done (`backend/src/renewal.js`)
 - [x] TOK-02 removed from `.ring-readiness.json`.
 - [x] Acceptance: a household with no doorbell activity for 31 days still works (simulated in `renewal.test.js`).
 - [x] Tell the owner once when Ring rejects their link, so they know to add DoorCheck again. Only when the same run renews another link, because Ring gives the same answer when our own secret is wrong.
-- [ ] Get told when a run fails (the alarms in docs/ring-integration.md).
+- [x] Get told when a run fails, or when several links are lost at once (alarms in `infra/lib/doorcheck-stack.ts`).
 
 ## M1 Core alert loop (Dec 21 to Jan 10)
 
@@ -73,7 +73,7 @@ Status: in progress (`doorcheck/family.js`, `routes/family.js`, `familyPage.js`,
 - [x] Accept flow with name, pronoun, and an optional email. A typed email gets alerts only after it's confirmed (D-029).
 - [x] Alert order and "alert everyone at once". Each visit keeps the order it started with.
 - [x] Email and expected-visitor alerts per member, changed by the member or the owner. Notifications are turned on per device.
-- [ ] Remove a member, or leave. It deletes their contact details, so it needs a plan first.
+- [x] Remove a member, or leave. Both delete their contact details right away.
 - [x] Tell the owner when someone joins, and how to remove them.
 - [ ] When a second person joins, the Alexa routine phrases change to "your family" (DC-021 has to ask the owner to update them).
 - [ ] Try joining on a real iPhone, including the Home Screen icon.
@@ -90,7 +90,7 @@ Status: done (`routes/visitors.js`, `visitorsPage.js`)
 Status: done
 - Presses start or join visits from the queue (`backend/src/visitFlow.js`), and a Step Functions run per visit does the timed steps.
 - Every message is recorded on the visit's timeline and sent from there (family: DC-015, parent: DC-021).
-- Staging has a pretend Echo at `#/test/echo`: a made-up family, a test press, and each family member's alerts. It speaks the parent's messages only for a home with an Echo. DC-010 replaces the made-up family.
+- Staging has a pretend Echo at `#/test/echo`: a made-up family, a test press, and each family member's alerts. It speaks the parent's messages only for a home with an Echo. Real setup replaces the made-up family.
 - `backend/test/visitFlow.test.js` drives every path. A no-answer visit with a late answer was also run on staging.
 - Acceptance: an integration test drives a visit through every path (OK, Don't open, no answer then late answer, expected visit).
 
@@ -106,10 +106,10 @@ Status: done with Ring Emulator (a press on a real doorbell waits for the pilot,
 ### DC-015 Family alert and visit page
 Status: in progress
 - Done: message copy (`messages.js`, with the extra "Call them now" line for homes without an Echo), signed visit links (`visitLinks.js`), and a basic visit page with both answers.
-- Done: push and email alerts with retries (`backend/src/notifier.js`), expired subscriptions dropped, and a setup page (`#/notify`) with a test notification and Home Screen steps for iPhone. DC-011 has to send each member their setup link; on staging the pretend Echo page does.
+- Done: push and email alerts with retries (`backend/src/notifier.js`), expired subscriptions dropped, and a setup page (`#/notify`) with a test notification and Home Screen steps for iPhone. Members get their setup link when they join.
 - Checked on staging: a test ring reached a real Apple device by push, and an inbox by email, each sent within half a second.
 - Done: Watch live, Call {Parent}, and "What happened" on the visit page (`liveView.js`, `doorcheck/history.js`). Checked on staging with Ring Emulator's doorbell.
-- Later tickets: DC-010 saves the parent's phone number, which the call button needs. DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
+- Later: DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
 - Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Not tried with a real one yet.
 - Not supported: choosing a camera on doorbells with several.
 - Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; start the React family app.
@@ -173,7 +173,7 @@ Status: done, except the real purchase flow
 
 ### DC-031 Accessibility pass
 Status: in progress (only the phone screen reader checks are left)
-- Done: `npm run test:accessibility` opens every screen in Chrome with made-up data, 45 states in all. It checks axe, text and tap target sizes, tab titles, the keyboard (every control reached, focus always visible), and zoom up to 400%. CI runs it on every push. Add new screens to `frontend/test/screens.js`.
+- Done: `npm run test:accessibility` opens every screen in Chrome with made-up data, 96 states in all. It checks axe, text and tap target sizes, tab titles, the keyboard (every control reached, focus always visible), and zoom up to 400%. CI runs it on every push. Add new screens to `frontend/test/screens.js`.
 - Left: VoiceOver on an iPhone and TalkBack on an Android phone: sign in, answer a visit, turn on notifications, add a visitor.
 - Acceptance: no serious or critical axe findings; manual checks logged.
 
@@ -222,6 +222,7 @@ Status: in progress
   - The Privacy & Legal questionnaire. The listing step is complete, and the console says the tax interview under Pricing and billing has to be done before the form opens. Ring also wants it to say how long each kind of data is kept, what happens when a plan ends or the app is removed, whether photos and video pass through our servers, and how family members get and lose access.
   - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040), but the cameras are Ring's.
 - Done: a fourth run the same day, with D-040 on prod. Linking passed and nothing is paused, so Ring tried live video. Its cameras were offline, and Ring answered 400 with a reason our log left out. The log now has it. It also wanted the plan, trial, and renewal date on the Settings or Home page, not only in the menu. They're on Settings now (on staging, not yet on prod).
+- Left: update prod. It's behind staging by everything since the fourth run: the deletion record, the plan in Settings, H.265 cameras, the funnel, owner notices, new doorbell suggestions, faster retries, paced emails, alert times, and invitations. Then run Ring's check again.
 - Done: the rest of the listing is saved in the console (2026-12-23), except the video, which waits for Ring's PR team.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
