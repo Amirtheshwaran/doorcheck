@@ -216,12 +216,11 @@ Status: in progress
 - Blocked on email: SES is in the sandbox, so sign-in codes and alert emails only reach verified addresses. Needs the domain (DC-000), then SES production access.
 - Done: the prod URLs are in the Ring Developer Console, and Ring's account linking check passed on 2026-12-23.
 - Done: a second run the same day, after screen fixes, cleared three findings: the tutorial (now shows right after linking), alert choices in Settings (now there before setup), and video captions (players are only added once started, and have no sound).
+- Done: a third run the same day cleared "no confirmation screen after linking". The page after the confirmation now repeats what was linked. The name and descriptions are saved in the console.
 - What its report still lists:
-  - A name and description. Both are in the console now (2026-12-23), after that run.
-  - The Privacy & Legal questionnaire. The form opens once the listing and pricing steps are complete.
-  - "No confirmation screen after linking". Our logs fit the confirmation loading and staying open for 28 seconds, so the check may be judging the page after it. That page now repeats what was linked.
-  - Live video, because both of Ring's test cameras are offline. An offline camera can now be tried, and says plainly when no video arrives. A full pass probably needs a camera that's online.
-  - Both screen changes are on staging, where linking passed again on 2026-12-23. Ring reviews the screens only in a production run, so they need one after the next prod deploy.
+  - The Privacy & Legal questionnaire. The listing step is complete, and the console says the tax interview under Pricing and billing has to be done before the form opens. Ring also wants it to say how long each kind of data is kept, what happens when a plan ends or the app is removed, whether photos and video pass through our servers, and how family members get and lose access.
+  - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040, on staging, not yet on prod), but the cameras are Ring's.
+- Done: the rest of the listing is saved in the console (2026-12-23), except the video, which waits for Ring's PR team.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
 

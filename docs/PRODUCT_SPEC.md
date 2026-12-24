@@ -217,7 +217,7 @@ Source of truth: `subscription_activated` / `subscription_deactivated` webhooks 
 - A cancelled trial ends right away, because Ring tells apps to stop access at once. A cancelled paid plan runs to the end of the paid month.
 - Ring doesn't say why a plan ended, so one banner covers both reasons: the DoorCheck plan, or the Ring plan it depends on.
 - Only a "no" from Ring in the last 30 seconds can pause anything. An unclear answer about which home a plan covers counts as covered.
-- Ring's reviewers and our test accounts can be given free access for a limited time.
+- Ring's reviewers and our test accounts can be given free access for a limited time. The accounts Ring's automatic check uses (`@certagent.developer.ring.com`) always have it.
 
 Never build subscription management in the app. Link to Ring's My Apps.
 

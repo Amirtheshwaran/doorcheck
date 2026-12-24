@@ -1979,6 +1979,20 @@ test("free access works without a plan until it runs out", async () => {
   assert.equal((await visits()).length, 1);
 });
 
+test("the accounts Ring's check makes don't need a plan, but lookalikes do", async () => {
+  await withMembers();
+  const linkAs = (ringEmail) =>
+    saveLink(HOME, { accountId: ACCOUNT_ID, accessToken: "access", refreshToken: "refresh", ringEmail, expiresAt: Date.now() + 60 * MINUTE });
+  await linkAs("Check-1@CertAgent.developer.ring.com");
+  await pressWithPlan("a");
+  assert.equal((await visits()).length, 1);
+  assert.equal((await ownerPlan()).paused, false);
+  for (const email of ["a@certagent.developer.ring.com.example.com", "a@xcertagent.developer.ring.com", "certagent.developer.ring.com@example.com"]) {
+    await linkAs(email);
+    assert.equal((await ownerPlan()).paused, true, email);
+  }
+});
+
 test("where plans aren't required, Ring isn't asked. PLAN_REQUIRED turns it on for everyone", async () => {
   await pressWithPlan("a");
   assert.equal(planCalls, 0);

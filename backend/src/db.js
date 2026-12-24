@@ -452,7 +452,9 @@ export async function getPlan(userId) {
 /**
  * May this customer use DoorCheck without a plan? For Ring's reviewers and our
  * own test accounts. `npm run free-access` adds them by a hash of their Ring
- * email, and each entry ends on its own.
+ * email, and each entry ends on its own. The accounts Ring's automatic check
+ * makes always may: Ring gives them no plan. The email comes from Ring, not from
+ * the customer, so nobody else can claim that domain.
  */
 export async function hasFreeAccess(userId) {
   const link = await docClient.send(
@@ -464,11 +466,14 @@ export async function hasFreeAccess(userId) {
   );
   const ringEmail = link.Item?.ringEmail;
   if (!ringEmail) return false;
+  if (ringEmail.trim().toLowerCase().endsWith(RING_CHECK_DOMAIN)) return true;
   const res = await docClient.send(
     new GetCommand({ TableName: TABLE, Key: { PK: `FREE#${emailHash(ringEmail)}`, SK: "ACCESS" } })
   );
   return Boolean(res.Item) && res.Item.ttl * 1000 > Date.now(); // DynamoDB can take days to remove it
 }
+
+const RING_CHECK_DOMAIN = "@certagent.developer.ring.com";
 
 const emailHash = (email) => crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 
