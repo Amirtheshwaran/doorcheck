@@ -221,6 +221,26 @@ export function doorbellGoneMessage({ parent, doorbell }) {
   };
 }
 
+/** What the owner gets when a doorbell has been offline for a while: { title, body, tag, text }. */
+export function doorbellOfflineMessage({ parent, doorbell, since }) {
+  const body = `Nobody is alerted when someone rings "${doorbell}" until it's back online.`;
+  return {
+    title: `${possessive(required(parent, "parent"))} doorbell is offline`,
+    body,
+    tag: "doorcheck-offline",
+    text:
+      `${body} Ring says it went offline at ${since}.\n\n` +
+      `It may have lost power or Wi-Fi. The Ring app has steps for getting it back online. You may want to let ${parent} know.\n\n` +
+      "We'll tell you when it's back.",
+  };
+}
+
+/** The good news after doorbellOfflineMessage: { title, body, tag, text }. */
+export function doorbellOnlineMessage({ parent, doorbell }) {
+  const body = `Alerts work again when someone rings "${doorbell}".`;
+  return { title: `${possessive(required(parent, "parent"))} doorbell is back online`, body, tag: "doorcheck-offline", text: body };
+}
+
 /**
  * The name, if it could only be a name. These emails go to addresses nobody has
  * confirmed, so a "name" must not be able to carry a link or a message.

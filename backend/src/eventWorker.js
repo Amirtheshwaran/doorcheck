@@ -1,6 +1,6 @@
 import { deleteRingAccount, findClaimedTokensByAccountId, isWebhookSeen, markWebhookSeen } from "./db.js";
 import { newReference, recordDeletion } from "./deletionLog.js";
-import { doorbellAdded, doorbellRemoved } from "./doorbells.js";
+import { checkOutage, doorbellAdded, doorbellOffline, doorbellOnline, doorbellRemoved } from "./doorbells.js";
 import { planChanged } from "./plan.js";
 import { handleMotion, handlePress } from "./visitFlow.js";
 import { createLogger } from "./logger.js";
@@ -24,6 +24,9 @@ const log = createLogger("worker/events");
  */
 export async function handleQueuedEvent(payload, config, receivedAt) {
   const type = payload.data.type;
+  // From our own timer (doorbells.js). The webhook doesn't accept this type.
+  if (type === "doorbell_check") return checkOutage(payload.timerId, config);
+
   const requestId = payload.meta?.request_id;
   const accountId = payload.meta?.account_id;
 
@@ -63,6 +66,14 @@ export async function handleQueuedEvent(payload, config, receivedAt) {
       if (type.startsWith("subscription_")) await planChanged(userId, config);
       if (type === "device_removed") await doorbellRemoved(userId, payload.data.attributes?.source, config);
       if (type === "device_added") await doorbellAdded(userId, payload.data.attributes?.source, config);
+      if (type === "device_offline") await doorbellOffline(userId, payload.data.attributes?.source, happenedAt(payload));
+      if (type === "device_online") await doorbellOnline(userId, payload.data.attributes?.source, happenedAt(payload));
+      // A doorbell that rings or sees motion isn't offline, whatever Ring said last.
+      if (type === "button_press" || type === "motion_detected") {
+        await doorbellOnline(userId, payload.data.attributes?.source, happenedAt(payload)).catch((err) =>
+          log.error("could not end an outage", { error: err.name })
+        );
+      }
       // Everything else is only logged.
     })
   );

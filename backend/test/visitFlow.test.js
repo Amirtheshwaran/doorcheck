@@ -11,6 +11,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
 import { listen } from "./lambdaServer.js";
+import { requestCheck } from "../src/doorbells.js";
 import { computeNonce, signSession } from "../src/crypto.js";
 import { deleteAccountData, getClaimedToken, getUserByEmail, putUnclaimedToken } from "../src/db.js";
 import { saveLink } from "./links.js";
@@ -87,6 +88,7 @@ function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeN
   if (condition === "attribute_not_exists(PK) OR checkedAt <= :asked") return !stored || stored.checkedAt <= values[":asked"];
   if (condition === "refreshToken = :old") return stored?.refreshToken === values[":old"];
   if (condition.includes("expiresAt")) return !stored || stored.expiresAt < values[":now"]; // the refresh lock
+  if (condition === "timerId = :timer") return stored?.timerId === values[":timer"];
   if (condition === "version = :read") return stored?.version === values[":read"];
   throw new Error(`Unexpected condition ${condition}`);
 }
@@ -2753,6 +2755,65 @@ test("the owner is told once when a doorbell is no longer shared", async () => {
   await send("device_removed", "gone-5");
   assert.equal(emails.length, 2);
   await handleQueuedEvent({ ...event("device_removed", "other", Date.now()), data: { type: "device_removed", attributes: { source: "a-camera" } } }, {});
+  assert.equal(emails.length, 2);
+});
+
+test("the owner is told when a doorbell stays offline, and when it's back", async () => {
+  await family({ members: [OWNER], doorbells: [{ id: DOORBELL, name: "Front Door", locationId: null }] });
+  const send = (type, id, at) => handleQueuedEvent(event(type, id, at), {});
+  const online = (is) => {
+    const device = ringDevice(DOORBELL, "Front Door");
+    device.included.find((i) => i.type === "device-status").attributes.online = is;
+    shareDevices(device);
+  };
+  const check = async () => {
+    const state = [...timers.values()].at(-1);
+    assert.doesNotMatch(JSON.stringify(state), new RegExp(`${HOME}|${DOORBELL}`)); // Step Functions keeps its history
+    assert.equal((await requestCheck(state)).done, true);
+    await handleQueuedEvent(queued.at(-1), {});
+  };
+  const subjects = () => emails.map((e) => e.subject);
+  const at = Date.now();
+
+  // A router restart is over before the check. Nobody hears about it.
+  await send("device_offline", "off-1", at);
+  await send("device_offline", "off-1b", at + SECOND);
+  assert.equal(timers.size, 1);
+  assert.equal(Date.parse([...timers.values()][0].nextAt), at + 30 * MINUTE);
+  await send("device_online", "on-0", at - MINUTE); // from before it went offline, delivered late
+  assert.ok(keptItems().some((k) => k.includes("OFFLINE#")));
+  await send("device_online", "on-1", at + MINUTE);
+  await check();
+  assert.ok(!keptItems().some((k) => /OFFLINE#|TIMER#/.test(k)));
+
+  // The news that it's back never came, but Ring says it's online.
+  await send("device_offline", "off-2", at);
+  online(true);
+  await check();
+  assert.deepEqual(subjects(), []);
+
+  await send("device_offline", "off-3", at);
+  online(false);
+  devicesError = 500;
+  await assert.rejects(check()); // tried again later
+  devicesError = null;
+  emailDown = true;
+  await assert.rejects(check());
+  emailDown = false;
+  await check();
+  await check(); // delivered twice
+  await send("device_offline", "off-4", at + MINUTE);
+  assert.deepEqual(subjects(), ["Rose's doorbell is offline"]);
+  assert.match(emails[0].text, /^Nobody is alerted when someone rings "Front Door" until it's back online\. Ring says it went offline at \d/);
+
+  // Motion proves it's back, even if Ring doesn't say so.
+  await send("motion_detected", "m-1", at + 2 * MINUTE);
+  assert.deepEqual(subjects(), ["Rose's doorbell is offline", "Rose's doorbell is back online"]);
+
+  await send("device_offline", "off-5", at + 3 * MINUTE);
+  await deleteAccountData({ userId: HOME, email: "pat@example.com" });
+  assert.deepEqual(keptItems().filter((k) => !k.startsWith("WEBHOOK#")), []);
+  await check();
   assert.equal(emails.length, 2);
 });
 

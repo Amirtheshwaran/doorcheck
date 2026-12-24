@@ -230,6 +230,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 - Keep a record of each deletion request made in DoorCheck or the Ring app for 2 years: when, from which, and a reference number. Never who. The owner sees the reference after deleting in DoorCheck.
 - When a family member leaves or is removed, their name, email, settings, and browsers are deleted right away. Past visits say "Someone" instead.
 - If Ring stops accepting DoorCheck's link to the account, tell the owner once how to reconnect.
+- If the doorbell goes offline and Ring still says so 30 minutes later, tell the owner once, and once more when it's back. A ring or motion also means it's back. Shorter outages, like a router restart, aren't worth an alert.
 - If the doorbell is no longer shared with DoorCheck, tell the owner once. It stays in the household, so sharing it again turns alerts back on.
 - Visitor photos are never used for marketing.
 - Public pages at `/about` (what DoorCheck is, and the waitlist), `/privacy` (with the data deletion policy), `/terms`, and `/support` (with the abuse report link).

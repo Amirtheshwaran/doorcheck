@@ -61,6 +61,7 @@ flowchart LR
 | Event worker (`worker.js`, `eventWorker.js`) | One event at a time per device or account. Skips handled `meta.request_id`s and accounts that aren't linked, and on `subscription_*` saves the plan and tells the family if DoorCheck paused or came back. Deletes everything on `app_integration_removed`, and tells the owner on `device_removed` (`doorbells.js`). Four tries, then the DLQ | Working |
 | Visit decider | Map device to household, create or merge the visit, classify it, start the timer, request the snapshot | Built (`visitFlow.js`, `visitStore.js`) |
 | Visit timers (Step Functions) | Each tick runs `dueActions()`: escalate at 60s, NO_ANSWER at 120s, close 15 minutes after the last ring | Built (`timer.js`) |
+| Offline doorbells (Step Functions) | Wait 30 minutes after `device_offline`, then queue a check. The worker asks Ring, and tells the owner if it's still offline | Built (`doorbells.js`) |
 | Notifier | Sends the family's messages from the visit timeline by push and email, records each send there, and logs the time since the ring. The visit timer retries what failed, and a failed "{Member} answered" message gets a short timer run of its own | Built (`notifier.js`, `push.js`, `email.js`). Alexa is DC-021 |
 | Snapshot worker | `POST .../media/image/download`, follow the 303, retry up to 30s, store in S3, save the key on the visit | Built (`snapshot.js`, `photoStore.js`) |
 | Live view proxy (`routes/devices.js`, `routes/visits.js`) | Relays the WHEP SDP offer and answer between the browser and Ring. Tokens stay on the server. An alert link only reaches the doorbell of its own visit, while that visit is open | Working |
@@ -109,7 +110,8 @@ Items DoorCheck adds:
 | `HH#<householdId>` | `VISIT#<firstRingAt>#<event hash>` | The visit object from `doorcheck/visits.js`, plus timeline, handled event hashes, and a version number for safe concurrent writes |
 | `WAITLIST#<email hash>` | `SIGNUP` | An email address from the landing page and when it was added. Expires after 170 days. Deleted with the account that has the same address |
 | `WAITLIST#<date>` | `COUNT` | That day's signups, capped at 500 |
-| `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
+| `TIMER#<timerId>` | `VISIT` | The visit or offline doorbell a timer run belongs to. Step Functions only sees this random ID |
+| `HH#<householdId>` | `OFFLINE#<deviceId>` | When a doorbell went offline and if the owner was told. Deleted when it's back |
 | `USER#<userId>` | `DELETING` | Blocks saving a household or linking again while the account is being deleted. Gone with the link, or ignored after a minute |
 | `USER#<userId>` | `STEPS` | When the home first reached each step, from linking to paying, and the week it linked. Deleted with the link |
 | `FUNNEL#<week>` | `COUNT` | How many homes that linked that week reached each step or removed DoorCheck. Only numbers, kept after accounts are gone (`npm run funnel`) |

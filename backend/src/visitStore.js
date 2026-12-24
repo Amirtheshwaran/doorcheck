@@ -17,7 +17,8 @@ import { docClient, TABLE } from "./table.js";
  *   Visit      PK = HH#<householdId>  SK = VISIT#<firstRingAt>#<event hash>
  *   Push       PK = HH#<householdId>  SK = PUSH#<memberId>#<endpoint hash>   (one browser)
  *   Summary    PK = HH#<householdId>  SK = SUMMARY#<date>#<memberId>   (that week's email was sent)
- *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit)
+ *   Offline    PK = HH#<householdId>  SK = OFFLINE#<deviceId>   (until the doorbell is back)
+ *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit, or to the doorbell that went offline)
  *
  * v1 has one household per linked user, so the household ID is the user ID.
  * A visit ID is "<householdId>/<firstRingAt>/<event hash>", which is enough to
@@ -142,6 +143,83 @@ export async function findVisitByTimer(timerId) {
     new GetCommand({ TableName: TABLE, Key: timerKey(timerId), ConsistentRead: true })
   );
   return res.Item?.visitId ?? null;
+}
+
+const outageKey = (householdId, deviceId) => ({ PK: `HH#${householdId}`, SK: `OFFLINE#${deviceId}` });
+
+/**
+ * Note that a doorbell went offline: { householdId, deviceId, timerId, since }.
+ * Returns what's saved, which is the earlier note if there is one, or null if
+ * the household is gone. Deleting the household deletes these too.
+ */
+export async function createOutage(outage) {
+  const { householdId, deviceId, timerId } = outage;
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: householdKey(householdId),
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: { ...outageKey(householdId, deviceId), ...outage },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+          { Put: { TableName: TABLE, Item: { ...timerKey(timerId), householdId, deviceId } } },
+        ],
+      })
+    );
+    return outage;
+  } catch (err) {
+    const [household, existing] = (err.CancellationReasons || []).map((r) => r.Code);
+    if (household === "ConditionalCheckFailed") return null;
+    if (existing === "ConditionalCheckFailed") return getOutage(householdId, deviceId);
+    throw err;
+  }
+}
+
+export async function getOutage(householdId, deviceId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: outageKey(householdId, deviceId), ConsistentRead: true })
+  );
+  return res.Item ? withoutKeys(res.Item) : null;
+}
+
+/** The outage a timer was started for, or null if it's over. */
+export async function findOutageByTimer(timerId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: timerKey(timerId), ConsistentRead: true })
+  );
+  const outage = res.Item?.deviceId && (await getOutage(res.Item.householdId, res.Item.deviceId));
+  return outage?.timerId === timerId ? outage : null;
+}
+
+/** Remember that the owner knows. Does nothing if the outage is over. */
+export async function markOutageTold(outage, toldAt) {
+  try {
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE,
+        Item: { ...outageKey(outage.householdId, outage.deviceId), ...outage, toldAt },
+        ConditionExpression: "timerId = :timer",
+        ExpressionAttributeValues: { ":timer": outage.timerId },
+      })
+    );
+  } catch (err) {
+    if (err.name !== "ConditionalCheckFailedException") throw err;
+  }
+}
+
+export async function endOutage({ householdId, deviceId, timerId }) {
+  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: timerKey(timerId) }));
+  await docClient.send(new DeleteCommand({ TableName: TABLE, Key: outageKey(householdId, deviceId) }));
 }
 
 /** The household's latest visits, newest first. */

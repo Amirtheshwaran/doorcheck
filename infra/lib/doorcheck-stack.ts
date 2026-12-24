@@ -308,7 +308,8 @@ export class DoorCheckStack extends Stack {
 
     // ── Visit timer ──────────────────────────────────────────────────────────
     // One run per visit: wait, take the step that's due, repeat until the visit
-    // closes. The steps themselves are in backend/src/visitFlow.js.
+    // closes. The steps themselves are in backend/src/visitFlow.js. A doorbell that
+    // goes offline gets a run with one step (backend/src/doorbells.js).
     const timer = new NodejsFunction(this, "TimerFunction", {
       functionName: `${name}-timer`,
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -329,6 +330,8 @@ export class DoorCheckStack extends Stack {
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
     table.grant(timer, ...readAndWrite);
+    events.grantSendMessages(timer); // asks the worker to check on an offline doorbell
+    timer.addEnvironment("EVENT_QUEUE_URL", events.queueUrl);
     timer.addToRolePolicy(readSecrets);
     timer.addToRolePolicy(sendEmail);
 

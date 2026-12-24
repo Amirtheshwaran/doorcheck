@@ -1,11 +1,24 @@
-import { doorbellGoneMessage } from "./doorcheck/messages.js";
+import crypto from "crypto";
+import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
+import { doorbellGoneMessage, doorbellOfflineMessage, doorbellOnlineMessage } from "./doorcheck/messages.js";
 import { MAX_DOORBELLS, OWNER_ID, parentName, problemWith } from "./doorcheck/household.js";
+import { formatClockTime } from "./doorcheck/time.js";
+import { enqueueEvent } from "./eventQueue.js";
 import { notifyMember } from "./notifier.js";
 import { RelinkRequiredError, listDevices, withRingToken } from "./ringClient.js";
-import { getHousehold, updateHousehold } from "./visitStore.js";
+import {
+  createOutage,
+  endOutage,
+  findOutageByTimer,
+  getHousehold,
+  getOutage,
+  markOutageTold,
+  updateHousehold,
+} from "./visitStore.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("doorbells");
+const sfn = new SFNClient({});
 
 /**
  * What to do when a doorbell is shared with DoorCheck, or no longer is.
@@ -85,3 +98,95 @@ const canSuggest = ({ test, doorbells, newDoorbells = [] }, deviceId) =>
   Array.isArray(doorbells) &&
   doorbells.length + newDoorbells.length < MAX_DOORBELLS &&
   ![...doorbells, ...newDoorbells].some((d) => d.id === deviceId);
+
+/**
+ * When a doorbell is offline, rings don't reach anyone. Most outages are a
+ * router restarting, so the owner hears about it only if Ring still says it's
+ * offline half an hour later, and then once more when it's back.
+ *
+ * Step Functions does the waiting, and only sees a random ID. The check itself
+ * goes through the event queue, because it may have to renew the Ring link and
+ * the timer's Lambda could be cut off halfway.
+ */
+const OFFLINE_FOR_MS = 30 * 60 * 1000;
+const TIMER_OVER_MS = 2 * 60 * 60 * 1000;
+
+export async function doorbellOffline(userId, deviceId, at, now = Date.now()) {
+  const household = await getHousehold(userId);
+  if (household?.test || !findDoorbell(household, deviceId)) return;
+  const since = Math.min(at ?? now, now);
+
+  const create = () => createOutage({ householdId: userId, deviceId, timerId: crypto.randomUUID(), since });
+  let outage = await create();
+  // The last check never got an answer from Ring, so this needs a new one.
+  if (outage && !outage.toldAt && now - outage.since > TIMER_OVER_MS && since > outage.since) {
+    await endOutage(outage);
+    outage = await create();
+  }
+  if (!outage || outage.toldAt) return;
+
+  const { timerId } = outage;
+  const nextAt = new Date(Math.max(now, outage.since + OFFLINE_FOR_MS)).toISOString();
+  try {
+    await sfn.send(
+      new StartExecutionCommand({
+        stateMachineArn: process.env.VISIT_TIMER_ARN,
+        name: timerId, // one timer per outage, however often this runs
+        input: JSON.stringify({ timerId, nextAt, doorbell: true }),
+      })
+    );
+  } catch (err) {
+    if (err.name !== "ExecutionAlreadyExists") throw err;
+  }
+}
+
+/** The timer's only step: ask the worker to check. */
+export async function requestCheck({ timerId }) {
+  await enqueueEvent({ meta: { request_id: timerId, account_id: timerId }, data: { type: "doorbell_check" }, timerId });
+  return { timerId, done: true };
+}
+
+/** Tell the owner if the doorbell is still offline. Throws if Ring can't be asked or the owner couldn't be told. */
+export async function checkOutage(timerId, { clientId, clientSecret }, now = Date.now()) {
+  const outage = await findOutageByTimer(timerId);
+  if (!outage || outage.toldAt) return;
+  const { householdId, deviceId } = outage;
+  const household = await getHousehold(householdId);
+  const doorbell = findDoorbell(household, deviceId);
+  // While DoorCheck is paused nobody is alerted anyway, and the family knows.
+  if (!doorbell || household.toldPaused) return endOutage(outage);
+
+  let device;
+  try {
+    const devices = await withRingToken(householdId, clientId, clientSecret, (auth) => listDevices(auth));
+    device = devices.find((d) => d.id === deviceId);
+  } catch (err) {
+    if (!(err instanceof RelinkRequiredError)) throw err;
+  }
+  // Not listed, or the link has ended: the owner is told about those separately.
+  if (device?.online !== false) return endOutage(outage);
+
+  const owner = household.members.find((m) => m.id === OWNER_ID);
+  const since = formatClockTime(outage.since, household.timeZone);
+  const message = doorbellOfflineMessage({ parent: parentName(household), doorbell: doorbell.name, since });
+  if (owner && !(await notifyMember(householdId, owner, message))) throw new Error("Owner not told about the outage");
+  await markOutageTold(outage, now);
+  log.info("owner told that a doorbell is offline");
+}
+
+/** Throws if the owner couldn't be told it's back, so the event is tried again. */
+export async function doorbellOnline(userId, deviceId, at = Date.now()) {
+  const outage = await getOutage(userId, deviceId);
+  if (!outage || at < outage.since) return; // a late delivery from before it went offline
+  if (outage.toldAt) {
+    const household = await getHousehold(userId);
+    const doorbell = findDoorbell(household, deviceId);
+    const owner = household?.members.find((m) => m.id === OWNER_ID);
+    const message = doorbell && doorbellOnlineMessage({ parent: parentName(household), doorbell: doorbell.name });
+    if (message && owner && !(await notifyMember(userId, owner, message))) {
+      throw new Error("Owner not told the doorbell is back");
+    }
+    log.info("owner told that a doorbell is back online");
+  }
+  await endOutage(outage);
+}
