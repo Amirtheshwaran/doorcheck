@@ -58,6 +58,8 @@ export function renderVisitPage(app, token) {
   let stopped = false;
   let timer;
 
+  let parent = "your parent"; // until we know their name
+
   // When the button someone just used goes away, their place moves to what happened.
   const keepPlace = (had) => {
     if (had !== document.body && !isShown(had)) details.focus();
@@ -65,6 +67,7 @@ export function renderVisitPage(app, token) {
 
   function show(visit) {
     const had = document.activeElement;
+    parent = visit.parent;
     const html = visitHtml(visit);
     // Leave the page alone when nothing changed, so screen readers stay quiet.
     if (html !== shown) details.innerHTML = shown = html;
@@ -111,10 +114,11 @@ export function renderVisitPage(app, token) {
     const had = document.activeElement;
     details.innerHTML = shown =
       err.status === 401
-        ? "<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call them now.</p>"
+        ? `<h2>Link expired</h2><p>Visit links work for 30 minutes. If you're worried, call ${escapeHtml(parent)} now.</p>`
         : "<h2>Visit not found</h2><p>This visit is no longer available.</p>";
     showWatch(false);
-    answers.hidden = photo.hidden = call.hidden = suggestInvite.hidden = history.hidden = true;
+    answers.hidden = photo.hidden = suggestInvite.hidden = history.hidden = true;
+    if (err.status !== 401) call.hidden = true; // calling is what's left when a link expires
     answerError.textContent = loadError.textContent = "";
     keepPlace(had);
   }
@@ -156,7 +160,7 @@ export function renderVisitPage(app, token) {
     } catch (err) {
       if (stopped) return;
       if (err.status === 401 || err.status === 404) showEnded(err);
-      else answerError.textContent = "Your answer wasn't sent. Try again, or call them now.";
+      else answerError.textContent = `Your answer wasn't sent. Try again, or call ${parent} now.`;
     } finally {
       answering = false;
       changes += 1;

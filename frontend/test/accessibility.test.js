@@ -849,6 +849,13 @@ describe("accessibility", AT_ONCE, () => {
   }
 });
 
+test("a link that expires while it's open still says who to call", () =>
+  open(screen("visit, expired while open"), PHONE, async (page) => {
+    await page.getByText("If you're worried, call Mom now.").waitFor();
+    assert.match(await page.getByRole("link", { name: "Call Mom" }).getAttribute("href"), /^tel:/);
+    assert.equal(await page.getByRole("button", { name: "OK to open" }).isVisible(), false);
+  }));
+
 test("the owner can remove a family member, and the focus stays on the page", () =>
   open(screen("family, removing someone"), PHONE, async (page) => {
     assert.equal(await focused(page), "keep");

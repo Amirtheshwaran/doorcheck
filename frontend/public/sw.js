@@ -39,7 +39,7 @@ button { min-height: 48px; padding: 11px 20px; border: 0; border-radius: 8px; ba
 </style>
 <body>
 <main><h1>You're offline</h1>
-<p>DoorCheck needs the internet to show the door. If you're worried about someone, call them now.</p>
+<p>DoorCheck needs the internet to show the door. If you're worried, call your parent now.</p>
 <button onclick="location.reload()">Try again</button></main>
 <script>addEventListener("online", () => location.reload())</script></body></html>`;
 

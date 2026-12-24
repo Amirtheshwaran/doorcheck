@@ -380,6 +380,7 @@ export const screens = [
   { name: "visit, answered by an owner on their own", path: "/#/visit?t=x", ready: "text=Invite someone who can help", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, closed: true, suggestInvite: true } } },
   { name: "visit, someone is calling", path: "/#/visit?t=x", ready: "text=Priya started calling Mom", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, calling: { by: "Priya", time: "2:15 PM" } } } },
   { name: "visit, test", path: "/#/visit?t=x", ready: "text=the test Priya started", heading: "Someone's at Mom's door", api: { "GET /api/visit": { ...visit, testBy: "Priya" } } },
+  { name: "visit, expired while open", path: "/#/visit?t=x", heading: "Link expired", ready: "text=OK to open", api: { "POST /api/visit/answer": error(401, "expired") }, act: async (page) => { await button(page, "OK to open").click(); await page.getByText("Link expired").waitFor(); } },
   { name: "visit, link expired", path: "/#/visit?t=x", heading: "Link expired", api: { "GET /api/visit": error(401, "expired") } },
   { name: "notifications", path: "/#/notify?t=x&back", ready: "text=Other alert settings", heading: /^(Hi Maya|Notifications)/ },
   { name: "notifications, no plan", path: "/#/notify?t=x", ready: "text=there's no active plan", heading: /^(Hi Maya|Notifications)/, api: { "GET /api/notifications": { member: "Maya", parent: "Mom", publicKey: "key", on: false, settings, noPlan: true } } },
