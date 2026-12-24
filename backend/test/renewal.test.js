@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { SESClient } from "@aws-sdk/client-ses";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { getClaimedToken } from "../src/db.js";
 import { saveLink } from "./links.js";
@@ -26,7 +27,7 @@ async function fakeDynamo(command) {
       items.set(key, input.Item);
       return {};
     case "TransactWriteCommand": {
-      const { Item } = input.TransactItems[0].Put;
+      const { Item } = input.TransactItems.find((t) => t.Put).Put;
       items.set(`${Item.PK}/${Item.SK}`, Item);
       return {};
     }
@@ -38,6 +39,7 @@ async function fakeDynamo(command) {
       items.delete(key);
       return {};
     case "QueryCommand": {
+      if (!input.IndexName) return { Items: [] }; // nobody has turned notifications on
       const found = [...items.values()].filter((i) => i.status === values[":s"]);
       const at = input.ExclusiveStartKey?.at ?? 0;
       const LastEvaluatedKey = at + 1 < found.length ? { at: at + 1 } : undefined;
@@ -84,11 +86,17 @@ async function link(customer, renewedAt = Date.now() - DAY) {
 const stored = async (customer) => (await getClaimedToken(customer)).refreshToken;
 
 let lines;
+let emails;
+let emailDown;
 before(() => {
   for (const name of ["RING_CLIENT_SECRET", "RING_HMAC_SIGNING_KEY", "VAPID_PRIVATE_KEY"]) process.env[name] ??= "test";
   process.env.TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   mock.method(globalThis, "fetch", fakeRing);
+  mock.method(SESClient.prototype, "send", async ({ input }) => {
+    if (emailDown) throw new Error("throttled");
+    emails.push([input.Destination.ToAddresses[0], input.Message.Subject.Data]);
+  });
   mock.method(AbortSignal, "timeout", (ms) => {
     timeLimit = ms;
     return new AbortController().signal;
@@ -108,6 +116,8 @@ beforeEach(() => {
   ring = new Map();
   calls = [];
   lines = [];
+  emails = [];
+  emailDown = false;
   answer = null;
 });
 
@@ -154,6 +164,59 @@ test("a link Ring rejected is reported but not deleted, and doesn't cause anothe
   assert.deepEqual([result.renewed, result.rejected], [1, 1]);
   assert.equal(await stored("gone"), "gone:1");
   assert.match(lines.join("\n"), /"daysSinceRenewed":40/);
+});
+
+const home = (id) =>
+  items.set(`HH#${id}/META`, {
+    PK: `HH#${id}`, SK: "META", id, version: "v1",
+    parent: { name: "Rosa", nickname: "Mom" }, members: [{ id: "owner", name: "Priya", email: `${id}@example.com` }],
+  });
+const LOST = "DoorCheck isn't connected to Ring anymore";
+
+test("the owner of a lost link is told once, and again if a new link is lost", async () => {
+  await link("gone", START - 40 * DAY);
+  home("gone");
+  await link("fine");
+  home("fine");
+  emailDown = true;
+  await renewLinks(config);
+  assert.deepEqual(emails, []);
+  emailDown = false;
+  for (const day of [1, 2]) {
+    mock.timers.setTime(START + day * DAY);
+    await renewLinks(config);
+  }
+  assert.deepEqual(emails, [["gone@example.com", LOST]]);
+
+  await link("gone", START + 2 * DAY);
+  mock.timers.setTime(START + 3 * DAY);
+  await renewLinks(config);
+  ring.delete("gone:2"); // revoked
+  mock.timers.setTime(START + 4 * DAY);
+  await renewLinks(config);
+  assert.deepEqual(emails, [["gone@example.com", LOST], ["gone@example.com", LOST]]);
+  assert.doesNotMatch(lines.join("\n"), /example\.com|Rosa|Priya/);
+});
+
+test("nobody is told if our own secret may be wrong, or they left or linked again meanwhile", async () => {
+  await link("a", START - 40 * DAY);
+  home("a");
+  await assert.rejects(renewLinks(config), /rejected every link/);
+  await link("b", START - 2 * DAY);
+  answer = (used) => {
+    if (used.startsWith("a")) items.get("USER#a/TOKEN").createdAt = START; // linked again
+    return null;
+  };
+  await renewLinks(config);
+  await link("leaving", START - 40 * DAY);
+  home("leaving");
+  await link("c");
+  answer = (used) => {
+    if (used.startsWith("leaving")) items.delete("USER#leaving/TOKEN");
+    return null;
+  };
+  await renewLinks(config);
+  assert.deepEqual(emails, []);
 });
 
 test("it stops when Ring says to slow down", async () => {

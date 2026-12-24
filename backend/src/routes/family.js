@@ -17,7 +17,7 @@ import {
   requestEmail,
 } from "../doorcheck/family.js";
 import { OWNER_ID, PRONOUNS, isEmail, parentName, readName } from "../doorcheck/household.js";
-import { confirmEmailMessage, inviteEmail, memberLeftMessage } from "../doorcheck/messages.js";
+import { confirmEmailMessage, inviteEmail, memberJoinedMessage, memberLeftMessage } from "../doorcheck/messages.js";
 import {
   INVITE_TTL_MS,
   createConfirmToken,
@@ -162,6 +162,9 @@ export function familyRouter() {
       ? counted && (await sendConfirmation(req, household, member))
       : null;
     log.info("member joined", { members: household.members.length, confirmationSent: confirm });
+    if (!(await tellOwner(household, memberJoinedMessage({ parent: parentName(household), member: name })))) {
+      log.warn("owner not told that a member joined");
+    }
     res.status(201).json({
       link: memberSetupPath(household.id, memberId),
       confirmationSent: confirm,
@@ -180,15 +183,11 @@ export function familyRouter() {
     const { household, member } = await takeOut(memberId, (edit) => changeSaved(householdId, edit));
     if (member) {
       log.info("member left", { members: household.members.length });
-      const owner = household.members.find((m) => m.id === OWNER_ID);
       const alone = household.members.length === 1;
-      const told =
-        owner &&
-        (await notifyMember(
-          household.id,
-          owner,
-          memberLeftMessage({ parent: parentName(household), member: member.name, alone })
-        ));
+      const told = await tellOwner(
+        household,
+        memberLeftMessage({ parent: parentName(household), member: member.name, alone })
+      );
       if (!told) log.warn("owner not told that a member left");
     }
     res.json({ status: "left" });
@@ -278,6 +277,12 @@ function readSettings(body) {
   }
   if (!Object.keys(settings).length) throw new FamilyError("invalid");
   return settings;
+}
+
+/** Send the account owner news about the family. Returns false if it didn't reach them. */
+async function tellOwner(household, message) {
+  const owner = household.members.find((m) => m.id === OWNER_ID);
+  return Boolean(owner) && notifyMember(household.id, owner, message);
 }
 
 const origin = (req) => `https://${req.get("host")}`;

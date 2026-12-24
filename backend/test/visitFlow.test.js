@@ -1589,11 +1589,15 @@ test("a typed email gets no alerts until it's confirmed", async () => {
   assert.equal(shown.email, null);
   const joined = await ask("POST", "/api/invite", { name: "Leo", pronoun: "he", email: "leo@example.com" }, asInvited(invites[0].link));
   assert.equal(joined.confirmationSent, true);
-  assert.deepEqual(emailedTo(), ["leo@example.com"]);
+  assert.deepEqual(emails.map((e) => [e.to, e.subject]), [
+    ["leo@example.com", "Confirm your email for DoorCheck"],
+    ["priya@example.com", "Leo joined your DoorCheck family"], // the owner hears about it
+  ]);
   const confirm = { "X-Confirm-Token": tokenIn(emails[0].text) };
+  emails = [];
 
   await press();
-  assert.deepEqual(emailedTo(), ["leo@example.com", "priya@example.com"]);
+  assert.deepEqual(emailedTo(), ["priya@example.com"]);
 
   assert.deepEqual(await ask("POST", "/api/confirm-email", {}, confirm), { status: 200, parent: "Rose" });
   assert.equal((await ask("POST", "/api/confirm-email", {}, confirm)).status, 200);

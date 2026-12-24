@@ -178,6 +178,28 @@ export function planMessage(paused, { parent, owner }) {
   };
 }
 
+/** What the owner gets when someone joins the family: { title, body, tag, text }. */
+export function memberJoinedMessage({ parent, member }) {
+  const body = `${member} can now get an alert when someone rings ${possessive(required(parent, "parent"))} doorbell.`;
+  return {
+    title: `${member} joined your DoorCheck family`,
+    body,
+    tag: "doorcheck-family",
+    text: `${body}\n\nIf you don't know who this is, remove them on the Family page in DoorCheck.`,
+  };
+}
+
+/** What the owner gets when Ring no longer accepts DoorCheck's link: { title, body, tag, text }. */
+export function linkLostMessage({ parent }) {
+  const body = `Nobody is alerted when someone rings ${possessive(required(parent, "parent"))} doorbell.`;
+  return {
+    title: "DoorCheck isn't connected to Ring anymore",
+    body,
+    tag: "doorcheck-link",
+    text: `${body}\n\nTo reconnect, open the Ring app, go to the Ring Appstore, and add DoorCheck again. Your details are still saved.`,
+  };
+}
+
 /** What the owner gets when a family member leaves: { title, body, tag, text }. */
 export function memberLeftMessage({ parent, member, alone }) {
   const body =

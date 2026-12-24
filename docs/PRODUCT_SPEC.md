@@ -158,7 +158,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
 2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video, which starts only when asked. A camera Ring reports as offline says so and has its own "Try live video" button, because Ring's status can be out of date. "Start all video" leaves it out. Video that hasn't arrived after 15 seconds counts as failed.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
-4. **Family:** members, escalation order, channels per member, invite, remove. Members can also leave from their own setup link, and the owner is told. Both ask first.
+4. **Family:** members, escalation order, channels per member, invite, remove. The owner is told when someone joins. Members can also leave from their own setup link, and the owner is told. Both ask first.
 5. **Parent setup:** name, nickname, phone.
 6. **Settings:** the plan and its dates, how long photos are kept (7 or 30 days), sign out, delete the account and all data, and links to the owner's alert settings and the privacy page. Switching to 7 days asks first, then deletes older photos right away.
 7. **Past visits** (account owner only): the last 30 days, newest first, with when someone rang, how it went, and the photo while it's kept. No live video, and answers can't be changed. The weekly summary is only an email.
@@ -228,6 +228,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 - Delete everything (including backups) on `app_integration_removed` or the in-app delete request. That covers every DoorCheck user linked to that Ring account.
 - Keep a record of each deletion request made in DoorCheck or the Ring app for 2 years: when, from which, and a reference number. Never who. The owner sees the reference after deleting in DoorCheck.
 - When a family member leaves or is removed, their name, email, settings, and browsers are deleted right away. Past visits say "Someone" instead.
+- If Ring stops accepting DoorCheck's link to the account, tell the owner once how to reconnect.
 - If the doorbell is no longer shared with DoorCheck, tell the owner once. It stays in the household, so sharing it again turns alerts back on.
 - Visitor photos are never used for marketing.
 - Public pages at `/about` (what DoorCheck is, and the waitlist), `/privacy` (with the data deletion policy), `/terms`, and `/support` (with the abuse report link).

@@ -371,12 +371,22 @@ export class DoorCheckStack extends Stack {
         DYNAMODB_TABLE: table.tableName,
         RING_CLIENT_ID: props.ringClientId,
         SECRETS_PATH: secretsPath,
+        SES_FROM_EMAIL: props.sesFromEmail,
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
-    // It only reads and replaces tokens, and takes the refresh lock.
-    table.grant(renewal, "dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem");
+    // It reads and replaces tokens, takes the refresh lock, and tells owners once
+    // when their link is lost.
+    table.grant(
+      renewal,
+      "dynamodb:Query",
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:ConditionCheckItem"
+    );
     renewal.addToRolePolicy(readSecrets);
+    renewal.addToRolePolicy(sendEmail);
     new Rule(this, "DailyRenewal", {
       schedule: Schedule.cron({ minute: "20", hour: "9" }), // UTC, early morning in the US
       targets: [new LambdaFunction(renewal)],

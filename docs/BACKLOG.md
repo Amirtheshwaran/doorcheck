@@ -52,7 +52,7 @@ Status: done (`backend/src/renewal.js`)
 - [x] EventBridge rule, once a day, refreshes every linked household through `getValidToken` (shares the refresh lock).
 - [x] TOK-02 removed from `.ring-readiness.json`.
 - [x] Acceptance: a household with no doorbell activity for 31 days still works (simulated in `renewal.test.js`).
-- [ ] Tell the owner when Ring rejects their link, so they know to add DoorCheck again. Today only the dashboard says so.
+- [x] Tell the owner once when Ring rejects their link, so they know to add DoorCheck again. Only when the same run renews another link, because Ring gives the same answer when our own secret is wrong.
 - [ ] Get told when a run fails (the alarms in docs/ring-integration.md).
 
 ## M1 Core alert loop (Dec 21 to Jan 10)
@@ -74,7 +74,7 @@ Status: in progress (`doorcheck/family.js`, `routes/family.js`, `familyPage.js`,
 - [x] Alert order and "alert everyone at once". Each visit keeps the order it started with.
 - [x] Email and expected-visitor alerts per member, changed by the member or the owner. Notifications are turned on per device.
 - [ ] Remove a member, or leave. It deletes their contact details, so it needs a plan first.
-- [ ] Tell the owner when someone joins.
+- [x] Tell the owner when someone joins, and how to remove them.
 - [ ] When a second person joins, the Alexa routine phrases change to "your family" (DC-021 has to ask the owner to update them).
 - [ ] Try joining on a real iPhone, including the Home Screen icon.
 - Acceptance: up to 5 members; order changes apply to the next visit.
