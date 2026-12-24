@@ -28,9 +28,10 @@ const OFFLINE = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>You're offline - DoorCheck</title>
 <style>
 :root { color-scheme: light dark; }
-body { margin: 0; padding: 15vh 24px; background: #eaf1ef; color: #11302c; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
-h1 { font-size: 26px; }
-button { min-height: 48px; padding: 11px 20px; border: 0; border-radius: 8px; background: #155e57; color: #fff; font: 600 18px system-ui; }
+@supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+body { margin: 0; padding: 15vh 24px; background: #eaf1ef; color: #11302c; font: 1.125rem/1.5 system-ui, sans-serif; text-align: center; }
+h1 { font-size: 1.625rem; }
+button { min-height: 48px; padding: 11px 20px; border: 0; border-radius: 8px; background: #155e57; color: #fff; font: 600 1.125rem system-ui; }
 @media (prefers-color-scheme: dark) {
   body { background: #12201d; color: #eef4f2; }
   button { background: #26766c; }

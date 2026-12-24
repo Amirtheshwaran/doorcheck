@@ -130,6 +130,24 @@ const reflow = (page) =>
     return found;
   });
 
+/** The same page for someone who set their browser's text to twice the normal size. */
+async function bigText(page) {
+  const browserSettings = await page.context().newCDPSession(page);
+  await browserSettings.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  const small = await inPage(page, (describeElement) => {
+    const found = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement;
+      if (!walker.currentNode.data.trim() || !el.checkVisibility({ visibilityProperty: true }) || el.closest("script, style, option, .door-card")) continue;
+      if (parseFloat(getComputedStyle(el).fontSize) < 36) found.add(`text stayed at ${getComputedStyle(el).fontSize}: ${describeElement(el)}`);
+    }
+    return [...found];
+  });
+  const problems = [...small, ...(await reflow(page))];
+  return problems.map((p) => `big text: ${p}`);
+}
+
 /** Tab through the page: every control must be reached, and show that it has the focus. */
 async function keyboard(page) {
   await page.evaluate(() => {
@@ -821,7 +839,7 @@ describe("accessibility", AT_ONCE, () => {
   for (const screen of screens) {
     test(screen.name, async () => {
       const found = [
-        ...(await open(screen, PHONE, async (page) => [...(await sizes(page)), ...(await title(page)), ...(await axe(page))])),
+        ...(await open(screen, PHONE, async (page) => [...(await sizes(page)), ...(await title(page)), ...(await axe(page)), ...(await bigText(page))])),
         ...(await open(screen, DESKTOP, async (page) => [...(await axe(page)), ...(await dark(page)), ...(await keyboard(page))])),
         ...(await open(screen, ZOOMED, reflow)),
       ];

@@ -38,6 +38,11 @@
   }
 }
 
+/* iPhones only pass on the text size chosen in Settings through this font. */
+@supports (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; }
+}
+
 * { box-sizing: border-box; }
 button, input, select { font-family: inherit; }
 
@@ -49,8 +54,9 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.4;
+  overflow-wrap: break-word; /* long email addresses, in large text */
 }
 
 /* For screen readers only */
@@ -73,7 +79,7 @@ body {
 }
 
 .topbar h1 {
-  font-size: 22px;
+  font-size: 1.375rem;
   margin: 0;
   font-weight: 700;
 }
@@ -108,7 +114,7 @@ input {
   border: 1px solid var(--field);
   background: var(--panel);
   color: var(--text);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 button {
@@ -118,7 +124,7 @@ button {
   border: 1px solid transparent; /* high contrast mode draws it */
   background: var(--button);
   color: #fff;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -135,7 +141,7 @@ button.ghost {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .wall-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 14px; }
@@ -188,7 +194,7 @@ button.ghost {
   gap: 6px;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #fff;
@@ -225,7 +231,7 @@ button.ghost {
   z-index: 3;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #fff;
@@ -251,7 +257,7 @@ button.ghost {
 }
 .overlay-icon { color: #f3b4a8; }
 .overlay-text {
-  font-size: 18px;
+  font-size: 1.125rem;
   max-width: 44ch;
   padding: 0 16px;
   text-align: center;
@@ -267,7 +273,7 @@ button.ghost {
   justify-content: space-between;
   padding: 8px 10px;
   background: rgba(0, 0, 0, 0.7); /* the name stays readable over any picture */
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; }
@@ -281,7 +287,7 @@ button.ghost {
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  font-size: 18px;
+  font-size: 1.125rem;
   pointer-events: none;
 }
 .tile-msg:empty { display: none !important; }
@@ -319,7 +325,7 @@ button.ghost {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1;
   background: rgba(0, 0, 0, 0.7);
   border: 1px solid #fff;
@@ -368,7 +374,7 @@ button.ghost {
 }
 
 .menu-head {
-  font-size: 18px;
+  font-size: 1.125rem;
   color: var(--muted);
   padding: 6px 8px;
 }
@@ -383,9 +389,9 @@ button.ghost {
   gap: 4px 10px;
   padding: 6px 0;
 }
-.sub-detail { font-size: 18px; color: var(--muted); text-align: right; }
-.sub-muted { font-size: 18px; color: var(--muted); }
-.sub-hint { margin: 6px 0 2px; font-size: 18px; line-height: 1.45; color: var(--muted); }
+.sub-detail { font-size: 1.125rem; color: var(--muted); text-align: right; }
+.sub-muted { font-size: 1.125rem; color: var(--muted); }
+.sub-hint { margin: 6px 0 2px; font-size: 1.125rem; line-height: 1.45; color: var(--muted); }
 
 .device-list { list-style: none; margin: 0; padding: 0; }
 
@@ -438,8 +444,8 @@ button.ghost {
 }
 
 .device-status { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.device-state { font-size: 18px; color: var(--muted); }
-.device-empty { color: var(--muted); padding: 10px 8px; font-size: 18px; }
+.device-state { font-size: 1.125rem; color: var(--muted); }
+.device-empty { color: var(--muted); padding: 10px 8px; font-size: 1.125rem; }
 
 .menu-sep { height: 1px; background: var(--border); margin: 8px 4px; }
 
@@ -450,7 +456,7 @@ button.ghost {
   border: none;
   padding: 10px 8px;
   border-radius: 8px;
-  font-size: 18px;
+  font-size: 1.125rem;
   color: var(--text);
 }
 .menu-item:hover { background: var(--bg); }
@@ -523,7 +529,7 @@ button.ghost {
 
 /* Tile status label (text + color, not color alone) */
 .tile-bar .device-status { gap: 5px; }
-.tile-bar .device-state { font-size: 18px; color: var(--text); }
+.tile-bar .device-state { font-size: 1.125rem; color: var(--text); }
 
 /* Visit page and pretend Echo */
 .answers { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
@@ -531,7 +537,7 @@ button.ghost {
 .answers button:disabled, .answers button[aria-disabled] { opacity: 0.6; cursor: default; }
 .answers .ok { background: #17703a; }
 .answers .dont { background: #9b1c1c; }
-.visit p, .visit button { font-size: 18px; }
+.visit p, .visit button { font-size: 1.125rem; }
 .photo {
   position: relative;
   display: grid;
@@ -546,7 +552,7 @@ button.ghost {
 .photo img { width: 100%; height: auto; }
 .photo .caption {
   margin: 0;
-  padding: 0 12px; font-size: 18px; text-align: center; }
+  padding: 0 12px; font-size: 1.125rem; text-align: center; }
 .photo .caption:empty { display: none; }
 /* Some browsers won't start a video that isn't displayed, so it waits unseen. */
 .photo video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
@@ -556,21 +562,21 @@ button.ghost {
 .photo.live img, .photo.live .caption { display: none; }
 .watch { margin-top: 12px; }
 .watch button { width: 100%; min-height: 48px; color: var(--text); font-weight: 600; }
-.watch p { margin: 8px 0 0; font-size: 18px; }
+.watch p { margin: 8px 0 0; font-size: 1.125rem; }
 .watch p:empty { display: none; }
 .watch[hidden], .call[hidden], .history[hidden] { display: none; }
 .card .call { display: block; margin-top: 12px; padding: 13px; }
 .visit .error:empty { display: none; }
 .history { margin-top: 22px; border-top: 1px solid var(--border); }
-.history h3 { margin: 16px 0 6px; font-size: 18px; }
+.history h3 { margin: 16px 0 6px; font-size: 1.125rem; }
 .history ol { list-style: none; margin: 0; padding: 0; }
-.history li { display: flex; gap: 10px; padding: 5px 0; font-size: 18px; line-height: 1.4; }
+.history li { display: flex; gap: 10px; padding: 5px 0; font-size: 1.125rem; line-height: 1.4; }
 .history li span { flex: 0 0 84px; color: var(--muted); }
-.card .answered { color: var(--text); font-size: 18px; }
+.card .answered { color: var(--text); font-size: 1.125rem; }
 
 .echo-test { display: grid; gap: 20px; max-width: 760px; margin: 0 auto; padding: 24px; }
 .echo-test .card { max-width: none; }
-.echo-test h2 { font-size: 20px; margin: 0 0 8px; }
+.echo-test h2 { font-size: 1.25rem; margin: 0 0 8px; }
 .echo-test input { width: 100%; margin-top: 8px; }
 .echo-test .card a { color: var(--link); }
 .echo-test select {
@@ -583,11 +589,11 @@ button.ghost {
   border: 1px solid var(--field);
   background: var(--panel);
   color: var(--text);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 .messages { list-style: none; margin: 0; padding: 0; }
 .messages li { padding: 10px 0; border-top: 1px solid var(--border); line-height: 1.5; }
-.messages .time { color: var(--muted); font-size: 18px; }
+.messages .time { color: var(--muted); font-size: 1.125rem; }
 .messages a { color: var(--link); }
 
 /* Household setup */
@@ -595,10 +601,10 @@ button.ghost {
 .topbar .menu-panel a { color: var(--link); }
 .topbar > a:focus-visible, .menu-btn:focus-visible { outline-color: var(--lamp); }
 .card.setup { max-width: 560px; }
-.setup p, .setup label, .setup li, .setup legend, .setup summary, .setup input, .setup select, .setup button, .button { font-size: 18px; }
+.setup p, .setup label, .setup li, .setup legend, .setup summary, .setup input, .setup select, .setup button, .button { font-size: 1.125rem; }
 .setup form { gap: 26px; }
 .setup fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
-.setup legend { padding: 0; margin-bottom: 10px; font-size: 20px; font-weight: 600; }
+.setup legend { padding: 0; margin-bottom: 10px; font-size: 1.25rem; font-weight: 600; }
 .setup .field { margin-top: 16px; }
 .setup .field label { display: block; margin-bottom: 6px; }
 .setup .field input, .setup select {
@@ -613,11 +619,11 @@ button.ghost {
 .setup [aria-invalid="true"], input[aria-invalid="true"] { border-color: var(--error); }
 .setup .error { min-height: 0; margin: 6px 0 0; }
 .setup .error:empty, .setup .field-hint:empty { display: none; }
-.setup .field-hint { margin: 0 0 8px; font-size: 18px; color: var(--muted); }
+.setup .field-hint { margin: 0 0 8px; font-size: 1.125rem; color: var(--muted); }
 .setup .choice { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .setup .choice input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent); }
 .setup .choice span { overflow-wrap: anywhere; }
-.setup .choice small { color: var(--muted); font-size: 18px; }
+.setup .choice small { color: var(--muted); font-size: 1.125rem; }
 .setup details { margin-top: 10px; }
 .setup summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--link); }
 .setup .others { padding-left: 22px; line-height: 1.5; }
@@ -647,13 +653,13 @@ button.ghost {
   border: 1px solid var(--accent);
   border-radius: 10px;
   background: var(--panel);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 /* Family circle */
 .center.stack { flex-direction: column; align-items: center; justify-content: flex-start; gap: 18px; }
 .stack .card.setup { max-width: 420px; }
-.setup h3 { margin: 0 0 6px; font-size: 20px; overflow-wrap: anywhere; }
+.setup h3 { margin: 0 0 6px; font-size: 1.25rem; overflow-wrap: anywhere; }
 .setup p { overflow-wrap: anywhere; }
 .family section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border); }
 .people { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; gap: 14px; }
@@ -698,7 +704,7 @@ button.ghost {
 
 @page { size: letter; margin: 0.5in; }
 /* On every signed-in page while there's no plan */
-.plan-banner p { margin: 0; padding: 14px max(20px, 50% - 35ch); border-bottom: 3px solid var(--lamp); background: var(--panel); font-size: 18px; }
+.plan-banner p { margin: 0; padding: 14px max(20px, 50% - 35ch); border-bottom: 3px solid var(--lamp); background: var(--panel); font-size: 1.125rem; }
 .linked-banner p { border-color: var(--on); }
 .linked-banner a { color: var(--link); }
 
@@ -717,22 +723,22 @@ button.ghost {
 
 /* Home */
 main > h2 { margin: 0 0 14px; }
-.wall-head h3 { margin: 0; font-size: 20px; }
+.wall-head h3 { margin: 0; font-size: 1.25rem; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; gap: 18px; margin-bottom: 26px; }
 .panel { padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow-wrap: anywhere; }
-.panel h3 { margin: 0 0 6px; font-size: 20px; }
+.panel h3 { margin: 0 0 6px; font-size: 1.25rem; }
 .panel p { margin: 0 0 12px; color: var(--muted); }
 .steps, .today { list-style: none; margin: 0 0 16px; padding: 0; }
 .steps li { display: flex; gap: 12px; padding: 6px 0; }
 .steps li > div { min-width: 0; }
 .steps a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-weight: 600; }
 .steps p { margin: 0; }
-.step-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 8px; border: 2px solid var(--field); border-radius: 50%; }
+.step-mark { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-top: 8px; border: 2px solid var(--field); border-radius: 50%; }
 .step-mark.done { border-color: var(--on); background: var(--on); color: var(--on-mark); }
 .today li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
 .today li span:first-child { flex: 0 0 84px; color: var(--muted); }
 .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.card h3 { margin: 24px 0 6px; font-size: 20px; }
+.card h3 { margin: 24px 0 6px; font-size: 1.25rem; }
 .plain-list { margin: 0; padding-left: 24px; line-height: 1.5; }
 .plain-list li { padding: 4px 0; }
 
@@ -747,6 +753,6 @@ button.danger { background: #9b1c1c; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .visits { list-style: none; margin: 0 0 16px; padding: 0; }
 .visits li { padding: 16px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.visits h3 { margin: 0 0 4px; font-size: 18px; }
+.visits h3 { margin: 0 0 4px; font-size: 1.125rem; }
 .visits p { margin: 0 0 6px; }
 .visits img { display: block; width: 100%; height: auto; margin-top: 10px; border-radius: 8px; }

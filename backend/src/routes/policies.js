@@ -22,15 +22,16 @@ const page = (title, body) => `<!doctype html>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 :root { color-scheme: light dark; }
-body { margin: 0; background: #fff; color: #11302c; font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+body { margin: 0; background: #fff; color: #11302c; font: 1.125rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: break-word; }
 main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
 nav { display: flex; flex-wrap: wrap; gap: 0 24px; padding: 8px max(20px, 50% - 360px); background: #0d3f3a; }
 nav a { color: #fff; }
 nav a:focus-visible { outline-color: #f2b544; }
 nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; }
 main { padding-bottom: 64px; }
-h1 { font-size: 32px; line-height: 1.25; }
-h2 { font-size: 22px; margin: 40px 0 8px; }
+h1 { font-size: 2rem; line-height: 1.25; }
+h2 { font-size: 1.375rem; margin: 40px 0 8px; }
 li { margin: 6px 0; }
 a { color: #0f544d; }
 a:focus-visible { outline: 3px solid #0f544d; outline-offset: 3px; }
