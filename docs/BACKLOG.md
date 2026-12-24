@@ -39,6 +39,7 @@ Status: done
 - `subscription_*` events make the worker ask Ring for the current plan and save it. No saved plan means "ask Ring", and linking clears it, because one user can relink with a different Ring account.
 - Ring Emulator's `button_press` and subscription events go through the queue on staging.
 - Measured on staging: p95 17 ms over 100 signed deliveries to a warm Lambda. A cold start adds about 0.7 s.
+- An alarm goes off when the API crashes or refuses signed events 3 times in an hour, which is also how we'd notice a wrong signing key.
 - The worker handles up to 20 events at once, one at a time per doorbell. It was 2 while the AWS account could only run 10 Lambdas.
 - Acceptance: signed sample payload tests for every event type; an invalid signature returns 401 and enqueues nothing; p95 handler time under 300 ms; duplicate deliveries processed once.
 

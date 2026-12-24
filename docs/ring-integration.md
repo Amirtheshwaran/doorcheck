@@ -124,7 +124,7 @@ Every screen in PRODUCT_SPEC 4.7 is built.
 - **Lambda concurrency:** the account can run 1,000 at once (checked 2026-12-23), and the worker uses up to 20. New AWS accounts start at 10, so check again if the account changes.
 - **Table protection:** prod already uses `RemovalPolicy.RETAIN`; add point-in-time recovery.
 - **CORS:** the API sends no CORS headers because the app and API share an origin. If the family app moves to its own origin, allow exactly that origin.
-- **Alarms:** four exist already, for events given up on, failed renewals, lost Ring links, and alerts that are late or don't send. Add one for `"webhook processing error"` log lines, and API Gateway throttling.
+- **Alarms:** five exist already, for events we refuse, events given up on, failed renewals, lost Ring links, and alerts that are late or don't send. Add one for API Gateway throttling.
 
 ## A note on `npm audit`
 

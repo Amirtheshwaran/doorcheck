@@ -53,7 +53,7 @@ export interface DoorCheckStackProps extends StackProps {
  *   - 1 Lambda that renews every Ring link once a day
  *   - 1 private S3 bucket and a Lambda for visit photos
  *   - 1 CloudWatch log group per Lambda (30-day retention)
- *   - 4 alarms that email the support address
+ *   - 5 alarms that email the support address
  *
  * The rest of the visit pipeline (Alexa) gets added
  * here as the backlog lands. See docs/ARCHITECTURE.md.
@@ -487,6 +487,25 @@ export class DoorCheckStack extends Stack {
       label: "New events given up on",
     });
 
+    // Events we didn't accept: our own errors, signatures that don't match, and
+    // crashes or timeouts, which never reach our logs as either.
+    const refusedEvents = new cloudwatch.MathExpression({
+      expression: "FILL(refused, 0) + FILL(crashed, 0)",
+      usingMetrics: {
+        refused: fn.logGroup
+          .addMetricFilter("RefusedEvents", {
+            filterPattern: logs.FilterPattern.literal(
+              '{ $.msg = "webhook processing error" || ($.msg = "webhook signature verification failed" && $.signed IS TRUE) }'
+            ),
+            metricNamespace: name,
+            metricName: "RefusedEvents",
+          })
+          .metric({ statistic: "Sum" }),
+        crashed: fn.metricErrors(),
+      },
+      period: Duration.hours(1),
+      label: "Ring events refused",
+    });
     const alarm = (id: string, metric: cloudwatch.IMetric, threshold: number, alarmDescription: string) =>
       new cloudwatch.Alarm(this, id, {
         alarmName: `${name}-${id}`,
@@ -512,6 +531,13 @@ export class DoorCheckStack extends Stack {
       newDeadEvents,
       1,
       "A Ring event failed every try, so a ring may have gone without an alert."
+    );
+
+    alarm(
+      "EventsRefused",
+      refusedEvents,
+      3,
+      "The API crashed or turned away Ring events at least 3 times in an hour. If the log says the signature failed, check the signing key."
     );
 
     // ── HTTP API Gateway (catch-all → Lambda) ────────────────────────────────

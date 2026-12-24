@@ -50,7 +50,9 @@ export function webhookRouter(config) {
     async (req, res) => {
       const signature = req.get("X-Signature");
       if (!Buffer.isBuffer(req.body) || !verifyWebhookSignature(req.body, signature, signingKey)) {
-        log.warn("webhook signature verification failed");
+        // Strangers rarely send a signature. If signed events keep failing, our
+        // key is probably wrong, and an alarm goes off (doorcheck-stack.ts).
+        log.warn("webhook signature verification failed", { signed: Boolean(signature) });
         return res.status(401).json({ error: "invalid signature" });
       }
 
