@@ -165,6 +165,44 @@ test("a quiet week, and a long list of unanswered visits", () => {
   assert.match(many.text, /- and 2 more/);
 });
 
+const DOORBELLS = [{ id: "front", name: "Front Door" }];
+const outage = (since, until, deviceId = "front") => ({ deviceId, since: at(since), ...(until && { until: at(until) }) });
+
+test("times the doorbell was offline", () => {
+  const send = (outages, visits = []) =>
+    summaryEmail({ household: household({ doorbells: DOORBELLS }), visits, outages, week: weekToSend(ZONE, SUNDAY), link: "", stopLink: "", now: SUNDAY });
+  const over = send([
+    outage("2027-01-13T22:00", "2027-01-14T08:15"),
+    outage("2027-01-12T14:10", "2027-01-12T16:30"),
+    outage("2027-01-09T14:00", "2027-01-10T17:00"), // the week before
+    outage("2027-01-17T18:05", "2027-01-17T18:20"), // after the week ended
+    outage("2027-01-12T09:00", "2027-01-12T12:00", "removed"),
+  ]);
+  assert.equal(over.subject, "Mom's door this week: no rings");
+  assert.ok(
+    over.text.includes(`DoorCheck didn't get any rings from Mom's doorbell.
+
+Doorbell offline
+If anyone rang at these times, DoorCheck couldn't tell you.
+- Front Door: Tue, Jan 12, 2:10 PM to 4:30 PM
+- Front Door: Wed, Jan 13, 10:00 PM to Thu, Jan 14, 8:15 AM
+
+`),
+    over.text
+  );
+
+  const still = send([outage("2027-01-16T07:00")], WEEK);
+  assert.equal(still.subject, "Mom's door this week: 11 rings, 8 unexpected, doorbell offline");
+  assert.match(still.text, /- Front Door: since Sat, Jan 16, 7:00 AM, and still offline\nNobody is alerted until it's back\. Check its battery or power/);
+
+  // An email that goes out late can hear of one that started after the week.
+  assert.match(send([outage("2027-01-17T18:05")]).text, /- Front Door: since Sun, Jan 17, 6:05 PM, and still offline/);
+
+  const often = send(Array.from({ length: 7 }, (_, i) => outage(`2027-01-15T1${i}:00`, `2027-01-15T1${i}:40`)));
+  assert.match(often.text, /- 2 earlier\n- Front Door: Fri, Jan 15, 12:00 PM/);
+  assert.doesNotMatch(send([]).text, /offline/);
+});
+
 // Stands in for DynamoDB, with one item per page of a query.
 let items;
 let emails;
@@ -279,6 +317,17 @@ test("a week isn't used up if the email can't be written", async () => {
   assert.deepEqual(await sendWeeklySummaries(SUNDAY), { sent: 0, failed: 1, alreadySent: 0 });
   process.env.RING_CLIENT_SECRET = "test-client-secret";
   assert.equal((await sendWeeklySummaries(SUNDAY + HOUR)).sent, 2);
+});
+
+test("the email looks up when the doorbell was offline", async () => {
+  addHome(household({ doorbells: DOORBELLS }));
+  const over = outage("2027-01-12T14:10", "2027-01-12T16:30");
+  save({ PK: "HH#rose", SK: `OUTAGE#${over.until}#front`, ...over });
+  save({ PK: "HH#rose", SK: "OFFLINE#front", ...outage("2027-01-17T18:10") }); // too short, and after the week
+  await sendWeeklySummaries(SUNDAY);
+  assert.match(emails[0].text, /- Front Door: Tue, Jan 12, 2:10 PM to 4:30 PM\n\n/);
+  assert.doesNotMatch(emails[0].text, /still offline/);
+  assert.doesNotMatch(emails[0].subject, /offline/);
 });
 
 test("homes elsewhere, without setup, or with a problem don't stop the others", async () => {

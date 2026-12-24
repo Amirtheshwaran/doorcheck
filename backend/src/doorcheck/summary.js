@@ -104,11 +104,29 @@ export function expectedNextWeek(windows = [], date) {
   return lines;
 }
 
+/** Times a doorbell was offline during `week`, or still is: ["Front Door: Tue, Jan 12, 2:10 PM to 4:30 PM"]. */
+export function offlineTimes({ doorbells = [], timeZone }, outages, week) {
+  const day = (at) => dayName(localParts(at, timeZone).date);
+  const time = (at) => formatClockTime(at, timeZone);
+  return outages
+    .filter((o) => !o.until || (o.since < week.to && o.until > week.from))
+    .sort((a, b) => a.since - b.since)
+    .flatMap(({ deviceId, since, until }) => {
+      const doorbell = doorbells.find((d) => d.id === deviceId);
+      if (!doorbell) return []; // not watched any more
+      const start = `${day(since)}, ${time(since)}`;
+      if (!until) return [`${doorbell.name}: since ${start}, and still offline`];
+      return [`${doorbell.name}: ${start} to ${day(until) === day(since) ? "" : `${day(until)}, `}${time(until)}`];
+    });
+}
+
 /** The email: { subject, text }. `link` opens the reader's own alert settings, and `stopLink` only stops this email. */
-export function summaryEmail({ household, visits, week, link, stopLink, inviteLink, now }) {
+export function summaryEmail({ household, visits, outages = [], week, link, stopLink, inviteLink, now }) {
   const { timeZone } = household;
   const parent = parentName(household);
   const stats = weekStats(visits.filter((v) => !v.isTest), now);
+  const offline = offlineTimes(household, outages, week);
+  const stillOffline = outages.some((o) => !o.until && household.doorbells?.some((d) => d.id === o.deviceId));
   const onlyTests = !stats.rings && visits.length > 0;
   const list = (lines) => lines.map((line) => `- ${line}`).join("\n");
   const sections = [];
@@ -129,7 +147,15 @@ export function summaryEmail({ household, visits, week, link, stopLink, inviteLi
   } else if (onlyTests) {
     sections.push(`Nobody rang ${parent}'s doorbell, apart from your family's test.`);
   } else {
-    sections.push(`DoorCheck didn't get any rings from ${parent}'s doorbell. If that seems wrong, check in the Ring app that it's online.`);
+    const check = offline.length ? "" : " If that seems wrong, check in the Ring app that it's online.";
+    sections.push(`DoorCheck didn't get any rings from ${parent}'s doorbell.${check}`);
+  }
+
+  if (offline.length) {
+    const shown = offline.slice(-MAX_LISTED); // the latest
+    const more = offline.length - shown.length;
+    const fix = stillOffline ? `\nNobody is alerted until it's back. Check its battery or power, and the Wi-Fi at ${parent}'s home.` : "";
+    sections.push(`Doorbell offline\nIf anyone rang at these times, DoorCheck couldn't tell you.\n${list([...(more ? [`${more} earlier`] : []), ...shown])}${fix}`);
   }
 
   const answers = [
@@ -162,5 +188,5 @@ export function summaryEmail({ household, visits, week, link, stopLink, inviteLi
   sections.push(`Times are on the clock at ${parent}'s home.\nTo change your alerts, or how often you get this email, open this link in the next 7 days: ${link}\nTo stop this email: ${stopLink}\nThese links are only for you, so don't forward this email.`);
 
   const count = stats.rings ? `${plural(stats.rings, "ring")}, ${stats.unexpected} unexpected` : onlyTests ? "only a test ring" : "no rings";
-  return { subject: `${parent}'s door ${week.weeks ? `in the last ${week.weeks} weeks` : "this week"}: ${count}`, text: sections.join("\n\n") };
+  return { subject: `${parent}'s door ${week.weeks ? `in the last ${week.weeks} weeks` : "this week"}: ${count}${stillOffline ? ", doorbell offline" : ""}`, text: sections.join("\n\n") };
 }

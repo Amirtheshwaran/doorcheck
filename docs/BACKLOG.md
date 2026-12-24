@@ -25,7 +25,6 @@ Commit to `main`. Use a branch only for big or risky changes, and delete it once
 
 ## Later
 
-- **DC-024** Doorbell offline time in the summary email.
 - **DC-020** Phone calls to the parent (D-020).
 - **DC-021, DC-022** Alexa announcements and their setup guide (D-032). They need a Lambda in us-east-1.
 - **DC-050** Door opened during an unchecked visit. Ring's sensor access isn't generally available yet.

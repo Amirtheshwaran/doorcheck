@@ -94,7 +94,7 @@ const privacy = (contact) => `
 
 <h2>Who else handles it</h2>
 <ul>
-<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, who watched live video, and a weekly summary that includes the visits you're expecting. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
+<li><strong>Your family circle.</strong> People you invite see alerts, photos, live view without sound while a visit is open, your relative's name and phone number, who answered, who watched live video, and a weekly summary that includes the visits you're expecting and when the doorbell was offline. The account owner can also look back at the last 30 days of visits, with their photos, and sees each member's name, email address, and alert settings, and can change those settings.</li>
 <li><strong>The account owner</strong> can watch and hear live video at any time from every camera they share with DoorCheck, not only the doorbell.</li>
 <li><strong>Anyone with your links.</strong> For 30 minutes, whoever opens an alert link can see that visit, watch live while it's open, and answer as you. For 7 days, whoever opens your setup link, which is also in the weekly summary, can get your alerts, change your settings, and take you out of the family. Also for 7 days, the first person to use an invitation link can join your family circle, so send it only to the person you're inviting. Don't forward the other two.</li>
 <li><strong>Ring</strong> provides the doorbell events, photos, live view, and billing. When you watch live, your browser connects to Ring, so Ring sees your internet address.</li>
@@ -109,6 +109,7 @@ const privacy = (contact) => `
 <li>Photos: 30 days, or 7 if the account owner chooses that in Settings. It can take up to 2 days more until they're deleted. Switching to 7 days deletes older photos right away.</li>
 <li>Waitlist addresses: until we've sent that one email, and never longer than 6 months. They're kept apart from DoorCheck accounts. To leave the list sooner, write to ${contact}.</li>
 <li>Technical logs: 30 days.</li>
+<li>When a doorbell was offline for half an hour or more: 45 days, and up to 2 days more until it's deleted. The weekly summary lists these times.</li>
 <li>Records of requests to delete an account: 2 years. They hold the dates, whether you asked in DoorCheck or in the Ring app, and a reference number. They don't say who you are.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after. How many we emailed you that day is kept for up to 4 days, or until you sign in.</li>

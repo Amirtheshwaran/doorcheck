@@ -185,11 +185,11 @@ After step 5, Home lists the steps that are left and ticks them off. The owner c
 
 Subject: `{Parent}'s door this week: {n} rings, {u} unexpected`
 
-Body: rings, expected vs unexpected, rings while alerts were paused, decisions, median answer time, any unanswered visits, rings we heard about too late to alert anyone, next week's expected visitors, and a link to invite someone if the owner is the only one alerted. One short line on the courier scam pattern, with rotating tips. A week with no rings says so: `{Parent}'s door this week: no rings`.
+Body: rings, expected vs unexpected, rings while alerts were paused, decisions, median answer time, any unanswered visits, when the doorbell was offline, rings we heard about too late to alert anyone, next week's expected visitors, and a link to invite someone if the owner is the only one alerted. One short line on the courier scam pattern, with rotating tips. A week with no rings says so: `{Parent}'s door this week: no rings`.
 
 - Goes to every member with a confirmed email. Each member chooses every Sunday (the default), the first Sunday of the month (covering the 4 or 5 weeks since the last one), or off, separately from alert emails. Each email links to the reader's settings, and has a link that only stops this email and works for 90 days.
 - The week runs from Sunday 6:00 pm to Sunday 6:00 pm, and the email goes out half an hour later, when its last visits are over. A household's first week starts when it was set up. An email that fails is tried again every hour until midnight, then dropped.
-- Doorbell offline time comes later: DoorCheck doesn't record Ring's online and offline events yet.
+- It lists each time the doorbell was offline for half an hour or more, so a quiet week isn't mistaken for a broken doorbell. If it's still offline, the subject ends with `, doorbell offline` and the email says what to check. DoorCheck keeps these times for 45 days.
 
 ### 4.10 Door card (letter size, 28pt text or larger)
 

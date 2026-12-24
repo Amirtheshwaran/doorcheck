@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { listClaimedLinks } from "./db.js";
+import { OFFLINE_FOR_MS } from "./doorbells.js";
 import { isAlone } from "./doorcheck/family.js";
 import { OWNER_ID } from "./doorcheck/household.js";
 import { isMonthly, monthToSend, summaryEmail, weekToSend } from "./doorcheck/summary.js";
@@ -7,7 +8,7 @@ import { memberSetupPath, stopSummaryPath } from "./doorcheck/visitLinks.js";
 import { sendEmail, sendingLimits } from "./email.js";
 import { checkPause } from "./plan.js";
 import { createLogger } from "./logger.js";
-import { claimSummary, getHousehold, releaseSummary, visitsBetween } from "./visitStore.js";
+import { claimSummary, getHousehold, getOutage, outagesSince, releaseSummary, visitsBetween } from "./visitStore.js";
 
 const log = createLogger("weekly");
 
@@ -77,6 +78,15 @@ function pacer({ perSecond, perDay, leftToday }) {
   };
 }
 
+/** Outages that ended at `from` or later, and those still going on, which have no `until`. */
+async function longOutages({ id, doorbells = [] }, from, now) {
+  const [over, current] = await Promise.all([
+    outagesSince(id, from),
+    Promise.all(doorbells.map((d) => getOutage(id, d.id))),
+  ]);
+  return [...over, ...current.filter((o) => o && now - o.since >= OFFLINE_FOR_MS)];
+}
+
 async function sendTo(householdId, { now, count, config, pace, canSend }) {
   const household = await getHousehold(householdId);
   const week = household && weekToSend(household.timeZone, now);
@@ -88,7 +98,11 @@ async function sendTo(householdId, { now, count, config, pace, canSend }) {
   if ((await checkPause(householdId, config, { household })).paused) return;
   const month = monthToSend(week, household.timeZone);
   const isForMonth = (member) => member.weeklySummary === "monthly";
-  const visits = await visitsBetween(householdId, readers.some(isForMonth) ? month.from : week.from, week.to);
+  const from = readers.some(isForMonth) ? month.from : week.from;
+  const [visits, outages] = await Promise.all([
+    visitsBetween(householdId, from, week.to),
+    longOutages(household, from, now),
+  ]);
 
   for (const member of readers) {
     if (!canSend()) return;
@@ -98,7 +112,7 @@ async function sendTo(householdId, { now, count, config, pace, canSend }) {
     const period = isForMonth(member) ? month : week;
     const inPeriod = visits.filter((v) => v.firstRingAt >= period.from);
     const inviteLink = member.id === OWNER_ID && isAlone(household, now) ? `${process.env.PUBLIC_URL}/#/family` : null;
-    const message = summaryEmail({ household, visits: inPeriod, week: period, link, stopLink, inviteLink, now });
+    const message = summaryEmail({ household, visits: inPeriod, outages, week: period, link, stopLink, inviteLink, now });
     if (!(await claimSummary(householdId, week.date, member.id))) {
       count.alreadySent += 1;
       continue;

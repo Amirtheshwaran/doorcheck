@@ -2813,6 +2813,18 @@ test("the owner is told when a doorbell stays offline, and when it's back", asyn
   await send("motion_detected", "m-1", at + 2 * MINUTE);
   assert.deepEqual(subjects(), ["Rose's doorbell is offline", "Rose's doorbell is back online"]);
 
+  // A long one is kept for the weekly summary, once, and the short ones aren't.
+  const kept = () => [...items.values()].filter((i) => i.SK.startsWith("OUTAGE#"));
+  assert.deepEqual(kept(), []);
+  await send("device_offline", "off-4b", at - 2 * 60 * MINUTE);
+  await send("device_online", "on-4b", at);
+  await send("device_online", "on-4c", at + SECOND);
+  const [{ PK, SK, ttl, ...outage }, ...others] = kept();
+  assert.deepEqual(others, []);
+  assert.deepEqual(outage, { deviceId: DOORBELL, since: at - 2 * 60 * MINUTE, until: at });
+  assert.ok(ttl * 1000 > at + 36 * 24 * 60 * MINUTE); // outlasts a five-week summary
+  assert.ok(!keptItems().some((k) => /OFFLINE#|TIMER#/.test(k)));
+
   await send("device_offline", "off-5", at + 3 * MINUTE);
   await deleteAccountData({ userId: HOME, email: "pat@example.com" });
   assert.deepEqual(keptItems().filter((k) => !k.startsWith("WEBHOOK#")), []);

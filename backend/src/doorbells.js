@@ -10,6 +10,7 @@ import {
   createOutage,
   endOutage,
   findOutageByTimer,
+  finishOutage,
   getHousehold,
   getOutage,
   markOutageTold,
@@ -108,7 +109,7 @@ const canSuggest = ({ test, doorbells, newDoorbells = [] }, deviceId) =>
  * goes through the event queue, because it may have to renew the Ring link and
  * the timer's Lambda could be cut off halfway.
  */
-const OFFLINE_FOR_MS = 30 * 60 * 1000;
+export const OFFLINE_FOR_MS = 30 * 60 * 1000;
 const TIMER_OVER_MS = 2 * 60 * 60 * 1000;
 
 export async function doorbellOffline(userId, deviceId, at, now = Date.now()) {
@@ -188,5 +189,7 @@ export async function doorbellOnline(userId, deviceId, at = Date.now()) {
     }
     log.info("owner told that a doorbell is back online");
   }
-  await endOutage(outage);
+  // The weekly summary lists the long ones.
+  if (at - outage.since >= OFFLINE_FOR_MS) await finishOutage(outage, at);
+  else await endOutage(outage);
 }

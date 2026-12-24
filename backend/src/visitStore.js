@@ -18,6 +18,7 @@ import { docClient, TABLE } from "./table.js";
  *   Push       PK = HH#<householdId>  SK = PUSH#<memberId>#<endpoint hash>   (one browser)
  *   Summary    PK = HH#<householdId>  SK = SUMMARY#<date>#<memberId>   (that week's email was sent)
  *   Offline    PK = HH#<householdId>  SK = OFFLINE#<deviceId>   (until the doorbell is back)
+ *   Outage     PK = HH#<householdId>  SK = OUTAGE#<until>#<deviceId>   (a long one that's over, for the summary)
  *   Timer      PK = TIMER#<timerId>   SK = VISIT   (points to the visit, or to the doorbell that went offline)
  *
  * v1 has one household per linked user, so the household ID is the user ID.
@@ -220,6 +221,58 @@ export async function markOutageTold(outage, toldAt) {
 export async function endOutage({ householdId, deviceId, timerId }) {
   await docClient.send(new DeleteCommand({ TableName: TABLE, Key: timerKey(timerId) }));
   await docClient.send(new DeleteCommand({ TableName: TABLE, Key: outageKey(householdId, deviceId) }));
+}
+
+// Longer than the 5 weeks a monthly summary can cover.
+const OUTAGE_KEPT_MS = 45 * 24 * 60 * 60 * 1000;
+
+/** End an outage and keep when it was. Does nothing if it's already over, or the household is gone. */
+export async function finishOutage({ householdId, deviceId, timerId, since }, until) {
+  const ttl = Math.ceil((until + OUTAGE_KEPT_MS) / 1000);
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            ConditionCheck: {
+              TableName: TABLE,
+              Key: householdKey(householdId),
+              ConditionExpression: "attribute_exists(PK)",
+            },
+          },
+          {
+            Delete: {
+              TableName: TABLE,
+              Key: outageKey(householdId, deviceId),
+              ConditionExpression: "timerId = :timer",
+              ExpressionAttributeValues: { ":timer": timerId },
+            },
+          },
+          { Delete: { TableName: TABLE, Key: timerKey(timerId) } },
+          {
+            Put: {
+              TableName: TABLE,
+              Item: { PK: `HH#${householdId}`, SK: `OUTAGE#${until}#${deviceId}`, deviceId, since, until, ttl },
+            },
+          },
+        ],
+      })
+    );
+  } catch (err) {
+    if (!err.CancellationReasons?.some((r) => r.Code === "ConditionalCheckFailed")) throw err;
+  }
+}
+
+/** Long outages that ended at `from` or later, oldest first: [{ deviceId, since, until }]. */
+export async function outagesSince(householdId, from) {
+  const res = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: "PK = :pk AND SK BETWEEN :from AND :to",
+      ExpressionAttributeValues: { ":pk": `HH#${householdId}`, ":from": `OUTAGE#${from}`, ":to": "OUTAGE#~" },
+    })
+  );
+  return (res.Items || []).map(withoutKeys);
 }
 
 /** The household's latest visits, newest first. */
