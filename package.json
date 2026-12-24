@@ -27,6 +27,7 @@
     "secrets": "npm run secrets --workspace infra",
     "free-access": "npm run free-access --workspace infra --",
     "deletions": "npm run deletions --workspace infra",
+    "funnel": "npm run funnel --workspace infra",
     "deploy": "npm run build && npm run deploy --workspace infra",
     "destroy": "npm run destroy --workspace infra"
   },

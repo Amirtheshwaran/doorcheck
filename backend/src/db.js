@@ -11,6 +11,7 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { countRemoval, isRingTester } from "./funnel.js";
 import { docClient, TABLE } from "./table.js";
 import { blockHousehold, deleteHousehold, deletionKey, unblockHousehold } from "./visitStore.js";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
@@ -334,12 +335,12 @@ export async function listClaimedLinks() {
   return links;
 }
 
-/** Delete a customer's Ring token, saved plan, and deletion block together, or none of them. */
+/** Delete a customer's Ring token, saved plan, steps, and deletion block together, or none of them. */
 async function deleteLink(userId) {
   const PK = `USER#${userId}`;
   await docClient.send(
     new TransactWriteCommand({
-      TransactItems: ["TOKEN", "PLAN", "DELETING"].map((SK) => ({
+      TransactItems: ["TOKEN", "PLAN", "STEPS", "DELETING"].map((SK) => ({
         Delete: { TableName: TABLE, Key: { PK, SK } },
       })),
     })
@@ -376,7 +377,7 @@ export async function findClaimedTokensByAccountId(accountId) {
 
 /**
  * Delete everything DoorCheck stores for one user: the claimed Ring token,
- * their plan, their household and visits, the app user record, any pending
+ * their plan, how far they got (funnel.js), their household and visits, the app user record, any pending
  * sign-in code, and their waitlist signup.
  * Each delete is a no-op if the item doesn't exist. The token goes last: a
  * retry finds the user through it, so if a delete fails, the retry can still
@@ -395,6 +396,7 @@ export async function deleteAccountData({ userId, email }) {
     deletes.push(deleteUserByEmail(email, userId), deletePasscode(email), leaveWaitlist(email));
   }
   await Promise.all(deletes);
+  await countRemoval(userId);
   await deleteLink(userId);
 }
 
@@ -466,14 +468,12 @@ export async function hasFreeAccess(userId) {
   );
   const ringEmail = link.Item?.ringEmail;
   if (!ringEmail) return false;
-  if (ringEmail.trim().toLowerCase().endsWith(RING_CHECK_DOMAIN)) return true;
+  if (isRingTester(ringEmail)) return true;
   const res = await docClient.send(
     new GetCommand({ TableName: TABLE, Key: { PK: `FREE#${emailHash(ringEmail)}`, SK: "ACCESS" } })
   );
   return Boolean(res.Item) && res.Item.ttl * 1000 > Date.now(); // DynamoDB can take days to remove it
 }
-
-const RING_CHECK_DOMAIN = "@certagent.developer.ring.com";
 
 const emailHash = (email) => crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 

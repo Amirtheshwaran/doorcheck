@@ -21,6 +21,7 @@ import {
   completeAppIntegration,
   authFor,
 } from "../ringClient.js";
+import { countStep } from "../funnel.js";
 import { OWNER_ID } from "../doorcheck/household.js";
 import { getHousehold, updateHousehold } from "../visitStore.js";
 import { createLogger } from "../logger.js";
@@ -178,6 +179,7 @@ export function accountLinkingRouter(config) {
         return res.status(503).json({ error: "link_failed" });
       }
       await updateOwnerEmail(user);
+      await countStep(user.id, "linked");
 
       // Issue the session as a signed, httpOnly cookie. The userId is no longer
       // returned to (or stored by) the client - the cookie carries the session.

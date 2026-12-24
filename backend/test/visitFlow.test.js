@@ -67,12 +67,15 @@ let server;
 let url;
 
 const keyOf = ({ PK, SK }) => `${PK} ${SK}`;
+/** What's saved, apart from what outlives an account: the record of deletions and the totals. Neither says who. */
+const keptItems = () => [...items.keys()].filter((k) => !/^(DELETION|FUNNEL)#/.test(k));
 const copy = (value) => (value === undefined ? undefined : structuredClone(value));
 
-function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeValues: values }) {
+function holds({ Key, Item, ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values }) {
   const stored = items.get(keyOf(Key ?? Item));
   if (!condition) return true;
   if (condition === "attribute_exists(PK)") return Boolean(stored);
+  if (condition.startsWith("attribute_not_exists(#n0)")) return Object.entries(names).every(([n, field]) => n === "#week" || !stored?.[field]);
   if (condition === "attribute_not_exists(PK)") return !stored;
   if (condition.endsWith("blockedUntil < :now")) return !stored || stored.blockedUntil < values[":now"];
   if (condition === "attribute_exists(PK) AND attribute_not_exists(version)") return stored && !stored.version;
@@ -150,12 +153,21 @@ async function fakeDynamo(command) {
       return { Items: copy(page), LastEvaluatedKey: more ? { PK: pk, SK: page.at(-1).SK } : undefined };
     }
     case "TransactWriteCommand": {
-      const parts = input.TransactItems.map((t) => t.ConditionCheck ?? t.Put ?? t.Delete);
+      const parts = input.TransactItems.map((t) => t.ConditionCheck ?? t.Put ?? t.Delete ?? t.Update);
       const reasons = parts.map((p) => ({ Code: holds(p) ? "None" : "ConditionalCheckFailed" }));
       if (reasons.some((r) => r.Code !== "None")) {
         throw Object.assign(new Error("cancelled"), { CancellationReasons: reasons });
       }
-      for (const { Put, Delete } of input.TransactItems) {
+      for (const { Put, Delete, Update } of input.TransactItems) {
+        if (Update) { // how far the home got, or the totals (funnel.test.js)
+          const { Key, UpdateExpression, ExpressionAttributeNames: names, ExpressionAttributeValues: values } = Update;
+          const saved = { ...Key, ...items.get(keyOf(Key)) };
+          const adds = UpdateExpression.startsWith("ADD");
+          for (const [n, field] of Object.entries(names)) {
+            saved[field] = adds ? (saved[field] ?? 0) + 1 : (values[n.replace("#", ":")] ?? values[":now"]);
+          }
+          items.set(keyOf(Key), saved);
+        }
         if (Put) items.set(keyOf(Put.Item), copy(Put.Item));
         if (Delete) items.delete(keyOf(Delete.Key));
       }
@@ -567,12 +579,12 @@ test("deleting an account removes the household, visits, and photos and stops th
   const started = [...timers.values()];
   assert.ok(started.every((input) => !JSON.stringify(input).includes(HOME)));
   await deleteAccountData({ userId: HOME, email: "pat@example.com" });
-  assert.deepEqual([...items.keys()], []);
+  assert.deepEqual(keptItems(), []);
   assert.equal((await tick(started[1], NOON + 6 * MINUTE)).done, true);
   assert.equal(await answer(visit, "maya", "OK_TO_OPEN", NOON + 6 * MINUTE), null);
   await press(NOON + 7 * MINUTE, "press-3");
   assert.equal(await family(), false);
-  assert.deepEqual([...items.keys()], []);
+  assert.deepEqual(keptItems(), []);
   await takePhoto(photoRequests[0]); // still in line when the customer left
   assert.deepEqual([...photos.keys()], ["someone-else/1/a.jpg"]);
 });
@@ -597,7 +609,7 @@ test("a household can't be saved while its account is being deleted", async () =
   await deleteAccountData({ userId: HOME, email: "pat@example.com" });
   spy.mock.restore();
   assert.equal(saved, false);
-  assert.deepEqual([...items.keys()], []);
+  assert.deepEqual(keptItems(), []);
 });
 
 test("logs never contain Ring IDs, visit IDs, or names", async () => {
@@ -724,7 +736,7 @@ test("a customer who leaves while a photo is being saved keeps no photo", async 
   await press();
   afterStore = () => deleteAccountData({ userId: HOME, email: "pat@example.com" });
   await takePhoto(photoRequests[0]);
-  assert.deepEqual([photos.size, items.size], [0, 0]);
+  assert.deepEqual([photos.size, keptItems().length], [0, 0]);
 
   // The same, but the run dies before it can clean up. Its retry does.
   photos.set(`${photoRequests[0].visitId}.jpg`, {});
@@ -2487,7 +2499,6 @@ async function link(accountId, email, tokenAt = Date.now()) {
   return { ...(await res.json()), status: res.status, cookie };
 }
 const deletionRecords = () => [...items.values()].filter((i) => i.PK.startsWith("DELETION#"));
-const keptItems = () => [...items.keys()].filter((k) => !k.startsWith("DELETION#"));
 const removal = (at, id = "removal-1") => ({
   meta: { version: "1.1", request_id: id, account_id: ACCOUNT_ID },
   data: { type: "app_integration_removed", attributes: { source: ACCOUNT_ID, source_type: "users", timestamp: at } },
@@ -2575,7 +2586,7 @@ test("a record that can't be saved doesn't stop a deletion", async () => {
   const { status } = await ask("DELETE", "/api/account");
   spy.mock.restore();
   assert.equal(status, 200);
-  assert.deepEqual([...items.keys()], []);
+  assert.deepEqual(keptItems(), []);
 });
 
 test("removing DoorCheck in the Ring app deletes everything, and is tried again if it fails", async () => {
@@ -2694,4 +2705,20 @@ test("the owner is told once when a doorbell is no longer shared", async () => {
   assert.equal(emails.length, 2);
   await handleQueuedEvent({ ...event("device_removed", "other", Date.now()), data: { type: "device_removed", attributes: { source: "a-camera" } } }, {});
   assert.equal(emails.length, 2);
+});
+
+test("a home's steps are counted on the way, and only totals outlive it", async () => {
+  const totals = () => {
+    const [counted] = [...items.values()].filter((i) => i.PK.startsWith("FUNNEL#"));
+    const { PK, SK, ...counts } = counted ?? {};
+    return counts;
+  };
+  await press();
+  assert.deepEqual(totals(), { linked: 1, visit: 1 });
+  await answer(await latest(), "maya", "OK_TO_OPEN");
+  await press(NOON + 60 * MINUTE, "press-2");
+  assert.deepEqual(totals(), { linked: 1, visit: 1, answered: 1 });
+  await deleteAccountData({ userId: HOME, email: "pat@example.com" });
+  assert.deepEqual(totals(), { linked: 1, visit: 1, answered: 1, removed: 1, removedAfter_answered: 1 });
+  assert.deepEqual(keptItems(), []);
 });

@@ -2,6 +2,7 @@ import express from "express";
 import { verifySession } from "../crypto.js";
 import { getClaimedToken } from "../db.js";
 import { OWNER_ID, applySetup, readSetup, timeZoneForState } from "../doorcheck/household.js";
+import { countStep } from "../funnel.js";
 import { memberSetupPath } from "../doorcheck/visitLinks.js";
 import { listDevices, withRingToken } from "../ringClient.js";
 import { SESSION_COOKIE } from "../session.js";
@@ -94,6 +95,7 @@ export function householdRouter({ clientId, clientSecret }) {
         applySetup(real(current), setup, { id: req.userId, doorbells, email })
       );
       if (!household) return res.status(403).json({ error: "relink_required" });
+      await countStep(req.userId, "setup");
       log.info("household saved", { doorbells: doorbells.length, channel: setup.parent.channel });
       return res.json({ household: view(household) });
     } catch (err) {

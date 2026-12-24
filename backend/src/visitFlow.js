@@ -5,6 +5,7 @@ import { watchesDoorbell } from "./doorcheck/household.js";
 import { alexaPhrases, familyMessage } from "./doorcheck/messages.js";
 import { endsWait, isTestRing, mayJoin } from "./doorcheck/testRing.js";
 import { VISIT_LINK_TTL_MS } from "./doorcheck/visitLinks.js";
+import { countStep } from "./funnel.js";
 import { checkPauseForRing } from "./plan.js";
 import { claimPhoto, requestPhoto } from "./snapshot.js";
 import { RETRY_AFTER_MS, deliver, hasUnsent, messageFields } from "./notifier.js";
@@ -166,6 +167,7 @@ export async function handlePress(householdId, payload, now = Date.now(), config
     if (!visit) return; // the household was deleted a moment ago
     await finishTest(visit, household);
     await runVisit(visit, household, ringAt, now);
+    if (!household.test) await countStep(householdId, isTest ? "testRing" : "visit");
   } finally {
     await plan.finish();
   }
@@ -279,6 +281,7 @@ export async function answerVisit({ visitId: id, memberId, value }, now = Date.n
   if (result.accepted) {
     // The answer is saved either way, so a problem here can't undo it.
     await deliver(visit, household, now).catch((err) => log.error("answer not passed on", { error: err.name }));
+    if (!household.test && !visit.isTest) await countStep(household.id, "answered");
   }
   return { visit, household, accepted: result.accepted, reason: result.reason };
 }

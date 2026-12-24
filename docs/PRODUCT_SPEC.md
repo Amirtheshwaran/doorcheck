@@ -244,7 +244,7 @@ WCAG 2.2 AA. Body text 18px or larger, tap targets 44x44px or larger, visible fo
 - `visits_total`, `visits_unexpected`, `decisions_ok`, `decisions_dont_open`, `no_answer_total`
 - `answer_time_ms` (median and p90)
 - `setup_completed`, `alexa_setup_completed`, `first_test_ring`
-- Funnel: linked, setup done, first test ring, trial, paid (follow Ring's Customer Lifecycle Analytics guide)
+- Funnel: linked, setup done, first test ring, first visit, first answer, trial, paid, removed (follow Ring's Customer Lifecycle Analytics guide). Each home counts once per step, in the week it linked. Only totals outlive an account
 
 ### 4.15 Not in v1
 

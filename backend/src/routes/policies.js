@@ -66,6 +66,7 @@ const privacy = (contact) => `
 <li><strong>From you:</strong> your relative's name, nickname, phone number, and time zone, the visits you're expecting, and the name and, if you enter it, email address of anyone you invite.</li>
 <li><strong>About each family member:</strong> first name, how to refer to them, email address, alert settings, and, for each browser with notifications on, the address its push service gives us.</li>
 <li><strong>If you join the waitlist:</strong> your email address and when you joined.</li>
+<li><strong>How far you got:</strong> the dates you first linked Ring, finished setup, had a test ring and a visit, answered one, and started or ended a plan. We use them to count how many homes reach each step.</li>
 <li><strong>Technical logs:</strong> what the service did and any errors. They can include random IDs, but we keep names, email addresses, phone numbers, and photos out of them.</li>
 </ul>
 <p>We use one cookie, to keep you signed in until you haven't opened DoorCheck for 7 days. Your browser also remembers that you've seen the introduction, and any alert choices you make before setup is finished. We don't use tracking or advertising cookies.</p>
@@ -78,7 +79,7 @@ const privacy = (contact) => `
 </ul>
 
 <h2>How we use it</h2>
-<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, email them a weekly summary, sign you in, and fix problems. If you join the waitlist, we email you once, when DoorCheck is ready.</p>
+<p>Only to run DoorCheck: to tell whether a ring was expected, alert your family, show them who's there, pass on their answer, email them a weekly summary, sign you in, fix problems, and count how many homes get through each step, so we can see where people get stuck. If you join the waitlist, we email you once, when DoorCheck is ready.</p>
 
 <h2>Who else handles it</h2>
 <ul>
@@ -101,12 +102,13 @@ const privacy = (contact) => `
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after.</li>
 <li>Doorbell events waiting to be handled: up to 5 days, and usually seconds.</li>
+<li>Totals, such as how many homes linked in a week, finished setup, or removed DoorCheck: we keep these. They're only numbers, and don't say who.</li>
 <li>Everything else, including your visit history: until you delete it.</li>
 </ul>
 
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
-<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above. When you delete from DoorCheck or the Ring app, we keep a record of the request, without your name, email address, or Ring account. If you delete from DoorCheck, you'll see its reference number at the end.</p>
+<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. The totals above stay, because they don't say who. Technical logs, timer records, and any waiting events go within the times above. When you delete from DoorCheck or the Ring app, we keep a record of the request, without your name, email address, or Ring account. If you delete from DoorCheck, you'll see its reference number at the end.</p>
 <p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the summary email from your setup link. That link works for 7 days. Every summary email also has a link that stops it, which works for 90 days. To leave, open your setup link and choose <em>Leave this family</em>. The account owner can also remove you on the Family page. Either way, your name, email address, alert settings, and notification addresses are deleted right away. Past visits then say "Someone" instead of your name. If your setup link has expired, ask the person who invited you for a new one, or write to ${contact}. The weekly summary has a new link in it too.</p>
 
 <h2>Your choices</h2>

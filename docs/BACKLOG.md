@@ -236,8 +236,11 @@ Status: in progress (on staging)
 - Acceptance: the page follows Ring's Marketing Guidelines, says nothing DoorCheck doesn't do, and passes the accessibility checks.
 
 ### DC-041 Funnel analytics, by Feb 15
-Status: todo
+Status: done on staging, not yet on prod
 - Events per Ring's Customer Lifecycle Analytics guide and a simple dashboard: linked, setup done, test ring, trial, paid.
+- Done: `backend/src/funnel.js` counts each home once per step, by the week it linked (D-042). `npm run funnel` shows the table, and how far homes got before they removed DoorCheck. Homes from before this count from their next step.
+- Left out: people who open the linking page and don't finish. Ring's weekly report has completed links once we're public.
+- Not measured yet from the spec's list (4.14): alert and answer times.
 
 ### DC-042 Invite and share, by Mar 1
 Status: todo

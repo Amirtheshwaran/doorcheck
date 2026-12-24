@@ -4,6 +4,7 @@ import { deletePlan, getClaimedToken, getPlan, hasFreeAccess, savePlan } from ".
 import { planMessage } from "./doorcheck/messages.js";
 import { OWNER_ID, parentName } from "./doorcheck/household.js";
 import { readPlan } from "./doorcheck/plan.js";
+import { countPlan } from "./funnel.js";
 import { notifyMember } from "./notifier.js";
 import { listDevices, listSubscriptions, withRingToken, RelinkRequiredError } from "./ringClient.js";
 import { getHousehold, updateHousehold } from "./visitStore.js";
@@ -67,6 +68,7 @@ async function askRing(userId, household, config) {
     log.info("plan not saved", { reason: result });
     records = result === "outdated" ? (await getPlan(userId))?.records : null;
   }
+  if (records) await countPlan(userId, readPlan(records, household).state);
   return records ? { records, household } : null;
 }
 

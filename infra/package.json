@@ -14,6 +14,7 @@
     "secrets": "node scripts/put-secrets.mjs",
     "free-access": "node scripts/free-access.mjs",
     "deletions": "node scripts/deletions.mjs",
+    "funnel": "node scripts/funnel.mjs",
     "deploy": "cdk deploy --require-approval never",
     "destroy": "cdk destroy --force"
   },

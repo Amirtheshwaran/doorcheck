@@ -109,6 +109,8 @@ Items DoorCheck adds:
 | `WAITLIST#<date>` | `COUNT` | That day's signups, capped at 500 |
 | `TIMER#<timerId>` | `VISIT` | The visit a timer run belongs to. Step Functions only sees this random ID |
 | `USER#<userId>` | `DELETING` | Blocks saving a household or linking again while the account is being deleted. Gone with the link, or ignored after a minute |
+| `USER#<userId>` | `STEPS` | When the home first reached each step, from linking to paying, and the week it linked. Deleted with the link |
+| `FUNNEL#<week>` | `COUNT` | How many homes that linked that week reached each step or removed DoorCheck. Only numbers, kept after accounts are gone (`npm run funnel`) |
 | `DELETION#<reference>` | `RECORD` | When someone asked to delete an account in DoorCheck or the Ring app, and when it was finished. Never who. The reference is random, or Ring's request ID for a removal in the Ring app. Kept for 2 years after the account is gone (`npm run deletions`) |
 | `HH#<householdId>` | `DEVICE#<deviceId>` | Ring name, capabilities, E2EE flag, online status |
 | `ALEXA#<alexaUserId>` | `LINK` | Household ID, encrypted Alexa event gateway tokens |
