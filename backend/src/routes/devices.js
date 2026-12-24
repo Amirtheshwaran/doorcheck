@@ -11,6 +11,7 @@ import {
   describeSessionUrl,
 } from "../ringClient.js";
 import { getClaimedToken, deleteAccountData, deleteRingAccount } from "../db.js";
+import { newReference, recordDeletion } from "../deletionLog.js";
 import { checkPause, planForOwner } from "../plan.js";
 import { signSession, verifySession } from "../crypto.js";
 import { SESSION_COOKIE, setSessionCookie } from "../session.js";
@@ -140,19 +141,23 @@ export function devicesRouter(config) {
   // deletion): everything saved for their Ring account. This affects only DoorCheck's data - not the customer's Ring
   // account. One-way-linked apps can't revoke Ring access themselves (Ring
   // returns 403), so the UI tells the customer to also remove DoorCheck in
-  // Ring My Apps.
+  // Ring My Apps. The reference is shown to the customer, and is all the record of
+  // their request has in common with them.
   router.delete("/api/account", async (req, res) => {
     const userId = requireUser(req, res);
     if (!userId) return;
+    const reference = newReference();
     try {
-      const token = await getClaimedToken(userId);
-      if (token) await deleteRingAccount(token.accountId, { signedIn: token });
-      else await deleteAccountData({ userId }); // an earlier try got as far as the link
-      // Record that a deletion request was made and completed (no personal data).
-      log.info("account data deleted at customer request", { userId });
-      res.json({ status: "deleted" });
+      await recordDeletion({ reference, via: "app", requestedAt: Date.now() }, async () => {
+        const token = await getClaimedToken(userId);
+        if (token) await deleteRingAccount(token.accountId, { signedIn: token });
+        else await deleteAccountData({ userId }); // an earlier try got as far as the link
+      });
+      log.info("account data deleted at customer request");
+      res.json({ status: "deleted", reference });
     } catch (err) {
-      log.error("could not delete account", { userId, error: err.message });
+      // No user ID next to the reference, or the log would say whose record it is.
+      log.error("could not delete account", { reference, error: err.message });
       res.status(500).json({ error: "delete_failed" });
     }
   });

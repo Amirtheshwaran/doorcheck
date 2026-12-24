@@ -193,8 +193,9 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
     );
     on("confirm", () =>
       busy(async () => {
+        let reference;
         try {
-          await deleteAccount();
+          ({ reference } = await deleteAccount());
         } catch (err) {
           const failed =
             err.status === 401
@@ -206,19 +207,20 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
           return undefined;
         }
         await onDeleted();
-        if (!stopped) return showDeleted();
-        alert(`Your DoorCheck account is deleted.\n\n${LAST_STEP}`);
+        if (!stopped) return showDeleted(reference);
+        alert(`Your DoorCheck account is deleted. Your reference number is ${reference}.\n\n${LAST_STEP}`);
         return goHome();
       }, "Deleting…")
     );
     on("back", load);
   }
 
-  function showDeleted() {
+  function showDeleted(reference) {
     page(
       "Your account is deleted",
       `<p>DoorCheck has deleted your household, visits, photos, and account.</p>
-       <p>${LAST_STEP}</p>`
+       <p>${LAST_STEP}</p>
+       <p>Your reference number is <strong>${escapeHtml(reference)}</strong>. Give it to us if you ever have a question about this deletion.</p>`
     );
     app.querySelector(".topbar a").remove();
   }

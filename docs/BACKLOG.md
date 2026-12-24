@@ -187,14 +187,14 @@ Status: done on staging
 - `PUT /api/settings/photos` saves the choice first, then deletes or retags the photos already stored (`keepPhotosFor` in `backend/src/photoStore.js`). `photoChange` on the household marks a change that's running or didn't finish, so the owner can finish it from Settings.
 - `GET /api/past-visits` returns the last 30 days, 20 at a time, only to the signed-in owner. Photo links expire after 5 minutes.
 - Signing out and deleting the account moved from the menu to Settings, and deleting has its own confirmation page.
-- Left: removing a family member, and a lasting record of deletion requests (DC-033).
 - Acceptance: switching to 7 days deletes older photos and nothing else, and another home's photos and visits can't be reached.
 
 ### DC-033 Privacy, deletion, support
 Status: in progress
 - In-app delete with confirmation; full deletion on unlink, backups included; public privacy policy, data deletion policy, abuse report link, support page.
 - Done: public `/privacy`, `/terms`, and `/support` pages (`backend/src/routes/policies.js`), linked from the bottom of every page. The contact address is `SUPPORT_EMAIL`. In-app deletion covers the household, visits, photos, links, and Ring tokens, and there are no backups.
-- Left: Ring asks for an audit log of deletion requests; today it's a log line kept for 30 days. Add the page addresses to the listing.
+- Done: the record of deletion requests Ring asks for (`backend/src/deletionLog.js`, D-041), kept for 2 years without saying who asked. `npm run deletions` lists them. The page addresses are in the listing.
+- Left: requests sent by email are answered by hand and aren't in the record.
 - Acceptance: a deletion test proves no household data remains (tables, S3, logs scrubbed of personal data).
 
 ### DC-034 Listing assets
@@ -219,7 +219,8 @@ Status: in progress
 - Done: a third run the same day cleared "no confirmation screen after linking". The page after the confirmation now repeats what was linked. The name and descriptions are saved in the console.
 - What its report still lists:
   - The Privacy & Legal questionnaire. The listing step is complete, and the console says the tax interview under Pricing and billing has to be done before the form opens. Ring also wants it to say how long each kind of data is kept, what happens when a plan ends or the app is removed, whether photos and video pass through our servers, and how family members get and lose access.
-  - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040, on staging, not yet on prod), but the cameras are Ring's.
+  - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040), but the cameras are Ring's.
+- Done: a fourth run the same day, with D-040 on prod. Linking passed and nothing is paused, so Ring tried live video. Its cameras were offline, and Ring answered 400 with a reason our log leaves out. It also wants the plan, trial, and renewal date on the Settings or Home page, not only in the menu.
 - Done: the rest of the listing is saved in the console (2026-12-23), except the video, which waits for Ring's PR team.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.

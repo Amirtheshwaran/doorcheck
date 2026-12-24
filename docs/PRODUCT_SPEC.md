@@ -226,6 +226,7 @@ Never build subscription management in the app. Link to Ring's My Apps.
 - Stored: household details, family names and contact info, visitor windows, visit log, snapshots (30 days by default, 7-day option), Ring and Alexa tokens (encrypted before they're stored).
 - Never stored: video, face data, anything identifying a visitor.
 - Delete everything (including backups) on `app_integration_removed` or the in-app delete request. That covers every DoorCheck user linked to that Ring account.
+- Keep a record of each deletion request made in DoorCheck or the Ring app for 2 years: when, from which, and a reference number. Never who. The owner sees the reference after deleting in DoorCheck.
 - When a family member leaves or is removed, their name, email, settings, and browsers are deleted right away. Past visits say "Someone" instead.
 - If the doorbell is no longer shared with DoorCheck, tell the owner once. It stays in the household, so sharing it again turns alerts back on.
 - Visitor photos are never used for marketing.

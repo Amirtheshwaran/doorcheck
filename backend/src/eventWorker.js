@@ -1,4 +1,5 @@
 import { deleteRingAccount, findClaimedTokensByAccountId, isWebhookSeen, markWebhookSeen } from "./db.js";
+import { newReference, recordDeletion } from "./deletionLog.js";
 import { doorbellAdded, doorbellRemoved } from "./doorbells.js";
 import { planChanged } from "./plan.js";
 import { handleMotion, handlePress } from "./visitFlow.js";
@@ -16,7 +17,8 @@ const log = createLogger("worker/events");
  *
  * app_integration_removed means the customer removed DoorCheck in the Ring app.
  * Ring has already revoked their tokens, so it's handled without calling Ring:
- * everything we store for them is deleted.
+ * everything we store for them is deleted. The record of it uses Ring's request ID
+ * as the reference, so a retry updates the same record.
  *
  * Log the event type only, never Ring account or device IDs (AGENTS.md).
  */
@@ -35,7 +37,11 @@ export async function handleQueuedEvent(payload, config) {
       log.warn("event dropped, no account id", { type });
       return;
     }
-    const deleted = await deleteRingAccount(accountId, { removedAt: happenedAt(payload) });
+    const removedAt = happenedAt(payload);
+    const deleted = await recordDeletion(
+      { reference: requestId ?? newReference(), via: "ring", requestedAt: removedAt ?? Date.now() },
+      () => deleteRingAccount(accountId, { removedAt })
+    );
     if (requestId) await markWebhookSeen(requestId);
     log.info("integration removed, customer data deleted", { linkedRecords: deleted });
     return;

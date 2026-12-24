@@ -643,7 +643,7 @@ test("nothing else can be selected while the account is being deleted", () =>
     const deleted = new Promise((resolve) => (finish = resolve));
     await page.route("**/api/account", async (route) => {
       await deleted;
-      await route.fulfill({ json: {} });
+      await route.fulfill({ json: { status: "deleted", reference: "KTRW-4N7P" } });
     });
     await page.getByRole("button", { name: "Delete everything" }).click();
     await page.getByRole("button", { name: "Keep my account" }).click({ force: true });
@@ -651,6 +651,7 @@ test("nothing else can be selected while the account is being deleted", () =>
     assert.equal(await page.getByText("Deleting…").count(), 1);
     finish();
     await page.getByRole("heading", { name: "Your account is deleted" }).waitFor();
+    await page.getByText("KTRW-4N7P").waitFor();
   }));
 
 for (const [status, message] of [[500, "We couldn't finish deleting"], [200, "Your DoorCheck account is deleted"]]) {
@@ -660,7 +661,7 @@ for (const [status, message] of [[500, "We couldn't finish deleting"], [200, "Yo
       const answered = new Promise((resolve) => (finish = resolve));
       await page.route("**/api/account", async (route) => {
         await answered;
-        await route.fulfill({ status, json: status === 200 ? {} : { error: "delete_failed" } });
+        await route.fulfill({ status, json: status === 200 ? { status: "deleted", reference: "KTRW-4N7P" } : { error: "delete_failed" } });
       });
       const said = new Promise((resolve) => page.on("dialog", async (d) => { resolve(d.message()); await d.accept(); }));
       await page.getByRole("button", { name: "Delete everything" }).click();
@@ -669,6 +670,7 @@ for (const [status, message] of [[500, "We couldn't finish deleting"], [200, "Yo
       if (status === 200) await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: {} }));
       finish();
       assert.ok((await said).startsWith(message));
+      assert.equal((await said).includes("KTRW-4N7P"), status === 200);
       if (status === 200) await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
     }));
 }

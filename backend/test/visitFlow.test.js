@@ -97,6 +97,14 @@ async function fakeDynamo(command) {
         items.get(keyOf(input.Key)).ringEmail = null;
         return {};
       }
+      if (input.Key.PK.startsWith("DELETION#")) {
+        const saved = { ...input.Key };
+        for (const [name, field] of Object.entries(input.ExpressionAttributeNames)) {
+          saved[field] = input.ExpressionAttributeValues[name.replace("#", ":")];
+        }
+        items.set(keyOf(input.Key), { ...saved, ...items.get(keyOf(input.Key)) }); // every field is if_not_exists
+        return {};
+      }
       assert.equal(input.Key.SK, "COUNT");
       return {};
     case "PutCommand": {
@@ -2478,6 +2486,8 @@ async function link(accountId, email, tokenAt = Date.now()) {
   const cookie = res.headers.get("set-cookie")?.split(";")[0];
   return { ...(await res.json()), status: res.status, cookie };
 }
+const deletionRecords = () => [...items.values()].filter((i) => i.PK.startsWith("DELETION#"));
+const keptItems = () => [...items.keys()].filter((k) => !k.startsWith("DELETION#"));
 const removal = (at, id = "removal-1") => ({
   meta: { version: "1.1", request_id: id, account_id: ACCOUNT_ID },
   data: { type: "app_integration_removed", attributes: { source: ACCOUNT_ID, source_type: "users", timestamp: at } },
@@ -2527,7 +2537,8 @@ test("deleting an account deletes every user linked to that Ring account, and no
   await saveLink("user-other", { ...token, accountId: "acct-other", ringEmail: "other@example.com" });
   await putUnclaimedToken(ACCOUNT_ID, { ...token, createdAt: Date.now() });
   assert.equal((await ask("DELETE", "/api/account")).status, 200);
-  assert.deepEqual([...items.keys()], ["USER#user-other TOKEN"]);
+  assert.deepEqual(keptItems(), ["USER#user-other TOKEN"]);
+  assert.equal(deletionRecords().length, 1);
 });
 
 test("an account deletion that fails halfway can be finished by trying again", async () => {
@@ -2537,6 +2548,33 @@ test("an account deletion that fails halfway can be finished by trying again", a
   assert.ok(await getClaimedToken(HOME));
   failDelete = null;
   assert.equal((await ask("DELETE", "/api/account")).status, 200);
+  assert.deepEqual(keptItems(), []);
+  // The try that failed stays on record as unfinished.
+  assert.deepEqual(deletionRecords().map((r) => Boolean(r.finishedAt)).sort(), [false, true]);
+});
+
+test("a deletion leaves a record of the request that doesn't say who asked", async () => {
+  const before = Date.now();
+  const res = await settingsApi("DELETE", "/api/account");
+  assert.match(res.body.reference, /^[B-Z2-9]{4}-[B-Z2-9]{4}$/);
+  const [record, ...more] = deletionRecords();
+  assert.deepEqual(more, []);
+  assert.deepEqual(Object.keys(record).sort(), ["PK", "SK", "finishedAt", "requestedAt", "ttl", "via"]);
+  assert.deepEqual([record.PK, record.via], [`DELETION#${res.body.reference}`, "app"]);
+  assert.ok(Date.parse(record.requestedAt) >= before && record.finishedAt >= record.requestedAt);
+  assert.equal(Math.round((record.ttl * 1000 - before) / DAY), 730);
+  for (const secret of [HOME, ACCOUNT_ID]) assert.ok(!JSON.stringify(record).includes(secret));
+});
+
+test("a record that can't be saved doesn't stop a deletion", async () => {
+  const send = DynamoDBDocumentClient.prototype.send;
+  const spy = mock.method(DynamoDBDocumentClient.prototype, "send", async function (command) {
+    if (command.input.Key?.PK?.startsWith("DELETION#")) throw new Error("throttled");
+    return send.call(this, command);
+  });
+  const { status } = await ask("DELETE", "/api/account");
+  spy.mock.restore();
+  assert.equal(status, 200);
   assert.deepEqual([...items.keys()], []);
 });
 
@@ -2546,9 +2584,25 @@ test("removing DoorCheck in the Ring app deletes everything, and is tried again 
   failDelete = `HH#${HOME} META`;
   await assert.rejects(handleQueuedEvent(removal(Date.now()), {}));
   assert.ok(items.has(`USER#${HOME} TOKEN`));
+  assert.equal(deletionRecords()[0].finishedAt, undefined);
   failDelete = null;
   await handleQueuedEvent(removal(Date.now()), {});
-  assert.deepEqual([[...items.keys()].filter((k) => !k.startsWith("WEBHOOK")), photos.size], [[], 0]);
+  assert.deepEqual([keptItems().filter((k) => !k.startsWith("WEBHOOK")), photos.size], [[], 0]);
+  // One record for both tries, under Ring's request ID.
+  const [record, ...more] = deletionRecords();
+  assert.deepEqual([record.PK, record.via, Boolean(record.finishedAt), more], ["DELETION#removal-1", "ring", true, []]);
+  assert.ok(!JSON.stringify(deletionRecords()).includes(ACCOUNT_ID));
+});
+
+test("an event that comes again after the deletion keeps the record's dates", async () => {
+  const event = removal(Date.now() - MINUTE);
+  await handleQueuedEvent(event, {});
+  const [first] = deletionRecords();
+  // As if saving that it was handled had failed.
+  for (const key of [...items.keys()]) if (key.startsWith("WEBHOOK")) items.delete(key);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await handleQueuedEvent(event, {});
+  assert.deepEqual(deletionRecords(), [first]);
 });
 
 test("a late removal doesn't delete a customer who has linked again since", async () => {

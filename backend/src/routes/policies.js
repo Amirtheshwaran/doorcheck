@@ -97,6 +97,7 @@ const privacy = (contact) => `
 <li>Photos: 30 days, or 7 if the account owner chooses that in Settings. It can take up to 2 days more until they're deleted. Switching to 7 days deletes older photos right away.</li>
 <li>Waitlist addresses: until we've sent that one email, and never longer than 6 months. They're kept apart from DoorCheck accounts. To leave the list sooner, write to ${contact}.</li>
 <li>Technical logs: 30 days.</li>
+<li>Records of requests to delete an account: 2 years. They hold the dates, whether you asked in DoorCheck or in the Ring app, and a reference number. They don't say who you are.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after.</li>
 <li>Doorbell events waiting to be handled: up to 5 days, and usually seconds.</li>
@@ -105,7 +106,7 @@ const privacy = (contact) => `
 
 <h2 id="delete">Deleting your data</h2>
 ${deleting(contact)}
-<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above.</p>
+<p>This permanently deletes your household, your family's details, visits, photos, and Ring keys right away. If the email address on your account is on our waitlist, it's deleted too. We don't keep backups of them. Technical logs, timer records, and any waiting events go within the times above. When you delete from DoorCheck or the Ring app, we keep a record of the request, without your name, email address, or Ring account. If you delete from DoorCheck, you'll see its reference number at the end.</p>
 <p>If you're in someone's family circle, you can block notifications in your browser at any time, and turn off alert emails or the summary email from your setup link. That link works for 7 days. Every summary email also has a link that stops it, which works for 90 days. To leave, open your setup link and choose <em>Leave this family</em>. The account owner can also remove you on the Family page. Either way, your name, email address, alert settings, and notification addresses are deleted right away. Past visits then say "Someone" instead of your name. If your setup link has expired, ask the person who invited you for a new one, or write to ${contact}. The weekly summary has a new link in it too.</p>
 
 <h2>Your choices</h2>

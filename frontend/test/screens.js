@@ -109,7 +109,7 @@ export const defaults = {
   "GET /api/settings": { settings: photoSettings },
   "PUT /api/settings/photos": { settings: { ...photoSettings, photoDays: 7 } },
   "GET /api/past-visits": pastVisits,
-  "DELETE /api/account": { status: 200, body: { status: "deleted" } },
+  "DELETE /api/account": { status: 200, body: { status: "deleted", reference: "KTRW-4N7P" } },
   "POST /api/auth/logout": {},
   "GET /api/household/devices": setupDevices,
   "PUT /api/household": { household },
