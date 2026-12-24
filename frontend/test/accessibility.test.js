@@ -463,9 +463,18 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 test("a camera whose live video fails shows its latest picture until it's tried again", () =>
   open(screen("dashboard", oneCamera), PHONE, async (page) => {
     const takenAt = new Date(2026, 11, 24, 15, 2).getTime();
-    await page.route("**/api/devices/d1/picture", (route) => route.fulfill({ contentType: "image/png", headers: { "X-Taken-At": String(takenAt) }, body: PIXEL }));
+    await page.clock.install();
+    let asked = 0;
+    await page.route("**/api/devices/d1/picture", (route) => {
+      asked += 1; // the first time, the recording isn't ready
+      return asked === 1
+        ? route.fulfill({ status: 404, json: { error: "no_picture" } })
+        : route.fulfill({ contentType: "image/png", headers: { "X-Taken-At": String(takenAt) }, body: PIXEL });
+    });
     await page.route("**/api/devices/d1/stream", (route) => route.fulfill({ status: 503, json: {} }));
     await page.getByRole("button", { name: "Start Front Door" }).click();
+    await page.getByText("Live view isn't available right now").waitFor();
+    await page.clock.runFor(6000);
     await page.getByRole("img", { name: "Latest picture from Front Door" }).waitFor();
     await page.getByText(/^Not live. Latest picture, Thursday.* 3:02\sPM$/).waitFor();
     await page.locator("#tileNews").getByText("Showing the latest picture").waitFor({ state: "attached" });

@@ -105,6 +105,14 @@ const privacy = (contact) => `
 </ul>
 <p>We'd also share data if the law required it. Nobody, including the police, has standing access to your doorbell through DoorCheck.</p>
 
+<h2>Who agrees, and how to stop</h2>
+<ul>
+<li><strong>The Ring account owner</strong> connects DoorCheck on Ring's own screen and picks which devices to share. If your relative owns the account, they do this, or give you permission to.</li>
+<li><strong>The person who lives there.</strong> Before you set up DoorCheck, ask them if it's OK that their family sees photos and live video from the doorbell. If they change their mind, remove DoorCheck in the Ring app.</li>
+<li><strong>Each family member</strong> gets their own invitation from the account owner and joins by opening it. Nobody is added automatically. The owner can remove one person on the Family page without affecting the others, and that person's links stop working right away.</li>
+<li><strong>Visitors.</strong> DoorCheck doesn't tell visitors that the doorbell took a photo. If you think you're in one, write to ${contact}.</li>
+</ul>
+
 <h2>How long we keep it</h2>
 <ul>
 <li>Photos: 30 days, or 7 if the account owner chooses that in Settings. It can take up to 2 days more until they're deleted. Switching to 7 days deletes older photos right away.</li>

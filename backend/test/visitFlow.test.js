@@ -2126,8 +2126,10 @@ test("the owner gets a camera's newest picture, which isn't kept", async () => {
   assert.deepEqual(latestAsked[1].components, [{ component_id: "0" }]);
   assert.equal(latestAsked[1].start_timestamp, linkedAt);
 
-  ring = [{ get: 416 }];
-  assert.equal((await get()).status, 404);
+  for (const status of [416, 425]) {
+    ring = [{ get: status }];
+    assert.equal((await get()).status, 404);
+  }
   ring = [{ post: 500 }];
   assert.equal((await get()).status, 502);
   subscriptions = [ringPlan("trial", "inactive", { days: -1 })];

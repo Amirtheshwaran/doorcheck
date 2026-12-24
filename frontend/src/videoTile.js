@@ -10,6 +10,7 @@ const active = new Map(); // deviceId -> stream handle
 
 const CHECK_HEALTH = "In the Ring app, select this camera and check Device Health for power and Wi-Fi.";
 const START_LIMIT_MS = 15 * 1000;
+const PICTURE_WAITS_MS = [0, 5000, 10_000];
 
 const pictureTime = (at) =>
   new Date(at).toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" });
@@ -100,11 +101,19 @@ export function addTile(grid, device, label, componentId, { onChange, isCurrent 
     pictureImg.removeAttribute("src");
   };
 
-  // Live video didn't work, so show the newest picture Ring has, if any.
+  // Live video didn't work, so show the newest picture Ring has, if any. Trying
+  // to watch can make the camera record, and that picture takes a while to arrive.
   const showPicture = async (run) => {
-    const found = await fetchPicture(device.id, componentId).catch(() => null);
+    const isWanted = () => run === attempt && tile.isConnected && tile.dataset.state === "unavailable";
+    let found;
+    for (const wait of PICTURE_WAITS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!isWanted()) return;
+      found = await fetchPicture(device.id, componentId).catch(() => null);
+      if (found) break;
+    }
     if (!found) return;
-    if (run !== attempt || !tile.isConnected || tile.dataset.state !== "unavailable") return URL.revokeObjectURL(found.url);
+    if (!isWanted()) return URL.revokeObjectURL(found.url);
     pictureImg.src = found.url;
     pictureImg.alt = `Latest picture from ${label}`;
     const caption = found.takenAt ? `Not live. Latest picture, ${pictureTime(found.takenAt)}` : "Not live. Latest picture";

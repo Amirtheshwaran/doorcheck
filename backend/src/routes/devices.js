@@ -132,9 +132,14 @@ export function devicesRouter(config) {
       const picture = await ring(userId, (auth) => downloadLatestPicture(auth, req.params.id, since, req.query.component_id));
       res.set({ "Content-Type": picture.contentType, "Cache-Control": "no-store" });
       if (picture.takenAt) res.set("X-Taken-At", String(picture.takenAt));
+      log.info("picture shown", { bytes: picture.body.length });
       res.send(picture.body);
     } catch (err) {
-      if ([404, 416].includes(err.status)) return res.status(404).json({ error: "no_picture" });
+      // 416 means nothing was recorded, 425 that the recording isn't ready.
+      if ([404, 416, 425].includes(err.status)) {
+        log.info("no picture", { status: err.status });
+        return res.status(404).json({ error: "no_picture" });
+      }
       sendRingError(res, err, "picture failed", log);
     }
   });

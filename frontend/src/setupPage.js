@@ -177,6 +177,7 @@ export function renderSetupPage(app, { isPaused }) {
 
         <fieldset>
           <legend>Who lives there?</legend>
+          ${household ? "" : `<p class="field-hint">Ask them first if it's OK that their family sees photos and live video from the doorbell.</p>`}
           ${text("parentName", "Their first name", parent.name, "", 'autocomplete="off" required')}
           ${text("nickname", "What you call them (optional)", parent.nickname, "Like Mom or Grandpa. Messages use this instead of their name.", 'autocomplete="off"')}
           ${text("phone", "Their phone number (optional)", localPhone(parent.phone), "Adds a Call button to your alerts, so you can tell them whether to open the door. DoorCheck never calls or texts them.", 'type="tel" autocomplete="off"')}

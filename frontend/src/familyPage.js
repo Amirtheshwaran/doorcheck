@@ -30,6 +30,7 @@ export function renderFamilyPage(app) {
       <p id="familyError" class="error" role="alert"></p>
       <section id="invite" hidden>
         <h3>Invite someone</h3>
+        <p>They'll see photos and live video from the doorbell when someone rings. You can remove them at any time.</p>
         <form id="inviteForm" novalidate>
           <div class="field">
             <label for="inviteName">Their first name</label>
