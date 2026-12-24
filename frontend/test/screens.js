@@ -247,6 +247,15 @@ export const screens = [
   { name: "test ring, not set up", path: "/#/test-ring", heading: "Test ring", ready: "text=Finish setup", api: { "GET /api/home": { home: null } } },
   { name: "introduction", path: "/", firstTime: true, ready: "#tutorialTitle", heading: "Home", dialog: true },
   { name: "linked", path: "/#/link?nonce=n&time=1", ready: "text=Set up DoorCheck", heading: "Account linked", api: { "GET /api/home": { home: null } } },
+  {
+    name: "linked, then setup", path: "/#/link?nonce=n&time=1", ready: "text=Set up DoorCheck", heading: "Household details",
+    api: { "GET /api/home": { home: null } },
+    async act(page) {
+      await button(page, "Set up DoorCheck").click();
+      await page.locator("#linkedBanner a").waitFor();
+      await page.locator("#setupForm").waitFor();
+    },
+  },
   { name: "linked, no plan", path: "/#/link?nonce=n&time=1", ready: "text=Subscribe to DoorCheck in the Ring Appstore", heading: "Account linked", api: { ...noPlan, "GET /api/home": { home: null } } },
   { name: "linked, no devices yet", path: "/#/link?nonce=n&time=1", ready: "text=Looking for your devices", heading: "Account linked", api: { "GET /api/home": { home: null }, "GET /api/devices": { devices: [] } } },
   { name: "linked again", path: "/#/link?nonce=n&time=1", ready: "text=Your details are still saved", heading: "Account linked" },

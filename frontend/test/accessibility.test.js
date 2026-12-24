@@ -249,6 +249,64 @@ for (const [next, heading] of [["Set up DoorCheck", "Household details"], ["Go t
     }));
 }
 
+test("the page after linking says it worked and what's connected, once", () =>
+  open(screen("linked"), PHONE, async (page) => {
+    await page.getByRole("button", { name: "Set up DoorCheck" }).click();
+    const banner = page.locator("#linkedBanner");
+    await banner.getByText(/Account linked\..*Front Door \(online\).*Back Yard \(offline\)/).waitFor();
+    await banner.getByRole("link", { name: "Go to Home" }).click();
+    await page.getByRole("heading", { name: "Home" }).waitFor();
+    assert.equal(await banner.textContent(), "");
+  }));
+
+test("an offline camera is only tried when someone asks", () =>
+  open(screen("dashboard"), PHONE, async (page) => {
+    const tried = [];
+    page.on("request", (r) => r.url().endsWith("/stream") && tried.push(new URL(r.url()).pathname));
+    await page.getByRole("button", { name: "Start all video" }).click();
+    await page.getByText("Live view isn't available").first().waitFor();
+    const offline = page.locator('.tile[data-state="offline"]');
+    const label = await offline.getAttribute("aria-label");
+    const before = tried.length;
+    await offline.getByRole("button", { name: /^Try live video/ }).click();
+    const tile = page.locator(`.tile[aria-label="${label}"]`);
+    await tile.getByRole("button", { name: /^Reconnect/ }).waitFor();
+    assert.equal(tried.length, before + 1);
+  }));
+
+test("a camera that never sends video can be stopped, and gives up by itself", () => {
+  const all = structuredClone(defaults["GET /api/devices"]);
+  for (const d of all.devices) d.online = false;
+  return open({ ...screen("dashboard"), ready: "text=Try live video", api: { "GET /api/devices": all } }, PHONE, async (page) => {
+    await page.clock.install();
+    await page.route("**/stream", () => {}); // never answers
+    const tile = page.locator(".tile").first();
+    const stop = page.getByRole("button", { name: "Stop all video" });
+    assert.equal(await page.locator("#wallToggle").isVisible(), false);
+    await tile.getByRole("button", { name: /^Try live video/ }).click();
+    await stop.click();
+    await tile.getByText("Ring says this camera is offline").waitFor();
+    assert.equal(await focused(page), "wallToggle");
+    await tile.getByRole("button", { name: /^Try live video/ }).click();
+    await tile.getByText("Connecting…").waitFor();
+    await page.clock.fastForward(16_000);
+    await tile.getByText("Ring says this camera is offline").waitFor();
+    await tile.getByRole("button", { name: /^Reconnect/ }).waitFor();
+  });
+});
+
+test("the introduction after linking survives a failed first try", () =>
+  open({ ...screen("linked"), firstTime: true }, PHONE, async (page) => {
+    await page.route("**/api/session", (route) => route.fulfill({ status: 503, json: {} }));
+    await page.getByRole("button", { name: "Set up DoorCheck" }).click();
+    await page.getByText("Can't reach DoorCheck").waitFor();
+    assert.equal(await page.locator("#linkedBanner").textContent(), "");
+    await page.unroute("**/api/session");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator("#tutorialTitle").waitFor();
+    await page.locator("#linkedBanner").getByText("Account linked").waitFor();
+  }));
+
 test("alert choices made before setup are saved with it", () => {
   const { household } = defaults["GET /api/household"];
   const start = { ...screen("settings, not set up"), api: {
@@ -308,7 +366,8 @@ test("video starts only when asked, and all of it can be stopped", () =>
     assert.equal(await off.count(), cameras - 1); // one couldn't start, so it had nothing to stop
   }));
 
-// Stands in for a camera: connects as soon as it has Ring's answer.
+// Stands in for a camera: connects as soon as it has Ring's answer, and sends a
+// picture unless window.noPicture is set.
 const fakeCamera = () => {
   window.cameras = [];
   window.RTCPeerConnection = class extends EventTarget {
@@ -319,7 +378,10 @@ const fakeCamera = () => {
     getReceivers() { return []; }
     async createOffer() { return {}; }
     async setLocalDescription() {}
-    async setRemoteDescription() { this.to("connected"); }
+    async setRemoteDescription() {
+      this.to("connected");
+      if (!window.noPicture) setTimeout(() => document.querySelectorAll("video").forEach((v) => v.dispatchEvent(new Event("playing"))));
+    }
     to(state) { this.connectionState = state; this.onconnectionstatechange?.(); }
     close() { this.closed = true; }
   };
@@ -350,6 +412,18 @@ test("a camera that drops and can't reconnect says so, and can be tried again", 
     await page.getByRole("button", { name: "Reconnect Front Door" }).click();
     await page.getByText("Live view isn't available right now").waitFor();
     await page.getByRole("button", { name: "Reconnect Front Door" }).click({ timeout: 2000 });
+  }));
+
+test("a camera that connects without a picture isn't called live", () =>
+  open(screen("dashboard", oneCamera), PHONE, async (page) => {
+    await page.clock.install();
+    await page.evaluate(() => (window.noPicture = true));
+    await page.getByRole("button", { name: "Start Front Door" }).click();
+    await page.waitForFunction(() => window.cameras[0]?.connectionState === "connected");
+    assert.equal(await page.locator(".tile").getAttribute("data-state"), "connecting");
+    await page.clock.fastForward(16_000);
+    await page.getByRole("button", { name: "Reconnect Front Door" }).waitFor();
+    assert.equal(await page.evaluate(() => window.cameras[0].closed), true);
   }));
 
 test("the paused banner goes away once there's a plan again, or after leaving", () =>

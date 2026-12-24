@@ -269,7 +269,7 @@ button.ghost {
 /* No picture to show, so the tile grows to fit its message. */
 .tile[data-state="offline"], .tile[data-state="unavailable"] { aspect-ratio: auto; min-height: 200px; }
 .tile[data-state="offline"] video, .tile[data-state="unavailable"] video { display: none; }
-.tile[data-state="offline"] .tile-msg, .tile[data-state="unavailable"] .tile-overlay {
+.tile[data-state="offline"] .tile-overlay, .tile[data-state="unavailable"] .tile-overlay {
   position: static;
   min-height: 200px;
   padding: 20px 8px 56px;
@@ -675,6 +675,8 @@ button.ghost {
 @page { size: letter; margin: 0.5in; }
 /* On every signed-in page while there's no plan */
 .plan-banner p { margin: 0; padding: 14px max(20px, 50% - 35ch); border-bottom: 2px solid #fbbf24; background: var(--panel); font-size: 18px; }
+.linked-banner p { border-color: #34d399; }
+.linked-banner a { color: var(--link); }
 
 @media print {
   .plan-banner, .topbar, .site-links, .no-print { display: none !important; }

@@ -125,6 +125,10 @@ Last checked 2026-12-10. Ring's docs change often (watch the release notes). For
 - Virtual user emails must be unique across all developers. In our first emulator test, one triggered `button_press` came with a `motion_detected` about a second earlier, so visit logic can't treat them as two visitors.
 - The Test page's Validate account linking tab runs linking end to end. "Production settings validated" is required on the Certify page. The tab was not showing on 2026-12-22 with only staging URLs saved; it appeared once the production URLs were in.
 - That run also reviews the questionnaire and the app's screens (5 to 10 minutes, seen 2026-12-23). Those two can say "Needs Improvement" while linking passes. The report is under Results. It links an account from `certagent.developer.ring.com` with two offline cameras. The first run left that account linked. The second ended with `app_integration_removed`, which deleted it.
+- "Validate staging settings" only checks linking. The questionnaire and screen reviews came only with production runs (seen 2026-12-23).
+- Chrome doesn't autoplay a video that's out of view, even muted and with pictures arriving. Call `play()` yourself.
+- The listing form's public name allows 30 characters, though Ring's guide says 50. Its text fields reject straight quotes and apostrophes and accept curly ones. The four categories are AI analytics, Workflow automations, Security and Access Control, and Business system integration (seen 2026-12-23).
+- The certification questionnaire stays locked until the listing and Pricing and billing are complete (seen 2026-12-23).
 - Private apps skip certification and listing, allow up to 5 Ring accounts (each with a paid Ring plan or active trial; checked 2026-12-22), and can't be converted to public. A public app is a new app that can reuse the same backend.
 - Rollout options: Beta (up to 10 testers via link), Gradual (10/30/70/100%), Full. US only, nationwide or chosen states.
 - Weekly metrics reports (engagement, trials, subscriptions, revenue, cancellation reasons) are for public apps only.

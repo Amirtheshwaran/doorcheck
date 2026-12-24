@@ -26,7 +26,7 @@ const app = document.getElementById("app");
 const active = new Map(); // deviceId -> stream handle
 let leavePage = null; // stops the current page's timers, if it has any
 let latestRender = 0;
-let justLinked = false; // they came from the linking confirmation
+let justLinked = null; // the devices Ring shared, when they come from the linking confirmation
 
 window.addEventListener("hashchange", () => render({ moved: true }));
 window.addEventListener("load", () => render());
@@ -55,6 +55,7 @@ async function render({ moved = false, sessionEnded = false } = {}) {
   await stopAllStreams();
   if (run !== latestRender) return;
   const { path, params } = parseHash();
+  showLinkedBanner();
 
   if (["/link", "/link-expired", "/visit", "/notify", "/join", "/confirm-email", "/stop-summary", "/test/echo"].includes(path)) showPlanBanner();
   if (path === "/link") return renderLink(params);
@@ -99,10 +100,12 @@ async function render({ moved = false, sessionEnded = false } = {}) {
   }
   // renderGrid does this for the dashboard.
   else if (["/setup", "/family", "/door-card", "/visitors", "/test-ring", "/past-visits", "/settings"].includes(path)) loadPlan();
+  const linked = session?.authenticated ? justLinked : null;
+  justLinked = null;
+  showLinkedBanner(linked, path);
   if (session?.authenticated && path === "/setup") {
     leavePage = renderSetupPage(app, { isPaused: () => Boolean(lastPlan?.paused) });
-    if (justLinked) maybeShowTutorial();
-    justLinked = false;
+    if (linked) maybeShowTutorial();
     return;
   }
   if (session?.authenticated && path === "/family") {
@@ -464,7 +467,7 @@ async function renderLinkConfirmation(email) {
     </main>`;
 
   const goTo = (path) => () => {
-    justLinked = true;
+    justLinked = devices ?? [];
     window.location.hash = path;
   };
   document.getElementById("setUp")?.addEventListener("click", goTo("/setup"));
@@ -687,15 +690,17 @@ async function renderGrid() {
   // and most visits to this page aren't to watch. Each tile looks after itself.
   const wall = [];
   const toggle = document.getElementById("wallToggle");
-  const anyRunning = () => wall.some((tile) => tile?.isRunning());
+  const anyRunning = () => wall.some((tile) => tile.isRunning());
   const nameToggle = () => {
     toggle.textContent = anyRunning() ? "Stop all video" : "Start all video";
+    // Nothing to start while every camera is offline. Don't hide it from under the focus.
+    toggle.hidden = wall.every((tile) => tile.isOffline()) && document.activeElement !== toggle;
   };
   toggle.addEventListener("click", () => {
     const stopping = anyRunning();
     let started = 0;
     for (const tile of wall) {
-      if (!tile || tile.isRunning() !== stopping) continue;
+      if (tile.isRunning() !== stopping || (tile.isOffline() && !stopping)) continue;
       if (stopping) tile.stop();
       else tile.start(started++ * STAGGER_MS);
     }
@@ -710,11 +715,7 @@ async function renderGrid() {
   views.forEach(({ id, label, componentId }) => {
     wall.push(addTile(grid, devices.find((d) => d.id === id), label, componentId, nameToggle));
   });
-  const showToggle = () => {
-    toggle.hidden = !wall.some(Boolean);
-    nameToggle();
-  };
-  showToggle();
+  nameToggle();
 
   // Cameras went offline or came back. Leave the other videos as they are.
   updateOnline = (latest) => {
@@ -724,26 +725,25 @@ async function renderGrid() {
     if (!changed.length) return;
     for (const view of changed) {
       const i = views.indexOf(view);
-      const old = grid.children[i];
+      const tile = grid.children[i];
       const device = find(latest, view.id);
-      if (device.online !== false && !wall[i]) {
-        // It was offline when this page opened, so it has no video yet.
-        wall[i] = addTile(grid, device, view.label, view.componentId, nameToggle);
-        old.replaceWith(grid.lastElementChild);
-      } else {
-        old.querySelector(".dot").className = dotClass(device);
-        old.querySelector(".device-state").textContent = onlineLabel(device);
-        old.setAttribute("aria-label", `${view.label} - ${onlineLabel(device).toLowerCase()}`);
-      }
+      tile.querySelector(".dot").className = dotClass(device);
+      tile.querySelector(".device-state").textContent = onlineLabel(device);
+      tile.setAttribute("aria-label", `${view.label} - ${onlineLabel(device).toLowerCase()}`);
+      wall[i].setOnline(device.online);
     }
     devices = orderDevices(latest);
     renderDeviceList(devices);
-    showToggle();
+    nameToggle();
+    if (linkedBanner.textContent) showLinkedBanner(devices, "/");
   };
 }
 
+const CHECK_HEALTH = "In the Ring app, select this camera and check Device Health for power and Wi-Fi.";
+
 // Starting many cameras at the exact same instant can trip Ring's rate limit.
 const STAGGER_MS = 120;
+const START_LIMIT_MS = 15 * 1000;
 
 // Tell screen readers about a camera. Cameras often drop together, so news that
 // comes at the same time is read out as one message.
@@ -767,10 +767,10 @@ function announce(label, text) {
 //   • STILL     - the last frame frozen as an image after the live feed drops,
 //                 dimmed, with a "Signal lost" overlay + Reconnect button
 //   • CONNECTING - spinner while (re)establishing the session
-//   • OFFLINE   - camera reported offline by Ring; no stream attempted
+//   • OFFLINE   - camera reported offline by Ring; only tried if someone asks,
+//                 because Ring's status can be out of date
 //   • STOPPED   - not started yet, or stopped with "Stop all video"
-// Calls onChange when its state changes. Returns { start, stop, isRunning }, or
-// undefined for an offline camera.
+// Calls onChange when its state changes. Returns { start, stop, isRunning, isOffline, setOnline }.
 function addTile(grid, device, label, componentId, onChange) {
   const key = componentId !== undefined && componentId !== null
     ? `${device.id}__${componentId}`
@@ -819,17 +819,18 @@ function addTile(grid, device, label, componentId, onChange) {
   const overlayText = tile.querySelector(".overlay-text");
   const reconnect = tile.querySelector(".reconnect-btn");
 
-  let asked = false; // someone chose Reconnect or Start on this camera
+  let online = device.online; // what Ring says, which can be out of date
+  let asked = false; // someone chose the button on this camera
   const setState = (state, text) => {
     tile.dataset.state = state;
     liveBadge.hidden = state !== "live";
     stillBadge.hidden = state !== "still" && !(state === "stopped" && !still.hidden);
     // The Reconnect overlay covers both a dropped feed and a feed that
     // couldn't start, each with its own guidance.
-    overlay.hidden = !["still", "unavailable", "stopped"].includes(state);
-    const action = state === "stopped" ? "Start" : "Reconnect";
+    overlay.hidden = !["still", "unavailable", "stopped", "offline"].includes(state);
+    const action = { stopped: "Start", offline: "Try live video" }[state] ?? "Reconnect";
     reconnect.textContent = action;
-    reconnect.setAttribute("aria-label", `${action} ${label}`);
+    reconnect.setAttribute("aria-label", state === "offline" ? `${action} from ${label}` : `${action} ${label}`);
     // What's wrong → why it matters → where to fix it (Ring UX guide pattern).
     overlayText.textContent =
       state === "unavailable"
@@ -837,22 +838,17 @@ function addTile(grid, device, label, componentId, onChange) {
           "In the Ring app, select this camera and check Device Health for battery and Wi-Fi. " +
           "Live view can also be turned off for the current Mode, or in Device Settings → Privacy Settings. " +
           "Then select Reconnect."
-        : state === "stopped" ? "Video is off" : "Signal lost";
+        : state === "offline"
+          ? "Ring says this camera is offline, so live video probably won't start. " + CHECK_HEALTH
+          : state === "stopped" ? "Video is off" : "Signal lost";
     if (state === "still") announce(label, "signal lost");
-    if (state === "unavailable") {
-      announce(label, "live view isn't available");
-      still.hidden = true; // or it would cover the message
-    }
+    if (state === "unavailable") announce(label, "live view isn't available");
+    if (["unavailable", "offline"].includes(state)) still.hidden = true; // or it would cover the message
     // They asked for this one, so say how it goes. The first load stays quiet.
     if (asked && state === "connecting") announce(label, text ?? "connecting");
     if (asked && state === "live") announce(label, "live");
     if (state !== "connecting") asked = false;
-    msg.textContent = state === "unavailable" ? "" : text ?? (
-      state === "connecting" ? "Connecting…" :
-      state === "offline"
-        ? "This camera is offline. Live video is unavailable until it reconnects. " +
-          "In the Ring app, select this camera and check Device Health for power and Wi-Fi."
-        : "");
+    msg.textContent = state === "connecting" ? text ?? "Connecting…" : "";
     if (state === "live") {
       still.hidden = true;
       video.style.visibility = "visible";
@@ -882,11 +878,6 @@ function addTile(grid, device, label, componentId, onChange) {
     toggleFullscreen(tile);
   });
 
-  if (device.online === false) {
-    setState("offline");
-    return;
-  }
-
   // Rate-limit backoff (Ring's error-handling guide): wait Retry-After seconds
   // if Ring sent it; otherwise 1s, doubling each time, capped at 60s. Give up
   // after a few tries and show the "unavailable" overlay with Reconnect.
@@ -895,6 +886,22 @@ function addTile(grid, device, label, componentId, onChange) {
 
   let attempt = 0; // goes up when a newer start or a stop replaces this one
   const drawnFor = latestRender;
+  let startLimit;
+
+  // `reason` is an error, or nothing when no video arrived.
+  const giveUp = (reason) => {
+    attempt += 1; // a connection that's still being made closes itself
+    clearTimeout(startLimit);
+    active.get(key)?.stop().catch(() => {});
+    active.delete(key);
+    let text;
+    if (reason?.status === 402) text = "There's no live video while DoorCheck is paused. Once your plan is active, select Reconnect.";
+    else if (reason?.status === 429) text = "Ring is busy. Wait a moment, then select Reconnect.";
+    else if (online === false && (!reason || reason.status === 503)) {
+      text = `Live video didn't start. Ring says this camera is offline. ${CHECK_HEALTH} Then select Reconnect.`;
+    }
+    setState("unavailable", text);
+  };
 
   const connect = async () => {
     const run = ++attempt;
@@ -903,45 +910,60 @@ function addTile(grid, device, label, componentId, onChange) {
     if (!isWanted()) return;
     if (!video.isConnected) tile.prepend(video);
     setState("connecting");
+    // A camera can accept the connection and never send a picture.
+    let stream;
+    clearTimeout(startLimit);
+    startLimit = setTimeout(async () => {
+      const isStarting = () => isWanted() && tile.dataset.state === "connecting";
+      // The browser can hold back a video in a background tab, though pictures arrive.
+      const pictures = isStarting() && (await stream?.framesDecoded().catch(() => 0));
+      if (isStarting()) pictures ? setState("live") : giveUp();
+    }, START_LIMIT_MS);
     // Tear down any previous handle for this tile first.
     const prev = active.get(key);
     if (prev) { active.delete(key); await prev.stop().catch(() => {}); }
     if (!isWanted()) return;
+    video.addEventListener("playing", () => {
+      if (isWanted() && tile.dataset.state === "connecting") setState("live");
+    }, { once: true });
     try {
-      const handle = await startStream(video, {
+      const starting = startStream(video, {
         audio: true,
         open: (offer) => openStream(device.id, offer, componentId),
         close: closeStream,
         isWanted,
         onState: (s) => {
           if (!isWanted()) return;
-          if (s === "live") setState("live");
-          else if (s === "disconnected" && tile.dataset.state === "live") {
+          const { state } = tile.dataset;
+          if (s === "live" && state === "still") {
+            setState("live"); // it came back by itself
+          } else if (s === "disconnected" && state === "live") {
             freezeFrame();
             setState("still");
-          }
+          } else if (s === "disconnected" && state === "connecting") giveUp();
         },
       });
+      // Autoplay alone waits until the tile is scrolled into view.
+      video.play().catch(() => {});
+      stream = await starting;
       if (!isWanted()) {
         // The customer left this page or stopped the video while it was connecting.
-        await handle.stop().catch(() => {});
+        await stream.stop().catch(() => {});
         return;
       }
-      active.set(key, handle);
+      active.set(key, stream);
       rateLimitRetries = 0;
-      video.addEventListener("playing", () => {
-        if (isWanted() && tile.dataset.state !== "still") setState("live");
-      }, { once: true });
     } catch (err) {
       if (!isWanted()) return;
       if (err.status === 429 && rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
         const waitSeconds = Math.min(err.retryAfter ?? 2 ** rateLimitRetries, 60);
         rateLimitRetries++;
+        clearTimeout(startLimit); // the next try has its own
         setState("connecting", `Ring is busy. Retrying in ${Math.ceil(waitSeconds)}s…`);
         setTimeout(() => isWanted() && connect(), waitSeconds * 1000);
         return;
       }
-      setState("unavailable", err.status === 402 ? "There's no live video while DoorCheck is paused. Once your plan is active, select Reconnect." : undefined);
+      giveUp(err);
     }
   };
 
@@ -953,8 +975,9 @@ function addTile(grid, device, label, componentId, onChange) {
   };
   const stop = () => {
     attempt += 1;
+    clearTimeout(startLimit);
     if (tile.dataset.state === "live") freezeFrame();
-    setState("stopped");
+    setState(online === false ? "offline" : "stopped");
     active.get(key)?.stop().catch(() => {});
     active.delete(key);
   };
@@ -965,8 +988,23 @@ function addTile(grid, device, label, componentId, onChange) {
     tile.focus(); // the button is hidden while it connects
   });
 
-  setState("stopped");
-  return { start, stop, isRunning: () => ["connecting", "live"].includes(tile.dataset.state) };
+  // Ring's news about this camera. Leaves a video that's on alone.
+  const setOnline = (now) => {
+    const { state } = tile.dataset;
+    if (now === false && state === "stopped") setState("offline");
+    else if (now !== false && online === false && ["offline", "unavailable"].includes(state)) setState("stopped");
+    online = now;
+  };
+
+  const isRunning = () => ["connecting", "live"].includes(tile.dataset.state);
+  setState(online === false ? "offline" : "stopped");
+  return {
+    start,
+    stop,
+    isRunning,
+    isOffline: () => online === false && !isRunning(),
+    setOnline,
+  };
 }
 
 function toggleFullscreen(el) {
@@ -1229,6 +1267,22 @@ async function loadPlan() {
 }
 
 let lastPlan = null;
+
+const linkedBanner = document.getElementById("linkedBanner");
+
+/** Says the link worked, and what it connected, on the first page after the confirmation. */
+function showLinkedBanner(devices, path) {
+  if (!devices) {
+    linkedBanner.innerHTML = linkedBanner.dataset.html = "";
+    return;
+  }
+  const names = devices.map((d) => `${d.name} (${onlineLabel(d).toLowerCase()})`);
+  const connected = names.length ? ` Connected devices: ${new Intl.ListFormat("en-US").format(names)}.` : "";
+  const html = `<p><strong>Account linked.</strong>${escapeHtml(connected)}${path === "/" ? "" : ` <a href="#/">Go to Home</a>`}</p>`;
+  if (linkedBanner.dataset.html === html) return; // or screen readers would say it again
+  linkedBanner.dataset.html = html;
+  linkedBanner.innerHTML = html;
+}
 
 const planBanner = document.getElementById("planBanner");
 

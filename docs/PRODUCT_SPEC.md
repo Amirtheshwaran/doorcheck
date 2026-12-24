@@ -156,7 +156,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 ### 4.7 Family app screens
 
 1. **Visit page** (from the alert link; works without login for 30 minutes through a signed link for that visit and member): parent's name, time, number of rings, snapshot, Watch live, the two decision buttons, a Call {Parent} button (`tel:` link, shown when their phone number is saved), and a timeline of what happened. Live view starts on a tap, has no sound, and works only while the visit is open.
-2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video, which starts only when asked.
+2. **Home:** what needs attention (doorbell offline or not shared, alerts paused, no way to reach the owner, no plan), the setup steps that are left, today's visits, the next expected visitor, and live video, which starts only when asked. A camera Ring reports as offline says so and has its own "Try live video" button, because Ring's status can be out of date. "Start all video" leaves it out. Video that hasn't arrived after 15 seconds counts as failed.
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite, remove. Members can also leave from their own setup link, and the owner is told. Both ask first.
 5. **Parent setup:** name, nickname, phone.
@@ -169,7 +169,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 1. Before the Ring redirect, explain in one screen what linking does. The signed-out page does this.
 2. Ring Appstore: the user picks the doorbell and confirms.
 3. Account link page: creates the account by itself with the email from Ring's Users API. No form, no password, and nothing to verify.
-4. Confirmation: linked devices by their Ring names, online status, what happens next. If no devices are listed yet, the page keeps looking for a few seconds.
+4. Confirmation: linked devices by their Ring names, online status, what happens next. If no devices are listed yet, the page keeps looking for a few seconds. The next page repeats once, at the top, that the account is linked and which devices are connected.
 5. Parent: name, nickname, phone, time zone (prefilled from the device's state).
 6. Family: invite members, set the order. Each member turns on notifications and gets a test one (iPhone users are shown how to add DoorCheck to the Home Screen first).
 7. Visitors: add regulars (suggest home aide, meal delivery, cleaner, therapist).

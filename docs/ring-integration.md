@@ -11,7 +11,7 @@ How the parts adapted from Ring's Watchtower sample work today: account linking,
 | Deploy says `Missing RING_CLIENT_ID` (or another variable) | `.env` isn't filled in | Copy `.env.example` to `.env` and set `RING_CLIENT_ID`, `RING_CLIENT_SECRET`, `RING_HMAC_SIGNING_KEY`, `SES_FROM_EMAIL`, `SUPPORT_EMAIL` |
 | Sign-in code email never arrives | SES is in the sandbox (verified recipients only), or `SES_FROM_EMAIL` isn't verified | Verify the sender and recipient in SES, or request SES production access |
 | Account linking fails, or "This link is missing information" | The Account Link or Token Exchange URL in the Ring console doesn't match the deployed stage, or the HMAC signing key differs | Re-copy the four stack outputs into the console and confirm `RING_HMAC_SIGNING_KEY` matches the app |
-| Live view says it isn't available, or keeps connecting | The camera is offline, the browser blocked WebRTC, or Ring rate-limited the WHEP handshake | Check the device in the Ring app, press **Reconnect**, and make sure no extension or VPN blocks WebRTC |
+| Live view says it isn't available, or didn't start | The camera is offline, it accepted the connection but sent no picture within 15 seconds, the browser blocked WebRTC, or Ring rate-limited the WHEP handshake | Check the device in the Ring app, press **Reconnect**, and make sure no extension or VPN blocks WebRTC |
 | Webhook calls return 401 | The `X-Signature` HMAC didn't verify (wrong key, or something re-encoded the body) | Make sure `RING_HMAC_SIGNING_KEY` matches the console and nothing rewrites the request body |
 | Home shows "No Ring devices connected yet" | No devices were shared during linking, or the signed-in user has no claimed token | Run the link flow again from the Ring Appstore and pick the doorbell |
 | "Unable to validate URL" when saving a URL in the console | The console checks each URL with a GET and it isn't reachable | Paste the exact URL from the deploy output. These endpoints answer the GET with 200; a 404 usually means a typo or an old stage's URL |
@@ -111,7 +111,7 @@ The GSI `StatusIndex` (partition key `status`) lists unclaimed tokens during lin
 
 ## Ring UX guide coverage
 
-Already in place: passwordless linking, a confirmation screen after linking, no verification step during linking, devices shown by name with online/offline as text plus color, offline devices dimmed with guidance, plain-language errors with a next step, distinct empty and error states, a skippable first-visit tutorial, subscription and trial status with a pointer to Ring My Apps, silent token refresh, and in-app data deletion.
+Already in place: passwordless linking, a confirmation screen after linking, no verification step during linking, devices shown by name with online/offline as text plus color, offline devices dimmed with guidance and a way to try them, plain-language errors with a next step, distinct empty and error states, a skippable first-visit tutorial, subscription and trial status with a pointer to Ring My Apps, silent token refresh, and in-app data deletion.
 
 Every screen in PRODUCT_SPEC 4.7 is built.
 

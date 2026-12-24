@@ -217,9 +217,11 @@ Status: in progress
 - Done: the prod URLs are in the Ring Developer Console, and Ring's account linking check passed on 2026-12-23.
 - Done: a second run the same day, after screen fixes, cleared three findings: the tutorial (now shows right after linking), alert choices in Settings (now there before setup), and video captions (players are only added once started, and have no sound).
 - What its report still lists:
-  - A real name (the console still says "Doorapp") and description, and the Privacy & Legal questionnaire. Needed before submitting.
-  - "No confirmation screen after linking". We think this is a mistake in the automated check. Our logs show the page's three requests right after linking, no retries for missing devices, and nothing more for 28 seconds. Look again at the next run, which the move to our own domain needs anyway.
-  - Live video, because both of Ring's test cameras are offline. It needs a camera that's online.
+  - A name and description. Both are in the console now (2026-12-23), after that run.
+  - The Privacy & Legal questionnaire. The form opens once the listing and pricing steps are complete.
+  - "No confirmation screen after linking". Our logs fit the confirmation loading and staying open for 28 seconds, so the check may be judging the page after it. That page now repeats what was linked.
+  - Live video, because both of Ring's test cameras are offline. An offline camera can now be tried, and says plainly when no video arrives. A full pass probably needs a camera that's online.
+  - Both screen changes are on staging, where linking passed again on 2026-12-23. Ring reviews the screens only in a production run, so they need one after the next prod deploy.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.
 

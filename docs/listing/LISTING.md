@@ -2,7 +2,9 @@
 
 Text and images for the listing in the Ring Developer Portal. `npm run listing` checks the lengths below against Ring's limits and makes the images again. Every name, number, and visit in the images is made up.
 
-## Public name (50)
+The name, both descriptions, the latest release, and the category (Security and Access Control) are saved in the portal (2026-12-23). The portal only accepts curly quotes and apostrophes, so change the straight ones when you paste.
+
+## Public name (30)
 
 DoorCheck
 
