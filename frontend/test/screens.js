@@ -111,6 +111,7 @@ export const defaults = {
   "GET /api/past-visits": pastVisits,
   "DELETE /api/account": { status: 200, body: { status: "deleted", reference: "KTRW-4N7P" } },
   "POST /api/auth/logout": {},
+  "POST /api/auth/logout-everywhere": {},
   "GET /api/household/devices": setupDevices,
   "PUT /api/household": { household },
   "GET /api/family": family,
@@ -352,6 +353,7 @@ export const screens = [
       await page.getByText("We couldn't finish changing your photos").waitFor();
     },
   },
+  { name: "settings, sign out everywhere", path: "/#/settings", heading: "Sign out on all devices?", ready: "text=How long should", act: (page) => button(page, "Sign out on all devices").click() },
   { name: "settings, delete account", path: "/#/settings", heading: "Delete your account?", ready: "text=How long should", act: (page) => button(page, "Delete my account and data").click() },
   {
     name: "settings, account deleted", path: "/#/settings", heading: "Your account is deleted", ready: "text=How long should",

@@ -90,6 +90,7 @@ Existing items (from the Watchtower foundation):
 | `USER#<userId>` | `TOKEN` | Claimed Ring token pair, `status = CLAIMED` |
 | `USER#<userId>` | `PLAN` | Subscription status from Ring. Missing means "ask Ring" |
 | `FREE#<hash of Ring email>` | `ACCESS` | Works without a plan until its TTL (`npm run free-access`) |
+| `USER#<userId>` | `SIGNEDOUT` | When they last signed out on all devices. Older sessions are ignored. 7-day TTL |
 | `EMAIL#<email>` | `USER` | App user |
 | `PASSCODE#<email>` | `CODE` | Sign-in code, 10-minute expiry |
 | `PASSCODE#<email>` | `SENT` | How many codes went out that day, 2-day TTL |

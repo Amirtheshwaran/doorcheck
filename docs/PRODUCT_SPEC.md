@@ -160,7 +160,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite, remove. The owner is told when someone joins. Members can also leave from their own setup link, and the owner is told. Both ask first.
 5. **Parent setup:** name, nickname, phone.
-6. **Settings:** the plan and its dates, how long photos are kept (7 or 30 days), sign out, delete the account and all data, and links to the owner's alert settings and the privacy page. Once Ring approves the app, also a link to share DoorCheck with a friend. Switching to 7 days asks first, then deletes older photos right away.
+6. **Settings:** the plan and its dates, how long photos are kept (7 or 30 days), sign out here or on all devices, delete the account and all data, and links to the owner's alert settings and the privacy page. Once Ring approves the app, also a link to share DoorCheck with a friend. Switching to 7 days asks first, then deletes older photos right away.
 7. **Past visits** (account owner only): the last 30 days, newest first, with when someone rang, how it went, and the photo while it's kept. No live video, and answers can't be changed. The weekly summary is only an email.
 8. **Door card:** pick who goes on it, type their numbers, and print (4.10).
 

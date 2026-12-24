@@ -10,6 +10,9 @@
  * without a circular import.
  */
 
+import { readSession } from "./crypto.js";
+import { sessionsEndedAt } from "./db.js";
+
 /** Name of the session cookie set on login and verified on every /api route. */
 export const SESSION_COOKIE = "wt_session";
 
@@ -49,6 +52,24 @@ export function setSessionCookie(res, token) {
     path: "/",
     maxAge: MAX_AGE_MS,
   });
+}
+
+/**
+ * Ignore the cookie of a session that was ended from another device. The routes
+ * then see someone who isn't signed in.
+ */
+export async function dropEndedSession(req, res, next) {
+  const session = readSession(req.cookies?.[SESSION_COOKIE]);
+  if (!session) return next();
+  try {
+    if (session.startedAt <= (await sessionsEndedAt(session.userId))) {
+      delete req.cookies[SESSION_COOKIE];
+      clearSessionCookie(res);
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 /** Clear the session cookie (sign out). */

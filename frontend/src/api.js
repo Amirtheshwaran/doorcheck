@@ -81,6 +81,9 @@ export async function logout() {
   await fetch("/api/auth/logout", { method: "POST", ...withCreds });
 }
 
+/** Sign out on every device, this one included. */
+export const logoutEverywhere = () => sendJson("POST", "/api/auth/logout-everywhere");
+
 // List the shared devices. On failure, err.code "relink_required" means the
 // link to Ring has ended and the customer must reconnect from the Ring app.
 export async function fetchDevices() {

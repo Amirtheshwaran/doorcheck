@@ -105,3 +105,23 @@ test("another site can't change anything, and our own pages can", async () => {
   const get = await fetch(`${origin}/api/nothing`, { headers: { "Sec-Fetch-Site": "cross-site" } });
   assert.equal(get.status, 404);
 });
+
+test("signing out on all devices ends every older session, and no newer one", async () => {
+  const cookieOf = (res) => res.headers.get("set-cookie").split(";")[0];
+  const signIn = async () => {
+    await askForCodes(1);
+    return cookieOf(await post("/api/auth/verify-code", { email: EMAIL, code: codes.at(-1) }));
+  };
+  const session = async (cookie) => (await fetch(`${origin}/api/session`, { headers: { cookie } })).status;
+
+  const [phone, laptop] = [await signIn(), await signIn()];
+  assert.deepEqual([await session(phone), await session(laptop)], [200, 200]);
+  assert.equal((await post("/api/auth/logout-everywhere", {})).status, 401);
+  assert.equal((await post("/api/auth/logout-everywhere", {}, { cookie: laptop })).status, 200);
+  assert.deepEqual([await session(phone), await session(laptop)], [401, 401]);
+  assert.equal((await post("/api/auth/logout-everywhere", {}, { cookie: phone })).status, 401);
+
+  mock.timers.setTime(Date.now() + 1000);
+  assert.equal(await session(await signIn()), 200);
+  assert.equal(await session(phone), 401);
+});

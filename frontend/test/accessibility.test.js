@@ -768,7 +768,16 @@ test("changing your mind about deleting doesn't look like losing the setup", () 
 test("signing out from Settings shows the sign-in page", () =>
   open(screen("settings"), PHONE, async (page) => {
     await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "not authenticated" } }));
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  }));
+
+test("signing out on all devices asks first, then shows the sign-in page", () =>
+  open(screen("settings, sign out everywhere"), PHONE, async (page) => {
+    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "not authenticated" } }));
+    const ended = page.waitForRequest("**/api/auth/logout-everywhere");
+    await page.getByRole("button", { name: "Sign out on all devices" }).click();
+    await ended;
     await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
   }));
 

@@ -121,7 +121,7 @@ Every screen in PRODUCT_SPEC 4.7 is built.
 ## Before real families use it
 
 - **SES production access** and a verified domain with DKIM for `SES_FROM_EMAIL`.
-- **Sessions:** a way to sign out one customer everywhere (a server-side revocation store). To sign everyone out, change the stage's `SESSION_SECRET` parameter and deploy.
+- **Sessions:** customers can sign out on all their devices in Settings. To sign everyone out, change the stage's `SESSION_SECRET` parameter and deploy.
 - **IAM:** review the DynamoDB grant. Email can already only be sent from `SES_FROM_EMAIL`.
 - **Lambda concurrency:** the account can run 1,000 at once (checked 2026-12-23), and the worker uses up to 20. New AWS accounts start at 10, so check again if the account changes.
 - **Table protection:** prod keeps its table if the stack is deleted. No point-in-time recovery, on purpose (D-043).

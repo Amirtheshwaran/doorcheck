@@ -10,11 +10,12 @@ import {
   getPasscode,
   countPasscodeAttempt,
   countPasscodeSent,
+  endSessions,
   forgetPasscodesSent,
   deletePasscode,
 } from "../db.js";
-import { signSession } from "../crypto.js";
-import { setSessionCookie, clearSessionCookie } from "../session.js";
+import { signSession, verifySession } from "../crypto.js";
+import { SESSION_COOKIE, setSessionCookie, clearSessionCookie } from "../session.js";
 import { createLogger } from "../logger.js";
 import { handleWith } from "./changes.js";
 
@@ -168,6 +169,16 @@ export function authRouter() {
     clearSessionCookie(res);
     res.json({ status: "signed_out" });
   });
+
+  // Sign out on every device, this one included.
+  router.post("/api/auth/logout-everywhere", handle(async (req, res) => {
+    const userId = verifySession(req.cookies?.[SESSION_COOKIE]);
+    if (!userId) return res.status(401).json({ error: "not authenticated" });
+    await endSessions(userId);
+    log.info("signed out everywhere");
+    clearSessionCookie(res);
+    return res.json({ status: "signed_out" });
+  }));
 
   return router;
 }

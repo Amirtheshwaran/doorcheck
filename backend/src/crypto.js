@@ -93,7 +93,7 @@ export function verifyWebhookSignature(rawBody, receivedSignature, signingKey) {
  * ──────────────────────────────────────────────────────────────────────────
  */
 
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 // The key that signs every session cookie. By default it's derived from the
 // Ring client secret, so there's nothing extra to configure: the client secret
@@ -134,11 +134,13 @@ export function signSession(userId, ttlMs = SESSION_TTL_MS) {
   return `${payload}.${sig}`;
 }
 
+/** Verify a session token. Returns the userId if valid and unexpired, else null. */
+export const verifySession = (token) => readSession(token)?.userId ?? null;
+
 /**
- * Verify a session token. Returns the userId if valid and unexpired, else null.
- * The signature is compared in constant time; expiry is checked after.
+ * Verify a session token. Returns { userId, startedAt }, or null. The signature is compared in constant time; expiry is checked after.
  */
-export function verifySession(token) {
+export function readSession(token) {
   if (!token || typeof token !== "string") return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -151,7 +153,7 @@ export function verifySession(token) {
   if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
   const expiresAt = Number(expiresAtStr);
   if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return null;
-  return userId;
+  return { userId, startedAt: expiresAt - SESSION_TTL_MS };
 }
 
 /**

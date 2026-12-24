@@ -1,6 +1,6 @@
 import { settingValue, summaryChoice } from "./alertSettings.js";
 import { forgetChoices, keepChoice, readChoices } from "./alertChoices.js";
-import { deleteAccount, fetchSettings, keepPhotosFor } from "./api.js";
+import { deleteAccount, fetchSettings, keepPhotosFor, logoutEverywhere } from "./api.js";
 import { escapeHtml } from "./html.js";
 
 const SIGNED_OUT = "You've been signed out. Open the Home page to sign in again.";
@@ -124,6 +124,7 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
       <section>
         <h3>Your account</h3>
         <button type="button" id="signOut" class="ghost">Sign out</button>
+        <button type="button" id="everywhere" class="ghost">Sign out on all devices</button>
         <button type="button" id="delete" class="danger">Delete my account and data</button>
       </section>`
     );
@@ -149,6 +150,7 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
       return busy(() => save(chosen), "Saving…");
     });
     on("signOut", () => busy(onSignOut, "Signing out…"));
+    on("everywhere", confirmEverywhere);
     on("delete", confirmDelete);
     on("share", share);
   }
@@ -199,6 +201,24 @@ export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDel
        <button type="button" id="back" class="ghost">Cancel</button>`
     );
     on("confirm", () => busy(() => save(7), "Deleting older photos…"));
+    on("back", load);
+  }
+
+  function confirmEverywhere() {
+    page(
+      "Sign out on all devices?",
+      `<p>You'll be signed out of DoorCheck in every browser, including this one. To sign back in, you'll need a code from your email.</p>
+       <p>Alerts don't stop. Phones and browsers with notifications on keep getting them, and links we've already sent work until they expire.</p>
+       ${NEWS}
+       <button type="button" id="confirm">Sign out on all devices</button>
+       <button type="button" id="back" class="ghost">Cancel</button>`
+    );
+    on("confirm", () =>
+      busy(async () => {
+        await logoutEverywhere();
+        await onSignOut();
+      }, "Signing out…")
+    );
     on("back", load);
   }
 

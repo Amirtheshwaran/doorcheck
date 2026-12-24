@@ -12,6 +12,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { countRemoval, isRingTester } from "./funnel.js";
+import { SESSION_TTL_MS } from "./crypto.js";
 import { docClient, TABLE } from "./table.js";
 import { blockHousehold, deleteHousehold, deletionKey, unblockHousehold } from "./visitStore.js";
 import { encryptToken, decryptToken } from "./tokenCipher.js";
@@ -24,6 +25,7 @@ import { leaveWaitlist } from "./waitlist.js";
  *   Unclaimed token  PK = UNCLAIMED#<accountId>  SK = TOKEN   status = UNCLAIMED  (15-min TTL)
  *   Claimed token    PK = USER#<userId>          SK = TOKEN   status = CLAIMED
  *   Plan             PK = USER#<userId>          SK = PLAN
+ *   Signed out       PK = USER#<userId>          SK = SIGNEDOUT                  (7-day TTL)
  *   App user         PK = EMAIL#<email>          SK = USER
  *   Sign-in code     PK = PASSCODE#<email>       SK = CODE                       (11-min TTL)
  *   Codes sent       PK = PASSCODE#<email>       SK = SENT                       (2-day TTL)
@@ -341,7 +343,7 @@ async function deleteLink(userId) {
   const PK = `USER#${userId}`;
   await docClient.send(
     new TransactWriteCommand({
-      TransactItems: ["TOKEN", "PLAN", "STEPS", "DELETING"].map((SK) => ({
+      TransactItems: ["TOKEN", "PLAN", "STEPS", "SIGNEDOUT", "DELETING"].map((SK) => ({
         Delete: { TableName: TABLE, Key: { PK, SK } },
       })),
     })
@@ -610,6 +612,24 @@ async function deleteUserByEmail(email, userId) {
       ExpressionAttributeValues: { ":id": userId },
     })
   );
+}
+
+// ── Signing out everywhere ───────────────────────────────────────────────────
+
+const signedOutKey = (userId) => ({ PK: `USER#${userId}`, SK: "SIGNEDOUT" });
+
+/** End every session this customer has now. By the time the record expires, those sessions have too. */
+export async function endSessions(userId, now = Date.now()) {
+  const ttl = Math.ceil((now + SESSION_TTL_MS) / 1000);
+  await docClient.send(new PutCommand({ TableName: TABLE, Item: { ...signedOutKey(userId), at: now, ttl } }));
+}
+
+/** When this customer last signed out everywhere, or 0. */
+export async function sessionsEndedAt(userId) {
+  const res = await docClient.send(
+    new GetCommand({ TableName: TABLE, Key: signedOutKey(userId), ConsistentRead: true })
+  );
+  return res.Item?.at ?? 0;
 }
 
 // ── Passwordless sign-in codes (short-lived email verification codes) ────────
