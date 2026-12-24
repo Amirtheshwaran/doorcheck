@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "icons": "node scripts/icons.mjs",
     "listing": "node scripts/listing.mjs",
     "listing:video": "node scripts/listingVideo.mjs",
     "test:accessibility": "node --test --test-timeout=300000 test/accessibility.test.js"

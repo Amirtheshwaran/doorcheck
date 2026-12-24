@@ -81,6 +81,7 @@ Production is a separate stack: run `npm run secrets` and `npm run deploy` with 
 | `npm run test:accessibility` | Check every screen in Chrome (build first) |
 | `npm run dev` | Backend and app locally |
 | `npm run build` | Build the app |
+| `npm run icons` | Make the app icons from `frontend/public/favicon.svg` |
 | `npm run listing` | Check the Appstore listing text and make its images |
 | `npm run listing:video` | Make the Appstore video (needs ffmpeg and Ring's badge) |
 | `npm run typecheck:infra` | Type-check the CDK app |

@@ -22,6 +22,7 @@
     "build": "npm run build --workspace frontend",
     "typecheck:infra": "npm run build --workspace infra",
     "bootstrap": "npm run bootstrap --workspace infra",
+    "icons": "npm run icons --workspace frontend",
     "listing": "npm run listing --workspace frontend",
     "listing:video": "npm run listing:video --workspace frontend",
     "secrets": "npm run secrets --workspace infra",

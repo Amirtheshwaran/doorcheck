@@ -11,7 +11,8 @@ self.addEventListener("push", (event) => {
       body,
       tag, // a visit's newer message replaces its older one
       renotify: true,
-      icon: "/apple-touch-icon.png",
+      icon: "/icon-192.png",
+      badge: "/badge.png",
       data: { url },
     })
   );
@@ -25,10 +26,20 @@ self.addEventListener("notificationclick", (event) => {
 
 const OFFLINE = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>You're offline - DoorCheck</title>
-<body style="margin:0;padding:15vh 24px;background:#0e1116;color:#e6e9ef;font:18px/1.5 system-ui,sans-serif;text-align:center">
-<main><h1 style="font-size:26px">You're offline</h1>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 15vh 24px; background: #eaf1ef; color: #11302c; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
+h1 { font-size: 26px; }
+button { min-height: 48px; padding: 11px 20px; border: 0; border-radius: 8px; background: #155e57; color: #fff; font: 600 18px system-ui; }
+@media (prefers-color-scheme: dark) {
+  body { background: #12201d; color: #eef4f2; }
+  button { background: #26766c; }
+}
+</style>
+<body>
+<main><h1>You're offline</h1>
 <p>DoorCheck needs the internet to show the door. If you're worried about someone, call them now.</p>
-<button onclick="location.reload()" style="min-height:48px;padding:11px 20px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:600 18px system-ui">Try again</button></main>
+<button onclick="location.reload()">Try again</button></main>
 <script>addEventListener("online", () => location.reload())</script></body></html>`;
 
 self.addEventListener("fetch", (event) => {
