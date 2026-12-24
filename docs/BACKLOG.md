@@ -152,8 +152,8 @@ Status: done
 
 ### DC-024 Weekly summary
 Status: done
-- Done: one hourly job emails each home on Sunday at 6:30 pm home time (`backend/src/weeklySummary.js`), with its own on/off setting.
-- Later: doorbell offline time, once Ring's `device_online` and `device_offline` events are recorded. Before a public launch, pace the emails to stay under the SES sending rate.
+- Done: one hourly job emails each home on Sunday at 6:30 pm home time (`backend/src/weeklySummary.js`), with its own on/off setting. It uses at most half our SES sending speed and leaves a fifth of the daily limit, so doorbell alerts still go out.
+- Later: doorbell offline time, once Ring's `device_online` and `device_offline` events are recorded.
 - Acceptance: correct numbers for a seeded week of visits.
 
 ### DC-025 Private app pilot

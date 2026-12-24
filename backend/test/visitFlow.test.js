@@ -2203,7 +2203,7 @@ test("a test ring alerts the family, marked as a test, even while a visitor is e
 
 test("someone who rings soon after a test raises their own alert, but a double press doesn't", async () => {
   const now = Date.now();
-  await ownHome({ testRing: { from: now, until: now + 10 * MINUTE } });
+  await ownHome({ testRing: { from: now, until: now + 10 * MINUTE }, quietHours: null }); // whatever time it is now
   await press(now, "test-1");
   await press(now + 2 * SECOND, "test-1-again");
   assert.equal((await visits()).length, 1);

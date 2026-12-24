@@ -169,6 +169,7 @@ test("a quiet week, and a long list of unanswered visits", () => {
 let items;
 let emails;
 let failFor;
+let limits;
 const key = ({ PK, SK }) => `${PK} ${SK}`;
 async function fakeDynamo({ constructor: { name }, input }) {
   const values = input.ExpressionAttributeValues ?? {};
@@ -211,10 +212,14 @@ before(() => {
   process.env.RING_CLIENT_SECRET = "test-client-secret";
   delete process.env.VISIT_LINK_SIGNING_KEY;
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
-  mock.method(SESClient.prototype, "send", async ({ input }) => {
+  mock.method(SESClient.prototype, "send", async ({ constructor: { name }, input }) => {
+    if (name === "GetSendQuotaCommand") {
+      if (!limits) throw new Error("throttled");
+      return limits;
+    }
     const [address] = input.Destination.ToAddresses;
     if (failFor === address) throw new Error("refused");
-    emails.push({ to: address, subject: input.Message.Subject.Data, text: input.Message.Body.Text.Data });
+    emails.push({ at: performance.now(), to: address, subject: input.Message.Subject.Data, text: input.Message.Body.Text.Data });
   });
   mock.method(console, "log", () => {});
   mock.method(console, "error", () => {});
@@ -230,6 +235,7 @@ beforeEach(() => {
   items = new Map();
   emails = [];
   failFor = null;
+  limits = { MaxSendRate: 2000, Max24HourSend: 50_000, SentLast24Hours: 0 };
   addHome(household());
   [...WEEK, ...OTHER_WEEKS].forEach(save);
 });
@@ -308,4 +314,42 @@ test("a home that's paused without a plan gets no email", async () => {
 test("a run that's nearly out of time leaves the rest for the next one", async () => {
   assert.equal((await sendWeeklySummaries(SUNDAY, {}, { timeLeft: () => 60_000 })).sent, 0);
   assert.equal((await sendWeeklySummaries(SUNDAY + HOUR, {}, { timeLeft: () => 600_000 })).sent, 2);
+});
+
+const addHomes = (count) => {
+  for (let i = 0; i < count; i += 1) {
+    addHome(household({ id: `home-${i}`, members: [{ id: "owner", name: "Pat", email: `pat-${i}@example.com` }] }));
+  }
+};
+
+test("emails keep to half the sending speed, so alerts get through", async () => {
+  limits.MaxSendRate = 40; // so one summary every 50 ms
+  addHomes(4);
+  assert.equal((await sendWeeklySummaries(SUNDAY)).sent, 6);
+  const times = emails.map((e) => e.at);
+  for (let i = 1; i < times.length; i += 1) assert.ok(times[i] - times[0] >= i * 50 - 25, times.join(" "));
+
+  // Members who have theirs take no time, however slow the sending is.
+  limits.MaxSendRate = 0.001;
+  assert.deepEqual(await sendWeeklySummaries(SUNDAY + HOUR), { sent: 0, failed: 0, alreadySent: 6 });
+});
+
+test("a fifth of the day's emails are left for alerts, and later runs send the rest", async () => {
+  items.clear();
+  addHomes(10);
+  limits = { MaxSendRate: 2000, Max24HourSend: 100, SentLast24Hours: 80 };
+  assert.equal((await sendWeeklySummaries(SUNDAY)).sent, 0);
+  limits.SentLast24Hours = 76;
+  const { sent } = await sendWeeklySummaries(SUNDAY + HOUR);
+  assert.ok(sent >= 4 && sent <= 7, `${sent} sent`); // homes already under way may finish
+  limits = { MaxSendRate: 2000, Max24HourSend: -1, SentLast24Hours: 500 }; // no daily limit
+  await sendWeeklySummaries(SUNDAY + 2 * HOUR);
+  assert.equal(new Set(to()).size, 10);
+  assert.equal(emails.length, 10);
+});
+
+test("emails still go out if the sending limits can't be read", async () => {
+  limits = null;
+  addHome(household({ members: household().members.slice(0, 1) }));
+  assert.equal((await sendWeeklySummaries(SUNDAY)).sent, 1);
 });

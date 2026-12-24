@@ -435,6 +435,7 @@ export class DoorCheckStack extends Stack {
     );
     weekly.addToRolePolicy(readSecrets);
     weekly.addToRolePolicy(sendEmail);
+    weekly.addToRolePolicy(new iam.PolicyStatement({ actions: ["ses:GetSendQuota"], resources: ["*"] }));
     // It sends to homes where it's Sunday from 6:30 PM to midnight. That's Sunday or Monday in UTC.
     new Rule(this, "WeeklySummary", {
       schedule: Schedule.cron({ minute: "30", hour: "*", weekDay: "SUN,MON" }),

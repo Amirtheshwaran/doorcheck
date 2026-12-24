@@ -1,4 +1,4 @@
-import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { GetSendQuotaCommand, SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("email");
@@ -8,6 +8,13 @@ const ses = new SESClient({
   maxAttempts: 2,
   requestHandler: { connectionTimeout: 1500, requestTimeout: 3000, throwOnRequestTimeout: true },
 });
+
+/** What SES lets us send: { perSecond, leftToday }. Throws if it can't be asked. */
+export async function sendingLimits() {
+  const { MaxSendRate, Max24HourSend, SentLast24Hours } = await ses.send(new GetSendQuotaCommand({}));
+  const unlimited = Max24HourSend === -1;
+  return { perSecond: MaxSendRate, perDay: Max24HourSend, leftToday: unlimited ? Infinity : Max24HourSend - SentLast24Hours };
+}
 
 /** Send a plain-text email. Returns true if SES accepted it. */
 export async function sendEmail({ to, subject, text }) {
