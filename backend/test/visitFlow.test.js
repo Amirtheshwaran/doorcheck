@@ -1380,7 +1380,7 @@ test("the staging test page: made-up family, a press, and the exact words", asyn
 
   const { messages } = await (await call("/api/test/echo", { cookie })).json();
   assert.deepEqual(messages.map((m) => m.to), ["Maya"]);
-  assert.match(messages[0].text, /Rose hasn't been told to wait\. Call them now\./);
+  assert.match(messages[0].text, /Call Rose now, before the door opens\./);
   const link = messages[0].text.match(/\/#\/visit\?t=(\S+)/)[1];
   assert.equal((await call("/api/visit", { token: link })).status, 200);
 });
@@ -1479,7 +1479,7 @@ test("a new account sets up a household, and the next press alerts its owner", a
   // An Echo that can't speak yet must not count: nobody told the parent to wait.
   assert.deepEqual(story(await latest()), ["0 owner FAMILY_ALERT"]);
   assert.equal(emails[0].to, "priya@example.com");
-  assert.match(emails[0].text, /^Someone rang Mom's doorbell at 10:00 AM\. .*Mom hasn't been told to wait\. Call them now\./);
+  assert.match(emails[0].text, /^Someone rang Mom's doorbell at 10:00 AM\. .*Call Mom now, before the door opens\./);
 
   // The doorbell they didn't pick stays quiet.
   const other = event("button_press", "press-2", NOON + 20 * MINUTE);

@@ -198,7 +198,7 @@ function visitHtml(visit) {
     lines.push(
       visit.calling
         ? `<p class="answered">${calling(visit)} If you don't hear from ${escapeHtml(visit.calling.by)} soon, call too.</p>`
-        : `<p>${parent} hasn't been told to wait. Call them now.</p>`
+        : `<p>${parent} hasn't been told to wait. Call now, before the door opens.</p>`
     );
   }
   return lines.join("");

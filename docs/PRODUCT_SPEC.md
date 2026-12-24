@@ -61,7 +61,7 @@ Separately, a ring during **quiet hours** (default 9:00 pm to 7:00 am, home time
 
 Within 5 seconds of the webhook, in parallel:
 
-- **Parent:** send VISITOR through Alexa. If the household has no Echo, skip this step and the family alert adds "{Parent} hasn't been told to wait. Call them now."
+- **Parent:** send VISITOR through Alexa. If the household has no Echo, skip this step and the family alert adds "Call {Parent} now, before the door opens."
 - **Family:** alert member #1 in the escalation order (push + email). No decision in 60 seconds: alert member #2, and so on. With "alert everyone at once" on, all members get it immediately.
 - **Snapshot:** request it right away. If the media isn't ready, retry with backoff for up to 30 seconds. The visit page shows "Photo loading" until it lands. Ring only has pictures the camera recorded, so if there isn't one, the page says so. Photos are only shown on the visit page, never in a notification or email.
 
@@ -111,7 +111,7 @@ Decision rules:
 
 `{time}` is home time, like "9:42 AM".
 
-In homes without an Echo, which is every home in v1, FAMILY_ALERT, FAMILY_LATE, and FAMILY_NO_ANSWER also say "{Parent} hasn't been told to wait. Call them now." before the link.
+In homes without an Echo, which is every home in v1, FAMILY_ALERT, FAMILY_LATE, and FAMILY_NO_ANSWER also say "Call {Parent} now, before the door opens." before the link. The visit page says "{Parent} hasn't been told to wait. Call now, before the door opens."
 
 Notifications leave out `{link}`, because tapping them opens it. Titles, also used as email subjects:
 

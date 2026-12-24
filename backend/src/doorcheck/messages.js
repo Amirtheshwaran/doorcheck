@@ -104,7 +104,7 @@ export function familyMessage(key, fields = {}) {
   const { parent, at, timeZone, link, windowLabel, member, decision, parentNotTold, isTest, owner } = fields;
   const time = () => formatClockTime(required(at, "at"), required(timeZone, "timeZone"));
 
-  const callNow = () => (parentNotTold ? ` ${parent} hasn't been told to wait. Call them now.` : "");
+  const callNow = () => (parentNotTold ? ` Call ${parent} now, before the door opens.` : "");
 
   if (isTest && key === "FAMILY_ALERT") {
     return `${possessive(required(parent, "parent"))} doorbell rang at ${time()}. It's probably the test ${required(owner, "owner")} started. If you don't know who it is, call ${parent} now. See who's there: ${required(link, "link")}`;

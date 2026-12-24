@@ -95,11 +95,11 @@ test("family messages match the spec", () => {
 test("without an Echo, every alert about an unanswered ring says to call", () => {
   const fields = { parent: "Rose", at: AT, timeZone: LA, link: LINK, parentNotTold: true };
   for (const key of ["FAMILY_ALERT", "FAMILY_LATE", "FAMILY_NO_ANSWER"]) {
-    assert.match(familyMessage(key, fields), /Rose hasn't been told to wait\. Call them now\./, key);
-    assert.match(pushBody(key, fields), /Call them now\./, key);
+    assert.match(familyMessage(key, fields), / Call Rose now, before the door opens\./, key);
+    assert.match(pushBody(key, fields), /Call Rose now, before the door opens\./, key);
     assert.doesNotMatch(alertTitle(key, fields), /waiting/);
   }
-  assert.doesNotMatch(familyMessage("FAMILY_EXPECTED", { ...fields, windowLabel: "Nurse" }), /Call them/);
+  assert.doesNotMatch(familyMessage("FAMILY_EXPECTED", { ...fields, windowLabel: "Nurse" }), /Call Rose/);
 });
 
 test("messages refuse to go out with a blank field", () => {
