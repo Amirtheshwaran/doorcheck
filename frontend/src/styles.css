@@ -622,10 +622,10 @@ button.ghost {
 .setup .error { min-height: 0; margin: 6px 0 0; }
 .setup .error:empty, .setup .field-hint:empty { display: none; }
 .setup .field-hint { margin: 0 0 8px; font-size: 1.125rem; color: var(--muted); }
-.setup .choice { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
-.setup .choice input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent); }
+.setup .choice { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 12px 0; cursor: pointer; }
+.setup .choice input { width: 22px; height: 22px; min-height: 0; margin: calc(0.7875rem - 11px) 0 0; /* level with the first line */ flex: none; accent-color: var(--accent); }
 .setup .choice span { overflow-wrap: anywhere; }
-.setup .choice small { color: var(--muted); font-size: 1.125rem; }
+.setup .choice small { display: block; margin-top: 2px; color: var(--muted); font-size: 1.125rem; }
 .setup details { margin-top: 10px; }
 .setup summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--link); }
 .setup .others { padding-left: 22px; line-height: 1.5; }

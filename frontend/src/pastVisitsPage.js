@@ -78,7 +78,7 @@ export function renderPastVisitsPage(app) {
 
 function visitHtml({ at, doorbell, rings, isTest, outcome, photo, photoDeleted, watchedBy }, { timeZone }) {
   const when = formatMoment(at, timeZone);
-  const details = [isTest && "Test ring", doorbell, rings > 1 && `${rings} rings`].filter(Boolean).join(" · ");
+  const details = [isTest && "Test ring", doorbell, rings > 1 && `${rings} rings`].filter(Boolean).join(", ");
   return `<li tabindex="-1">
     <h3>${escapeHtml(when)}</h3>
     ${details ? `<p>${escapeHtml(details)}</p>` : ""}

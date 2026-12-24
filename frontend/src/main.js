@@ -651,7 +651,7 @@ async function renderGrid() {
   );
   statusEl.textContent =
     `${devices.length} device${devices.length > 1 ? "s" : ""}` +
-    (lensCount !== devices.length ? ` · ${lensCount} views` : "");
+    (lensCount !== devices.length ? `, ${lensCount} views` : "");
 
   renderDeviceList(devices);
 
@@ -678,7 +678,7 @@ async function renderGrid() {
   // Elite 360: one tile per lens, each its own WHEP session via component_id.
   const lensesOf = (device) =>
     device.isMultiCamera
-      ? device.components.map((lens) => [`${device.name} · ${lens.name}`, lens.componentId])
+      ? device.components.map((lens) => [`${device.name}, ${lens.name}`, lens.componentId])
       : [[device.name, undefined]];
   const views = devices.flatMap((device) => lensesOf(device).map(([label, componentId]) => ({ id: device.id, label, componentId })));
   const drawnFor = latestRender;

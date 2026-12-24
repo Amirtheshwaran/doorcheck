@@ -108,7 +108,7 @@ export function renderDeviceList(devices) {
   const rows = [];
   for (const device of orderDevices(devices)) {
     const lenses = device.isMultiCamera
-      ? device.components.map((l) => ({ label: `${device.name} · ${l.name}`, componentId: l.componentId }))
+      ? device.components.map((l) => ({ label: `${device.name}, ${l.name}`, componentId: l.componentId }))
       : [{ label: device.name, componentId: undefined }];
     for (const lens of lenses) {
       const key = lens.componentId !== undefined && lens.componentId !== null
