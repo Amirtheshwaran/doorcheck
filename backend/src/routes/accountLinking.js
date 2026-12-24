@@ -103,7 +103,7 @@ export function accountLinkingRouter(config) {
   // 3. Finalize linking - PASSWORDLESS. The SPA sends only the nonce + time
   //    (no email, no password). We find the Ring account by matching the nonce,
   //    use the email Ring gave us, and auto-provision the user.
-  router.post("/api/link", express.json(), async (req, res) => {
+  router.post("/api/link", async (req, res) => {
     const { nonce, time } = req.body || {};
     log.info("link finalize requested", { hasNonce: Boolean(nonce), time });
     if (!nonce || !time) {

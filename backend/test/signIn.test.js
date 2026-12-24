@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { SESClient } from "@aws-sdk/client-ses";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { createApp } from "../src/app.js";
+import { listen } from "./lambdaServer.js";
 
 const EMAIL = "priya@example.com";
 const saved = { secret: process.env.RING_CLIENT_SECRET, from: process.env.SES_FROM_EMAIL };
@@ -41,7 +42,7 @@ before(async () => {
   });
   for (const level of ["log", "info", "warn", "error"]) mock.method(console, level, () => {});
   mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-23T10:00:00Z") });
-  server = createApp().listen(0);
+  server = listen(createApp());
   await new Promise((resolve) => server.once("listening", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
 });

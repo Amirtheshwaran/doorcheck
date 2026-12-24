@@ -67,7 +67,7 @@ export function visitsRouter({ clientId, clientSecret }) {
     }
   });
 
-  router.post("/api/visit/answer", express.json(), async (req, res) => {
+  router.post("/api/visit/answer", async (req, res) => {
     const token = readToken(req);
     if (!token) return res.status(401).json({ error: "link_expired" });
     const value = req.body?.value;
@@ -85,7 +85,7 @@ export function visitsRouter({ clientId, clientSecret }) {
     }
   });
 
-  router.post("/api/visit/stream", express.text({ type: "application/sdp" }), async (req, res) => {
+  router.post("/api/visit/stream", async (req, res) => {
     const token = readToken(req);
     if (!token) return res.status(401).json({ error: "link_expired" });
     // Family members get video only (D-027). The page never asks for sound, so an
@@ -109,7 +109,7 @@ export function visitsRouter({ clientId, clientSecret }) {
     }
   });
 
-  router.delete("/api/visit/stream", express.json(), async (req, res) => {
+  router.delete("/api/visit/stream", async (req, res) => {
     // A link can expire while someone is watching. It can still stop the video.
     const token = readToken(req, Date.now() - STOP_GRACE_MS);
     if (!token) return res.status(401).json({ error: "link_expired" });

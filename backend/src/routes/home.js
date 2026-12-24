@@ -35,7 +35,7 @@ export function homeRouter() {
     res.json({ home: household && !household.test ? await view(household) : null });
   }));
 
-  router.put("/api/home/test-ring", express.json(), handle(async (req, res) => {
+  router.put("/api/home/test-ring", handle(async (req, res) => {
     const { on } = req.body ?? {};
     if (typeof on !== "boolean") throw new FamilyError("invalid");
     const household = await changeOwn(req, (h) => {

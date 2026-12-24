@@ -54,7 +54,7 @@ export function householdRouter({ clientId, clientSecret }) {
     }
   });
 
-  router.put("/api/household", express.json(), async (req, res) => {
+  router.put("/api/household", async (req, res) => {
     const { setup, errors } = readSetup(req.body);
     const refuse = (fields) => res.status(400).json({ error: "invalid_setup", fields });
     if (Object.keys(errors).length) return refuse(errors);

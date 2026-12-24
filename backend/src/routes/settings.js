@@ -39,7 +39,7 @@ export function settingsRouter() {
     res.json({ settings: household && view(household) });
   }));
 
-  router.put("/api/settings/photos", express.json(), handle(async (req, res) => {
+  router.put("/api/settings/photos", handle(async (req, res) => {
     const { days } = req.body ?? {};
     if (!PHOTO_DAYS.includes(days)) throw new FamilyError("invalid");
 

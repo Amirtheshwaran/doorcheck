@@ -6,6 +6,7 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { computeWebhookSignature } from "../src/crypto.js";
 import { webhookRouter } from "../src/routes/webhooks.js";
+import { listen } from "./lambdaServer.js";
 
 const KEY = "test-signing-key-0123456789abcdef";
 const ACCOUNT_ID = "acct-private-42";
@@ -53,9 +54,8 @@ before(async () => {
   }
   const app = express();
   app.use(webhookRouter({ signingKey: KEY }));
-  await new Promise((resolve) => {
-    server = app.listen(0, "127.0.0.1", resolve);
-  });
+  server = listen(app);
+  await new Promise((resolve) => server.once("listening", resolve));
   url = `http://127.0.0.1:${server.address().port}/webhooks/ring`;
 });
 

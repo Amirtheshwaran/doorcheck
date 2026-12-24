@@ -2,6 +2,7 @@ import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { createApp } from "../src/app.js";
+import { listen } from "./lambdaServer.js";
 import { signSession, verifySession } from "../src/crypto.js";
 
 const saved = process.env.RING_CLIENT_SECRET;
@@ -9,8 +10,10 @@ let server;
 let origin;
 let logs;
 let passcode; // the one saved sign-in code
+let databaseDelay;
 
 async function fakeDynamo({ constructor: { name }, input }) {
+  if (databaseDelay) await new Promise((resolve) => setTimeout(resolve, databaseDelay));
   if (input.IndexName || !passcode) return {};
   if (name === "GetCommand") return { Item: input.Key.SK === "CODE" ? { ...passcode } : undefined };
   if (name === "UpdateCommand") {
@@ -27,7 +30,7 @@ before(async () => {
   process.env.RING_CLIENT_SECRET = "test-client-secret";
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   for (const level of ["log", "info", "warn", "error"]) mock.method(console, level, (line) => logs.push(String(line)));
-  server = createApp().listen(0);
+  server = listen(createApp());
   await new Promise((resolve) => server.once("listening", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
 });
@@ -40,10 +43,27 @@ after(() => {
 beforeEach(() => {
   logs = [];
   passcode = null;
+  databaseDelay = 0;
 });
 
 const post = (path, body, headers = { "Content-Type": "application/json" }) =>
   fetch(origin + path, { method: "POST", headers, body });
+
+test("what a signed-in owner sends still arrives when the database is slow", async () => {
+  databaseDelay = 30;
+  const Cookie = `wt_session=${encodeURIComponent(signSession("owner-1"))}`;
+  const closed = await fetch(`${origin}/api/stream`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json", Cookie },
+    body: JSON.stringify({ sessionUrl: "https://example.com/not-ring" }),
+  });
+  assert.equal(closed.status, 400);
+  assert.deepEqual(await closed.json(), { error: "invalid session" });
+  assert.ok(logs.some((line) => line.includes("example.com")), "the route saw the address that was sent");
+
+  await post("/api/devices/door-1/stream", "v=0", { "Content-Type": "application/sdp", Cookie });
+  assert.ok(!logs.some((line) => line.includes("request failed")), "the video offer was read");
+});
 
 test("errors never show code", async () => {
   for (const [res, status] of [

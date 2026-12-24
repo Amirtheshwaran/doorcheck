@@ -10,6 +10,7 @@ import { SQSClient } from "@aws-sdk/client-sqs";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
+import { listen } from "./lambdaServer.js";
 import { computeNonce, signSession } from "../src/crypto.js";
 import { deleteAccountData, getClaimedToken, getUserByEmail, putUnclaimedToken } from "../src/db.js";
 import { saveLink } from "./links.js";
@@ -346,7 +347,7 @@ before(async () => {
   for (const method of ["log", "warn", "error"]) {
     mock.method(console, method, (line) => logs.push(String(line)));
   }
-  server = createApp().listen(0);
+  server = listen(createApp());
   await new Promise((resolve) => server.once("listening", resolve));
   url = `http://127.0.0.1:${server.address().port}`;
 });
@@ -1363,7 +1364,7 @@ test("the staging test page can't replace a real household and only exists on st
   assert.equal((await getHousehold(HOME)).test, undefined);
 
   process.env.DOORCHECK_STAGE = "prod";
-  const prod = createApp().listen(0);
+  const prod = listen(createApp());
   process.env.DOORCHECK_STAGE = "staging";
   await new Promise((resolve) => prod.once("listening", resolve));
   const res = await fetch(`http://127.0.0.1:${prod.address().port}/api/test/echo`, { headers: { Cookie: cookie } });

@@ -35,7 +35,6 @@ const handle = handleWith(log);
  */
 export function visitorsRouter() {
   const router = express.Router();
-  const json = express.json({ limit: "10kb" });
 
   router.use("/api/visitors", (req, res, next) => {
     req.userId = verifySession(req.cookies?.[SESSION_COOKIE]);
@@ -57,13 +56,13 @@ export function visitorsRouter() {
     return result.household;
   };
 
-  router.post("/api/visitors/windows", json, handle(async (req, res) => {
+  router.post("/api/visitors/windows", handle(async (req, res) => {
     const household = await changeOwn(req, write(crypto.randomUUID(), req.body, true));
     log.info("visitor window added", { windows: household.windows.length });
     res.status(201).json(view(household));
   }));
 
-  router.put("/api/visitors/windows/:id", json, handle(async (req, res) => {
+  router.put("/api/visitors/windows/:id", handle(async (req, res) => {
     res.json(view(await changeOwn(req, write(req.params.id, req.body, false))));
   }));
 
@@ -71,13 +70,13 @@ export function visitorsRouter() {
     res.json(view(await changeOwn(req, (h) => removeWindow(h, req.params.id))));
   }));
 
-  router.put("/api/visitors/quiet-hours", json, handle(async (req, res) => {
+  router.put("/api/visitors/quiet-hours", handle(async (req, res) => {
     const quietHours = readQuietHours(req.body);
     if (!quietHours) throw new FamilyError("invalid_times");
     res.json(view(await changeOwn(req, (h) => ({ ...h, quietHours }))));
   }));
 
-  router.put("/api/visitors/snooze", json, handle(async (req, res) => {
+  router.put("/api/visitors/snooze", handle(async (req, res) => {
     const option = req.body?.option;
     if (option !== null && !SNOOZE_OPTIONS.includes(option)) throw new FamilyError("invalid");
     const household = await changeOwn(req, (h) => ({

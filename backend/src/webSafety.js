@@ -1,3 +1,4 @@
+import express from "express";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("app");
@@ -44,6 +45,14 @@ export function ownPagesOnly(req, res, next) {
   log.warn("refused a change from another site", { from });
   return res.status(403).json({ error: "other_site" });
 }
+
+/**
+ * Read what a request sent, before anything waits. On Lambda, serverless-express
+ * closes the request once the app first waits for something, and a body nobody
+ * has started to read is lost. So this goes before any step that uses the
+ * database, and the routes under /api don't need parsers of their own.
+ */
+export const readBody = [express.json(), express.text({ type: ["application/sdp", "text/plain"], limit: "1mb" })];
 
 /** Nothing else answered this request. */
 export function notFound(_req, res) {

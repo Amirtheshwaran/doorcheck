@@ -62,7 +62,6 @@ const handle = handleWith(log);
  */
 export function familyRouter() {
   const router = express.Router();
-  const json = express.json({ limit: "10kb" });
 
   router.use("/api/family", (req, res, next) => {
     req.userId = verifySession(req.cookies?.[SESSION_COOKIE]);
@@ -76,7 +75,7 @@ export function familyRouter() {
     res.json(await view(household));
   }));
 
-  router.put("/api/family", json, handle(async (req, res) => {
+  router.put("/api/family", handle(async (req, res) => {
     const { order, alertEveryone } = req.body ?? {};
     if (order === undefined && alertEveryone === undefined) throw new FamilyError("invalid");
     if (order !== undefined && !Array.isArray(order)) throw new FamilyError("invalid");
@@ -89,7 +88,7 @@ export function familyRouter() {
     res.json(await view(household));
   }));
 
-  router.put("/api/family/members/:id", json, handle(async (req, res) => {
+  router.put("/api/family/members/:id", handle(async (req, res) => {
     const settings = readSettings(req.body);
     res.json(await view(await changeOwn(req, (h) => changeMemberSettings(h, req.params.id, settings))));
   }));
@@ -100,7 +99,7 @@ export function familyRouter() {
     res.json(await view(household));
   }));
 
-  router.post("/api/family/invites", json, handle(async (req, res) => {
+  router.post("/api/family/invites", handle(async (req, res) => {
     const { name, email } = readPerson(req.body);
     const now = Date.now();
     const invite = { id: crypto.randomUUID(), name, email, expiresAt: now + INVITE_TTL_MS };
@@ -144,7 +143,7 @@ export function familyRouter() {
     });
   }));
 
-  router.post("/api/invite", json, handle(async (req, res) => {
+  router.post("/api/invite", handle(async (req, res) => {
     const token = readLink(readInviteToken, req.get("X-Invite-Token"));
     const { name, email } = readPerson(req.body);
     const pronoun = req.body.pronoun;
@@ -171,7 +170,7 @@ export function familyRouter() {
     });
   }));
 
-  router.put("/api/member/settings", json, handle(async (req, res) => {
+  router.put("/api/member/settings", handle(async (req, res) => {
     const { householdId, memberId } = readLink(readMemberToken, req.get("X-Member-Token"));
     const settings = readSettings(req.body);
     const household = await changeSaved(householdId, (h) => changeMemberSettings(h, memberId, settings));
@@ -193,7 +192,7 @@ export function familyRouter() {
     res.json({ status: "left" });
   }));
 
-  router.post("/api/member/email", json, handle(async (req, res) => {
+  router.post("/api/member/email", handle(async (req, res) => {
     const { householdId, memberId } = readLink(readMemberToken, req.get("X-Member-Token"));
     const email = readEmail(req.body?.email);
     if (!email) throw new FamilyError("invalid");

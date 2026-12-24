@@ -2,6 +2,7 @@ import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { createApp } from "../src/app.js";
+import { listen } from "./lambdaServer.js";
 import { MAX_PER_DAY } from "../src/waitlist.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +32,7 @@ before(async () => {
   process.env.SUPPORT_EMAIL = "help@example.com";
   mock.method(DynamoDBDocumentClient.prototype, "send", fakeDynamo);
   for (const level of ["log", "info", "warn", "error"]) mock.method(console, level, (line) => logs.push(String(line)));
-  server = createApp().listen(0);
+  server = listen(createApp());
   await new Promise((resolve) => server.once("listening", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
 });

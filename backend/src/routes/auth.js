@@ -54,7 +54,7 @@ export function authRouter() {
   const router = express.Router();
 
   // Request a sign-in code.
-  router.post("/api/auth/send-code", express.json(), handle(async (req, res) => {
+  router.post("/api/auth/send-code", handle(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!email) return res.status(400).json({ error: "email_required" });
 
@@ -124,7 +124,7 @@ export function authRouter() {
   }));
 
   // Verify a sign-in code and return the session (userId).
-  router.post("/api/auth/verify-code", express.json(), handle(async (req, res) => {
+  router.post("/api/auth/verify-code", handle(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const code = String(req.body?.code || "").trim();
     if (!email || !code) return res.status(400).json({ error: "code_required" });

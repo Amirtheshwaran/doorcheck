@@ -30,7 +30,7 @@ const log = createLogger("api/notifications");
 export function notificationsRouter() {
   const router = express.Router();
 
-  router.use("/api/notifications", express.json({ limit: "10kb" }), async (req, res, next) => {
+  router.use("/api/notifications", async (req, res, next) => {
     const token = readMemberToken(req.get("X-Member-Token"), visitLinkKey());
     if (!token) return res.status(401).json({ error: "link_expired" });
     try {

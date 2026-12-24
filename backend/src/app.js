@@ -19,7 +19,7 @@ import { echoTestRouter } from "./routes/echoTest.js";
 import { landingRouter } from "./routes/landing.js";
 import { policiesRouter } from "./routes/policies.js";
 import { cookieParser, dropEndedSession } from "./session.js";
-import { handleError, notFound, ownPagesOnly, safetyHeaders } from "./webSafety.js";
+import { handleError, notFound, ownPagesOnly, readBody, safetyHeaders } from "./webSafety.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,13 +45,13 @@ export function createApp() {
   app.disable("x-powered-by");
   app.use(safetyHeaders);
   app.use(cookieParser);
-  app.use("/api", ownPagesOnly, dropEndedSession);
+  app.use("/api", ownPagesOnly, readBody, dropEndedSession);
 
   // Health check.
   app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
-  // Ring-facing + app routes. Each router applies its own body parser so the
-  // webhook route can see the raw bytes it needs for signature verification.
+  // Ring-facing + app routes. Routes outside /api apply their own body parser, so
+  // the webhook route sees the raw bytes it needs for signature verification.
   app.use(accountLinkingRouter(config));
   app.use(webhookRouter(config));
   app.use(devicesRouter(config));

@@ -98,7 +98,7 @@ export function echoTestRouter({ clientId, clientSecret }) {
     }
   });
 
-  router.post("/api/test/household", express.json(), async (req, res) => {
+  router.post("/api/test/household", async (req, res) => {
     const { scenario, email } = req.body || {};
     if (!Object.hasOwn(SCENARIOS, scenario)) return res.status(400).json({ error: "invalid_scenario" });
     if (email != null && !isEmail(email)) {

@@ -93,7 +93,6 @@ export function devicesRouter(config) {
   // and expose the Ring session URL in the X-Session-Url header for teardown.
   router.post(
     "/api/devices/:id/stream",
-    express.text({ type: ["application/sdp", "text/plain"], limit: "1mb" }),
     async (req, res) => {
       const userId = requireUser(req, res);
       if (!userId) return;
@@ -116,7 +115,7 @@ export function devicesRouter(config) {
   );
 
   // Close a WHEP session (called on teardown so battery cameras stop streaming).
-  router.delete("/api/stream", express.json(), async (req, res) => {
+  router.delete("/api/stream", async (req, res) => {
     const userId = requireUser(req, res);
     if (!userId) return;
     const { sessionUrl } = req.body || {};

@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../src/app.js";
+import { listen } from "./lambdaServer.js";
 
 let server;
 const get = async (path) => {
@@ -10,7 +11,7 @@ const get = async (path) => {
 
 before(async () => {
   process.env.SUPPORT_EMAIL = 'help+door"<b>@example.com';
-  server = createApp().listen(0);
+  server = listen(createApp());
   await new Promise((resolve) => server.once("listening", resolve));
 });
 after(() => server.close());
