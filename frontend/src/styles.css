@@ -71,6 +71,8 @@ body {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap; /* in large text */
+  column-gap: 16px;
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;

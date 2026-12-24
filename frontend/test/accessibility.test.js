@@ -130,10 +130,11 @@ const reflow = (page) =>
     return found;
   });
 
-/** The same page for someone who set their browser's text to twice the normal size. */
+/** The same page for someone who set their browser's text to twice the normal size, in a wide font: phones don't all have the same one. */
 async function bigText(page) {
   const browserSettings = await page.context().newCDPSession(page);
   await browserSettings.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }" });
   const small = await inPage(page, (describeElement) => {
     const found = new Set();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
