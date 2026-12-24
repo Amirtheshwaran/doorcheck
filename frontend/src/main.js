@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import { fetchSession, logout, linkAccount, sendCode, verifyCode, fetchDevices, fetchSubscription, fetchHome, openStream, closeStream } from "./api.js";
-import { startStream } from "./webrtc.js";
+import { CANT_PLAY, startStream } from "./webrtc.js";
 import { escapeHtml } from "./html.js";
 import { renderVisitPage } from "./visitPage.js";
 import { renderSetupPage } from "./setupPage.js";
@@ -129,7 +129,7 @@ async function render({ moved = false, sessionEnded = false } = {}) {
     return;
   }
   if (session?.authenticated && path === "/settings") {
-    leavePage = renderSettingsPage(app, { onSignOut: signOut, onDeleted: forgetAccount, goHome });
+    leavePage = renderSettingsPage(app, { showPlan: renderSubscription, reloadPlan: loadPlan, onSignOut: signOut, onDeleted: forgetAccount, goHome });
     return;
   }
   if (session?.authenticated) renderGrid();
@@ -888,7 +888,7 @@ function addTile(grid, device, label, componentId, onChange) {
   const drawnFor = latestRender;
   let startLimit;
 
-  // `reason` is an error, or nothing when no video arrived.
+  // `reason` is an error, or the stream when no video arrived.
   const giveUp = (reason) => {
     attempt += 1; // a connection that's still being made closes itself
     clearTimeout(startLimit);
@@ -897,7 +897,9 @@ function addTile(grid, device, label, componentId, onChange) {
     let text;
     if (reason?.status === 402) text = "There's no live video while DoorCheck is paused. Once your plan is active, select Reconnect.";
     else if (reason?.status === 429) text = "Ring is busy. Wait a moment, then select Reconnect.";
-    else if (online === false && (!reason || reason.status === 503)) {
+    else if (reason?.cantPlay) text = CANT_PLAY;
+    // Ring isn't consistent about the error it gives for these.
+    else if (online === false && [undefined, 502, 503].includes(reason?.status)) {
       text = `Live video didn't start. Ring says this camera is offline. ${CHECK_HEALTH} Then select Reconnect.`;
     }
     setState("unavailable", text);
@@ -917,7 +919,7 @@ function addTile(grid, device, label, componentId, onChange) {
       const isStarting = () => isWanted() && tile.dataset.state === "connecting";
       // The browser can hold back a video in a background tab, though pictures arrive.
       const pictures = isStarting() && (await stream?.framesDecoded().catch(() => 0));
-      if (isStarting()) pictures ? setState("live") : giveUp();
+      if (isStarting()) pictures ? setState("live") : giveUp(stream);
     }, START_LIMIT_MS);
     // Tear down any previous handle for this tile first.
     const prev = active.get(key);
@@ -940,7 +942,7 @@ function addTile(grid, device, label, componentId, onChange) {
           } else if (s === "disconnected" && state === "live") {
             freezeFrame();
             setState("still");
-          } else if (s === "disconnected" && state === "connecting") giveUp();
+          } else if (s === "disconnected" && state === "connecting") giveUp(stream);
         },
       });
       // Autoplay alone waits until the tile is scrolled into view.
@@ -1257,9 +1259,11 @@ function cameraSvg() {
 // a summary in the dropdown. Non-blocking: the grid renders regardless.
 async function loadPlan() {
   const run = latestRender;
+  latestAnswer = {};
   const plan = await fetchSubscription();
   if (run !== latestRender) return;
-  renderSubscription(plan);
+  latestAnswer = { plan, run };
+  renderSubscription();
   if (!plan || plan.state === "UNKNOWN") return; // keep what we knew
   showPlanBanner(plan);
   lastPlan = plan;
@@ -1267,6 +1271,7 @@ async function loadPlan() {
 }
 
 let lastPlan = null;
+let latestAnswer = {}; // what loadPlan got, and for which page
 
 const linkedBanner = document.getElementById("linkedBanner");
 
@@ -1336,9 +1341,11 @@ function planText({ state, until, paused }) {
   }
 }
 
-function renderSubscription(plan) {
+/** Fill in the plan, in the menu or on the Settings page, if it has loaded for this page. */
+function renderSubscription() {
   const el = document.getElementById("subStatus");
-  if (!el) return;
+  const { plan, run } = latestAnswer;
+  if (!el || run !== latestRender) return;
   if (!plan || plan.state === "UNKNOWN") {
     el.innerHTML = `<span class="sub-muted">Status unavailable</span>`;
     return;

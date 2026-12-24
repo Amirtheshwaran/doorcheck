@@ -14,7 +14,9 @@
  *   onState   called with "live" or "disconnected"
  *
  * Returns a handle with stop(), which closes the peer connection and the Ring
- * session, and framesDecoded().
+ * session, framesDecoded(), and cantPlay, which is true if the camera sends H.265
+ * and this browser doesn't list it. Some play it anyway, so it only explains why no
+ * picture came. If starting fails because of it, the error has `cantPlay` too.
  */
 export async function startStream(videoEl, { open, close, audio = false, isWanted = () => true, onState = () => {} }) {
   // STUN lets the browser learn its public address so it can reach Ring.
@@ -45,6 +47,7 @@ export async function startStream(videoEl, { open, close, audio = false, isWante
   };
 
   let session;
+  let cantPlay = false;
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -53,6 +56,7 @@ export async function startStream(videoEl, { open, close, audio = false, isWante
     if (!isWanted()) throw new Error("no longer wanted");
     const answer = await open(pc.localDescription.sdp);
     session = answer.session;
+    cantPlay = onlyH265(answer.answerSdp) && !playsH265();
     await pc.setRemoteDescription({ type: "answer", sdp: answer.answerSdp });
   } catch (err) {
     // Don't leak the peer connection (or a Ring session) when setup fails;
@@ -60,10 +64,12 @@ export async function startStream(videoEl, { open, close, audio = false, isWante
     closedByUs = true;
     pc.close();
     if (session) await close(session).catch(() => {});
+    if (cantPlay) err.cantPlay = true;
     throw err;
   }
 
   return {
+    cantPlay,
     /** How many pictures have been decoded so far, or undefined if the browser doesn't say. */
     async framesDecoded() {
       const stats = [...(await pc.getStats()).values()];
@@ -80,6 +86,19 @@ export async function startStream(videoEl, { open, close, audio = false, isWante
       } catch (_) {}
     },
   };
+}
+
+export const CANT_PLAY =
+  "This camera sends a newer kind of video that this browser can't play. Try another browser or device, or watch in the Ring app.";
+
+function onlyH265(sdp) {
+  const video = sdp.split(/^m=/m).find((part) => part.startsWith("video")) ?? "";
+  return /^a=rtpmap:\d+ H265\//im.test(video) && !/^a=rtpmap:\d+ H264\//im.test(video);
+}
+
+function playsH265() {
+  const { codecs = [] } = RTCRtpReceiver.getCapabilities?.("video") ?? {};
+  return codecs.some((c) => /^video\/h265$/i.test(c.mimeType));
 }
 
 // Wait until ICE candidate gathering completes (or a timeout) so the offer SDP

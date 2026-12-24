@@ -58,7 +58,7 @@ Linking creates the user. After signing out, they sign back in with an email cod
 
 ## Live view (WHEP)
 
-The browser creates a receive-only WebRTC offer and sends the SDP to **`POST /api/devices/:id/stream`**. The Lambda forwards it with the customer's bearer token to Ring's `POST /v1/devices/:id/media/streaming/whep/sessions` and returns the SDP answer. Media flows directly between the browser and Ring. On teardown the browser calls **`DELETE /api/stream`** so the Lambda closes the Ring session, which matters for battery doorbells. The Lambda only accepts Ring's own session URL there, because that URL comes back from the browser and gets the customer's token attached.
+The browser creates a receive-only WebRTC offer and sends the SDP to **`POST /api/devices/:id/stream`**. The Lambda adds H.265 if the browser left it out, because newer cameras need it (`backend/src/sdp.js`), and sends it with the customer's bearer token to Ring's `POST /v1/devices/:id/media/streaming/whep/sessions` and returns the SDP answer. Media flows directly between the browser and Ring. On teardown the browser calls **`DELETE /api/stream`** so the Lambda closes the Ring session, which matters for battery doorbells. The Lambda only accepts Ring's own session URL there, because that URL comes back from the browser and gets the customer's token attached.
 
 If Ring rate-limits a stream (429), the dashboard waits for `Retry-After` (or 1 second, doubling up to 60) before retrying. If Ring rejects the access token (401), the backend refreshes it and retries once. If the link itself is gone, the dashboard shows "Reconnect DoorCheck to Ring".
 

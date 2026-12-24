@@ -110,7 +110,8 @@ Status: in progress
 - Checked on staging: a test ring reached a real Apple device by push, and an inbox by email, each sent within half a second.
 - Done: Watch live, Call {Parent}, and "What happened" on the visit page (`liveView.js`, `doorcheck/history.js`). Checked on staging with Ring Emulator's doorbell.
 - Later tickets: DC-010 saves the parent's phone number, which the call button needs. DC-021 has to record `sent` on the parent's messages, or they won't appear in "What happened".
-- Not supported: live view from cameras that only send HEVC, and choosing a camera on doorbells with several.
+- Newer cameras that only send H.265: our server adds it to the browser's offer (`backend/src/sdp.js`), and the page says so if the browser can't play it. Not tried with a real one yet.
+- Not supported: choosing a camera on doorbells with several.
 - Left: try live view on a real iPhone; try alerts on a real Android phone, and check that the iPhone Home Screen icon opens the setup link; retry a failed "{Member} answered" message sooner (today it waits for the visit's next timer step); start the React family app.
 - Acceptance: press to push received in under 5s on Android and iPhone (logged metric); the email backup arrives; the page passes axe; a decision is recorded once even if tapped twice.
 
@@ -220,7 +221,7 @@ Status: in progress
 - What its report still lists:
   - The Privacy & Legal questionnaire. The listing step is complete, and the console says the tax interview under Pricing and billing has to be done before the form opens. Ring also wants it to say how long each kind of data is kept, what happens when a plan ends or the app is removed, whether photos and video pass through our servers, and how family members get and lose access.
   - Live video. Ring's test account has no plan, and both of its cameras are offline. Ring asks for a plan and an online camera before the formal review. These accounts no longer need a plan (D-040), but the cameras are Ring's.
-- Done: a fourth run the same day, with D-040 on prod. Linking passed and nothing is paused, so Ring tried live video. Its cameras were offline, and Ring answered 400 with a reason our log leaves out. It also wants the plan, trial, and renewal date on the Settings or Home page, not only in the menu.
+- Done: a fourth run the same day, with D-040 on prod. Linking passed and nothing is paused, so Ring tried live video. Its cameras were offline, and Ring answered 400 with a reason our log left out. The log now has it. It also wanted the plan, trial, and renewal date on the Settings or Home page, not only in the menu. They're on Settings now (on staging, not yet on prod).
 - Done: the rest of the listing is saved in the console (2026-12-23), except the video, which waits for Ring's PR team.
 - Left: lock the price ($7.99/month per device, 7-day trial) and finish billing setup; give the reviewers free access; submit the app with reviewer notes.
 - Target: submitted by Feb 1, 2027.

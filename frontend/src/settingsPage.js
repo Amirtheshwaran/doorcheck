@@ -18,9 +18,10 @@ const problem = (err) =>
 /**
  * Alert choices, how long photos are kept, signing out, and deleting the account. `onSignOut`
  * signs out and leaves the page. `onDeleted` clears what this browser remembers,
- * and `goHome` draws the Home page again.
+ * and `goHome` draws the Home page again. `showPlan` fills in #subStatus,
+ * and `reloadPlan` asks for the plan again.
  */
-export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
+export function renderSettingsPage(app, { showPlan, reloadPlan, onSignOut, onDeleted, goHome }) {
   let stopped = false;
   let working = false; // nothing else can be selected until it's done
   let settings; // null if the household isn't set up
@@ -90,12 +91,16 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
       }
       ${NEWS}
       <section>
+        <h3 id="planHead">Your plan</h3>
+        <div id="subStatus" class="sub-status" role="group" aria-labelledby="planHead">Loading…</div>
+        <p>To change your plan or the devices you share, open the Ring app and go to My Apps.</p>
+      </section>
+      <section>
         <h3>More</h3>
         <ul class="links">
           ${settings ? `<li><a href="#/past-visits">Past visits</a></li>` : `<li><a href="#/setup">Set up DoorCheck</a></li>`}
           <li><a href="/privacy">What we store and for how long</a></li>
         </ul>
-        <p>To change your plan or the devices you share, open the Ring app and go to My Apps.</p>
       </section>
       <section>
         <h3>Your account</h3>
@@ -103,6 +108,7 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
         <button type="button" id="delete" class="danger">Delete my account and data</button>
       </section>`
     );
+    showPlan();
     if (news) announce(news);
     app.querySelectorAll("[data-setting]").forEach((el) =>
       el.addEventListener("change", () => {
@@ -243,7 +249,10 @@ export function renderSettingsPage(app, { onSignOut, onDeleted, goHome }) {
          <button type="button" id="signOut" class="ghost">Sign out</button>
          <button type="button" id="delete" class="danger">Delete my account and data</button>`
       );
-      on("again", load);
+      on("again", () => {
+        reloadPlan();
+        load();
+      });
       on("signOut", () => busy(onSignOut, "Signing out…"));
       on("delete", confirmDelete);
     }

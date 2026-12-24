@@ -1,5 +1,5 @@
 import { closeVisitStream, openVisitStream } from "./api.js";
-import { startStream } from "./webrtc.js";
+import { CANT_PLAY, startStream } from "./webrtc.js";
 
 const START_LIMIT_MS = 15 * 1000;
 const STALL_MS = 5 * 1000;
@@ -44,7 +44,7 @@ export function setUpLiveView({ token, frame, button, status }) {
     const isCurrent = () => current === run;
     button.textContent = "Stop";
     status.textContent = "Connecting to the camera…";
-    run.limit = setTimeout(() => end(OTHER_PROBLEM, "Try again"), START_LIMIT_MS);
+    run.limit = setTimeout(() => end(run.handle?.cantPlay ? CANT_PLAY : OTHER_PROBLEM, "Try again"), START_LIMIT_MS);
     try {
       const starting = startStream(video, {
         open: (offer) => {
@@ -62,7 +62,7 @@ export function setUpLiveView({ token, frame, button, status }) {
       if (isCurrent()) run.handle = handle;
       else handle.stop(); // stopped while it was connecting
     } catch (err) {
-      if (isCurrent()) end(PROBLEMS[err.status] ?? OTHER_PROBLEM, "Try again");
+      if (isCurrent()) end(err.cantPlay ? CANT_PLAY : PROBLEMS[err.status] ?? OTHER_PROBLEM, "Try again");
     }
   }
 
@@ -97,7 +97,7 @@ export function setUpLiveView({ token, frame, button, status }) {
   function stopped(run) {
     if (current !== run) return;
     if (run.playing) end("Live view stopped.");
-    else end(OTHER_PROBLEM, "Try again");
+    else end(run.handle?.cantPlay ? CANT_PLAY : OTHER_PROBLEM, "Try again");
   }
 
   const stop = () => {

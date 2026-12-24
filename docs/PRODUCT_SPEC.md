@@ -160,7 +160,7 @@ The email about a pause adds: "There's no active DoorCheck plan for this home. I
 3. **Visitors:** list of windows, add, edit, and remove; pause alerts; quiet hours. Times are on the clock at the parent's home, and the page says so.
 4. **Family:** members, escalation order, channels per member, invite, remove. Members can also leave from their own setup link, and the owner is told. Both ask first.
 5. **Parent setup:** name, nickname, phone.
-6. **Settings:** how long photos are kept (7 or 30 days), sign out, delete the account and all data, and links to the owner's alert settings and the privacy page. Switching to 7 days asks first, then deletes older photos right away.
+6. **Settings:** the plan and its dates, how long photos are kept (7 or 30 days), sign out, delete the account and all data, and links to the owner's alert settings and the privacy page. Switching to 7 days asks first, then deletes older photos right away.
 7. **Past visits** (account owner only): the last 30 days, newest first, with when someone rang, how it went, and the photo while it's kept. No live video, and answers can't be changed. The weekly summary is only an email.
 8. **Door card:** pick who goes on it, type their numbers, and print (4.10).
 
@@ -205,8 +205,8 @@ Source of truth: `subscription_activated` / `subscription_deactivated` webhooks 
 
 | State | Behavior |
 | --- | --- |
-| Active paid plan | Full service. The menu shows the date it's paid through, when it renews |
-| Active trial | Full service. The menu shows the date it becomes a paid plan |
+| Active paid plan | Full service. The menu and Settings show the date it's paid through, when it renews |
+| Active trial | Full service. The menu and Settings show the date it becomes a paid plan |
 | No plan, or an inactive one | Paused |
 | A plan for a different home | Paused. The banner says to add this doorbell in the Ring Appstore |
 | Ring can't be reached | Full service, and we ask again at the next ring |

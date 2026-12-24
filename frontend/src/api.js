@@ -95,7 +95,7 @@ export async function fetchSubscription() {
   try {
     const res = await fetch("/api/subscription", withCreds);
     if (!res.ok) return null;
-    return res.json();
+    return await res.json();
   } catch {
     return null;
   }

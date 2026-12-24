@@ -8,6 +8,7 @@ import {
   releaseRefreshLock,
 } from "./db.js";
 import { hardwareIdFor } from "./crypto.js";
+import { offerH265 } from "./sdp.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger("ringClient");
@@ -97,7 +98,7 @@ async function ringError(label, res) {
 
 /**
  * Describe a failed Ring response for logs: the HTTP status plus the JSON:API
- * error title or the OAuth error code. The rest of the body is dropped because
+ * error title or code, or the OAuth error code. The rest of the body is dropped because
  * it can name accounts and devices.
  */
 export function summarizeRingError(status, body) {
@@ -108,7 +109,8 @@ export function summarizeRingError(status, body) {
 function errorReason(body) {
   try {
     const parsed = JSON.parse(body);
-    const reason = parsed?.errors?.[0]?.title ?? parsed?.error;
+    const { title, code } = parsed?.errors?.[0] ?? {};
+    const reason = title ?? code ?? parsed?.error;
     return typeof reason === "string" && reason ? reason : null;
   } catch {
     return null; // Not JSON (for example, a firewall page). The status is enough.
@@ -537,7 +539,7 @@ export async function startWhepSession(auth, deviceId, offerSdp, componentId) {
   const res = await fetch(url, {
     method: "POST",
     headers: ringHeaders(auth, { "Content-Type": "application/sdp" }),
-    body: offerSdp,
+    body: offerH265(offerSdp),
     signal: AbortSignal.timeout(WHEP_TIMEOUT_MS),
   });
   if (res.status !== 201) throw await ringError("WHEP session", res);

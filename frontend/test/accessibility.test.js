@@ -414,6 +414,77 @@ test("a camera that drops and can't reconnect says so, and can be tried again", 
     await page.getByRole("button", { name: "Reconnect Front Door" }).click({ timeout: 2000 });
   }));
 
+const H265_ANSWER = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 127\r\na=rtpmap:127 H265/90000\r\n";
+const listCodecs = (codecs) => {
+  window.RTCRtpReceiver.getCapabilities = () => ({ codecs: codecs.map((c) => ({ mimeType: `video/${c}` })) });
+};
+for (const [codecs, says] of [[["H264"], "a newer kind of video"], [["H264", "H265"], "In the Ring app, select this camera"]]) {
+  test(`no picture from an H.265 camera, in a browser with ${codecs.join(" and ")}`, () =>
+    open(screen("dashboard", oneCamera), PHONE, async (page) => {
+      await page.clock.install();
+      await page.evaluate(listCodecs, codecs);
+      await page.evaluate(() => (window.noPicture = true));
+      await page.route("**/api/devices/d1/stream", (route) => route.fulfill({ status: 201, contentType: "application/sdp", body: H265_ANSWER }));
+      await page.getByRole("button", { name: "Start Front Door" }).click();
+      await page.waitForFunction(() => window.cameras[0]?.connectionState === "connected");
+      await page.clock.fastForward(16_000);
+      await page.getByText(says).first().waitFor();
+    }));
+}
+
+test("live view on a visit says when the browser can't play the camera's video", () =>
+  open(screen("visit", { act: null, before: (page) => page.addInitScript(fakeCamera) }), PHONE, async (page) => {
+    await page.evaluate(listCodecs, ["H264"]);
+    await page.evaluate(() => {
+      window.RTCPeerConnection.prototype.setRemoteDescription = async () => { throw new Error("no codec in common"); };
+    });
+    await page.route("**/api/visit/stream", (route) => route.fulfill({ status: 201, contentType: "application/sdp", body: H265_ANSWER }));
+    await page.getByRole("button", { name: "Watch live" }).click();
+    await page.getByText("a newer kind of video").waitFor();
+    assert.equal(await page.evaluate(() => window.cameras[0].closed), true);
+  }));
+
+test("Settings shows the plan, however slowly it loads", () =>
+  open(screen("settings"), PHONE, async (page) => {
+    const plan = page.getByRole("group", { name: "Your plan" });
+    await plan.getByText("5 days left").waitFor();
+    await plan.getByText("It becomes a paid plan on").waitFor();
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route("**/api/subscription", async (route) => {
+      await held;
+      await route.fulfill({ json: { state: "NONE", until: null, paused: true } });
+    });
+    await page.evaluate(() => (window.location.hash = "/family"));
+    await page.getByRole("heading", { name: "Family", exact: true }).waitFor();
+    await page.evaluate(() => (window.location.hash = "/settings"));
+    await plan.getByText("Loading…").waitFor(); // not the last page's answer
+    answer();
+    await plan.getByText("Subscribe to DoorCheck in the Ring Appstore").waitFor();
+    // Drawing the page again keeps it.
+    await page.getByRole("button", { name: "Delete my account and data" }).click();
+    await page.getByRole("button", { name: "Keep my account" }).click();
+    await plan.getByText("Subscribe to DoorCheck in the Ring Appstore").waitFor();
+  }));
+
+test("trying again on Settings asks for the plan again too", () =>
+  open(screen("settings, not loaded", { api: { "GET /api/settings": { status: 500, body: {} }, "GET /api/subscription": { status: 500, body: {} } } }), PHONE, async (page) => {
+    await page.route("**/api/settings", (route) => route.fulfill({ json: { settings: null } }));
+    await page.route("**/api/subscription", (route) => route.fulfill({ body: "not what we expected" }));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("Status unavailable").waitFor();
+    await page.evaluate(() => (window.location.hash = "/family"));
+    await page.getByRole("heading", { name: "Family", exact: true }).waitFor();
+    await page.route("**/api/settings", (route) => route.fulfill({ status: 500, json: {} }));
+    await page.evaluate(() => (window.location.hash = "/settings"));
+    await page.getByRole("button", { name: "Try again" }).waitFor();
+    await page.unroute("**/api/subscription");
+    await page.route("**/api/subscription", (route) => route.fulfill({ json: { state: "PAID", until: null, paused: false } }));
+    await page.route("**/api/settings", (route) => route.fulfill({ json: { settings: null } }));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("Paid plan").waitFor();
+  }));
+
 test("a camera that connects without a picture isn't called live", () =>
   open(screen("dashboard", oneCamera), PHONE, async (page) => {
     await page.clock.install();
