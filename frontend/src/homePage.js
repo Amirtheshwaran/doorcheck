@@ -133,9 +133,14 @@ export function setUpHome({ notices, info, isPaused, onFirst, onReturn, onSigned
         href: "#/setup",
       });
     }
-    const offline = devices.filter((d) => d.online === false && home.doorbells.some(({ id }) => id === d.id));
+    const offline = home.doorbells.filter((d) => devices.some(({ id, online }) => id === d.id && online === false));
     if (offline.length) {
-      found.push({ serious: true, text: `${names(offline)} ${offline.length > 1 ? "are" : "is"} offline, so DoorCheck can't tell when someone rings. To fix it, open the Ring app, select the doorbell, and check its power and Wi-Fi under Device Health.` });
+      const [{ name, offlineSince }] = offline;
+      const state =
+        offline.length === 1 && offlineSince
+          ? `${name} has been offline since ${formatMoment(offlineSince, home.timeZone)}`
+          : `${names(offline)} ${offline.length > 1 ? "are" : "is"} offline`;
+      found.push({ serious: true, text: `${state}, so DoorCheck can't tell when someone rings. To fix it, open the Ring app, select the doorbell, and check its power and Wi-Fi under Device Health.` });
     }
     return found;
   }

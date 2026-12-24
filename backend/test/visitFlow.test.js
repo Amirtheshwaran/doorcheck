@@ -2773,6 +2773,7 @@ test("the owner is told when a doorbell stays offline, and when it's back", asyn
     await handleQueuedEvent(queued.at(-1), {});
   };
   const subjects = () => emails.map((e) => e.subject);
+  const offlineSince = async () => (await homeApi()).home.doorbells[0].offlineSince;
   const at = Date.now();
 
   // A router restart is over before the check. Nobody hears about it.
@@ -2782,9 +2783,11 @@ test("the owner is told when a doorbell stays offline, and when it's back", asyn
   assert.equal(Date.parse([...timers.values()][0].nextAt), at + 30 * MINUTE);
   await send("device_online", "on-0", at - MINUTE); // from before it went offline, delivered late
   assert.ok(keptItems().some((k) => k.includes("OFFLINE#")));
+  assert.equal(await offlineSince(), at);
   await send("device_online", "on-1", at + MINUTE);
   await check();
   assert.ok(!keptItems().some((k) => /OFFLINE#|TIMER#/.test(k)));
+  assert.equal(await offlineSince(), null);
 
   // The news that it's back never came, but Ring says it's online.
   await send("device_offline", "off-2", at);

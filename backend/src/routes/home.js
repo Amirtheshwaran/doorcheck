@@ -8,7 +8,7 @@ import { TEST_RING_MS, isWaitingForTest, ownersTurn, testResult } from "../doorc
 import { formatClockTime, localParts, zonedTimeToEpoch } from "../doorcheck/time.js";
 import { memberSetupPath } from "../doorcheck/visitLinks.js";
 import { SESSION_COOKIE } from "../session.js";
-import { getHousehold, listPushSubscriptions, visitsBetween } from "../visitStore.js";
+import { getHousehold, getOutage, listPushSubscriptions, visitsBetween } from "../visitStore.js";
 import { createLogger } from "../logger.js";
 import { changeOwn, handleWith } from "./changes.js";
 
@@ -50,14 +50,15 @@ export function homeRouter() {
 }
 
 async function view(household) {
-  const { id, timeZone, members, testRing, testedAt, snoozeUntil } = household;
+  const { id, timeZone, members, testRing, testedAt, snoozeUntil, doorbells = [] } = household;
   const now = Date.now();
   const midnight = zonedTimeToEpoch(localParts(now, timeZone).date, 0, timeZone);
-  const [visits, phones, tested] = await Promise.all([
+  const [visits, phones, tested, outages] = await Promise.all([
     // Not the pretend Echo's visits from before the real setup (staging only).
     visitsBetween(id, Math.max(midnight, household.createdAt ?? 0), now + 1),
     listPushSubscriptions(id, OWNER_ID),
     testedAt == null ? [] : visitsBetween(id, testedAt, testedAt + 1), // it may have been yesterday
+    Promise.all(doorbells.map((d) => getOutage(id, d.id))),
   ]);
   const owner = members.find((m) => m.id === OWNER_ID);
   const next = nextExpected(household, now);
@@ -66,7 +67,7 @@ async function view(household) {
   return {
     parent: parentName(household),
     timeZone,
-    doorbells: (household.doorbells ?? []).map((d) => ({ id: d.id, name: d.name })),
+    doorbells: doorbells.map((d, i) => ({ id: d.id, name: d.name, offlineSince: outages[i]?.since ?? null })),
     newDoorbells: household.newDoorbells ?? [],
     pausedUntil: snoozeUntil > now ? snoozeUntil : null,
     notifyLink: owner && memberSetupPath(id, OWNER_ID),
