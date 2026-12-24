@@ -67,6 +67,7 @@ async function view(household) {
     parent: parentName(household),
     timeZone,
     doorbells: (household.doorbells ?? []).map((d) => ({ id: d.id, name: d.name })),
+    newDoorbells: household.newDoorbells ?? [],
     pausedUntil: snoozeUntil > now ? snoozeUntil : null,
     notifyLink: owner && memberSetupPath(id, OWNER_ID),
     reachable: phones.length > 0 || Boolean(owner?.email && owner.emailAlerts !== false),

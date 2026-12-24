@@ -234,6 +234,7 @@ export const screens = [
   { name: "dashboard, error", path: "/", heading: "Home", ready: "text=Couldn't load your cameras", api: { "GET /api/devices": error(500, "failed") } },
   { name: "dashboard, everything wrong", path: "/", heading: "Home", ready: "text=Device Health", api: { ...homeWith({ pausedUntil: NOW + DAY, reachable: false, doorbells: [{ id: "d2", name: "Back Yard" }, { id: "gone", name: "Side Door" }] }) } },
   { name: "dashboard, ready", path: "/", heading: "Home", ready: "text=DoorCheck is ready", api: homeWith({ today: [], next: null, steps: { ...home.steps, test: true } }) },
+  { name: "dashboard, new doorbell", path: "/", heading: "Home", ready: "text=Driveway is new", api: homeWith({ newDoorbells: [{ id: "d3", name: "Driveway" }, { id: "gone", name: "Side Door" }] }) },
   { name: "dashboard, visits not loaded", path: "/", heading: "Home", ready: "text=We couldn't load today's visits", api: { "GET /api/home": error(500, "server_error") } },
   { name: "test ring", path: "/#/test-ring", heading: "Test ring", ready: "text=Start the test" },
   {

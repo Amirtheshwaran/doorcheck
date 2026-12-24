@@ -125,6 +125,14 @@ export function setUpHome({ notices, info, isPaused, onFirst, onReturn, onSigned
         href: "#/setup",
       });
     }
+    const added = (home.newDoorbells ?? []).filter((d) => devices.some(({ id }) => id === d.id));
+    if (added.length) {
+      found.push({
+        text: `${names(added)} ${added.length > 1 ? "are" : "is"} new. Nobody is alerted when someone rings ${added.length > 1 ? "them" : "it"} until you add ${added.length > 1 ? "them" : "it"} to DoorCheck.`,
+        action: added.length > 1 ? "Add doorbells" : "Add doorbell",
+        href: "#/setup",
+      });
+    }
     const offline = devices.filter((d) => d.online === false && home.doorbells.some(({ id }) => id === d.id));
     if (offline.length) {
       found.push({ serious: true, text: `${names(offline)} ${offline.length > 1 ? "are" : "is"} offline, so DoorCheck can't tell when someone rings. To fix it, open the Ring app, select the doorbell, and check its power and Wi-Fi under Device Health.` });

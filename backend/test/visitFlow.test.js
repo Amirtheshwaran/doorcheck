@@ -2726,3 +2726,37 @@ test("a home's steps are counted on the way, and only totals outlive it", async 
   assert.deepEqual(totals(), { linked: 1, visit: 1, answered: 1, removed: 1, removedAfter_answered: 1 });
   assert.deepEqual(keptItems(), []);
 });
+
+test("a doorbell added later is suggested on Home until setup is saved", async () => {
+  shareDevices(ringDevice(DOORBELL, "Front Door"));
+  await family(null);
+  await household("PUT", SETUP);
+  shareDevices(
+    ringDevice(DOORBELL, "Front Door"),
+    ringDevice("side", "Side Door"),
+    ringDevice("camera", "Yard", { button: false }),
+    ringDevice("locked", "Back Door", { encrypted: true }),
+    ringDevice("cabin", "Cabin", { home: "home-2" })
+  );
+  const add = (id, requestId) => {
+    const added = event("device_added", requestId, Date.now());
+    return handleQueuedEvent({ ...added, data: { ...added.data, attributes: { source: id } } }, {});
+  };
+  const suggested = async () => (await ask("GET", "/api/home")).home.newDoorbells;
+
+  devicesError = 500;
+  await assert.rejects(add("side", "side-1")); // tried again later
+  devicesError = null;
+  for (const id of [DOORBELL, "side", "camera", "locked", "cabin", "unknown"]) {
+    await add(id, `${id}-1`);
+    await add(id, `${id}-2`); // Ring sends one for each permission
+  }
+  assert.deepEqual(await suggested(), [{ id: "side", name: "Side Door" }]);
+
+  // They may not want it. Saving setup without it is an answer too.
+  await household("PUT", SETUP);
+  assert.deepEqual(await suggested(), []);
+  await household("PUT", { ...SETUP, doorbells: [DOORBELL, "side"] });
+  await add("side", "side-3");
+  assert.deepEqual(await suggested(), []);
+});

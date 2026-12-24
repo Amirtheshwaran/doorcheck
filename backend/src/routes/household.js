@@ -1,7 +1,7 @@
 import express from "express";
 import { verifySession } from "../crypto.js";
 import { getClaimedToken } from "../db.js";
-import { OWNER_ID, applySetup, readSetup, timeZoneForState } from "../doorcheck/household.js";
+import { OWNER_ID, applySetup, problemWith, readSetup, timeZoneForState } from "../doorcheck/household.js";
 import { countStep } from "../funnel.js";
 import { memberSetupPath } from "../doorcheck/visitLinks.js";
 import { listDevices, withRingToken } from "../ringClient.js";
@@ -105,12 +105,6 @@ export function householdRouter({ clientId, clientSecret }) {
   });
 
   return router;
-}
-
-/** Why a device can't be used, or null if it can. */
-function problemWith(device) {
-  if (!device.isDoorbell) return "no_button";
-  return device.encrypted ? "encrypted" : null;
 }
 
 // Setup replaces the pretend Echo's made-up family (staging only).

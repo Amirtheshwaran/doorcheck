@@ -91,12 +91,19 @@ export function readSetup(body) {
   return { setup, errors };
 }
 
+/** Why a device can't be used as the doorbell, or null if it can. */
+export function problemWith(device) {
+  if (!device.isDoorbell) return "no_button";
+  return device.encrypted ? "encrypted" : null;
+}
+
 /**
  * The household to save. `current` is the saved one, or null. Visitor windows,
- * other family members, and settings stay as they are.
+ * other family members, and settings stay as they are. Suggested doorbells
+ * (`newDoorbells`) are gone, because setup just showed them.
  */
 export function applySetup(current, setup, { id, doorbells, email, now = Date.now() }) {
-  const base = current ?? { createdAt: now, alertEveryone: false, windows: [], snoozeUntil: null, members: [] };
+  const { newDoorbells, ...base } = current ?? { createdAt: now, alertEveryone: false, windows: [], snoozeUntil: null, members: [] };
   const owner = {
     order: 1,
     expectedAlerts: false,

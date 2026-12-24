@@ -1,5 +1,5 @@
 import { doorbellGoneMessage } from "./doorcheck/messages.js";
-import { OWNER_ID, parentName } from "./doorcheck/household.js";
+import { MAX_DOORBELLS, OWNER_ID, parentName, problemWith } from "./doorcheck/household.js";
 import { notifyMember } from "./notifier.js";
 import { RelinkRequiredError, listDevices, withRingToken } from "./ringClient.js";
 import { getHousehold, updateHousehold } from "./visitStore.js";
@@ -8,7 +8,7 @@ import { createLogger } from "./logger.js";
 const log = createLogger("doorbells");
 
 /**
- * What to do when a household's doorbell is no longer shared with DoorCheck.
+ * What to do when a doorbell is shared with DoorCheck, or no longer is.
  *
  * The doorbell stays in the household, as { id, name, locationId, lostAt }. If
  * it's shared again, alerts work again without any setup. Home warns about a
@@ -49,9 +49,39 @@ export async function doorbellRemoved(userId, deviceId, { clientId, clientSecret
   log.info("owner told that a doorbell is gone");
 }
 
-/** It's shared again, so the owner should hear about it if it goes away once more. */
-export async function doorbellAdded(userId, deviceId) {
-  await updateHousehold(userId, (h) =>
+/**
+ * One of the household's doorbells is shared again, so the owner should hear
+ * about it if it goes away once more. Or it's a new one: then Home suggests it
+ * until the owner saves setup, with or without it. Throws if Ring can't be asked.
+ */
+export async function doorbellAdded(userId, deviceId, { clientId, clientSecret }) {
+  const household = await updateHousehold(userId, (h) =>
     findDoorbell(h, deviceId)?.lostAt ? change(h, deviceId, ({ lostAt, ...d }) => d) : h
   );
+  if (!household || !canSuggest(household, deviceId)) return;
+
+  let device;
+  try {
+    const devices = await withRingToken(userId, clientId, clientSecret, (auth) => listDevices(auth, { setup: true }));
+    device = devices.find((d) => d.id === deviceId);
+  } catch (err) {
+    if (!(err instanceof RelinkRequiredError)) throw err;
+    return;
+  }
+  if (!device || problemWith(device)) return;
+  // One household is one home (routes/household.js).
+  const elsewhere = household.doorbells.some((d) => d.locationId && device.locationId && d.locationId !== device.locationId);
+  if (elsewhere) return;
+
+  const { id, name } = device;
+  await updateHousehold(userId, (h) =>
+    h && canSuggest(h, id) ? { ...h, newDoorbells: [...(h.newDoorbells ?? []), { id, name }] } : h
+  );
+  log.info("new doorbell suggested");
 }
+
+const canSuggest = ({ test, doorbells, newDoorbells = [] }, deviceId) =>
+  !test &&
+  Array.isArray(doorbells) &&
+  doorbells.length + newDoorbells.length < MAX_DOORBELLS &&
+  ![...doorbells, ...newDoorbells].some((d) => d.id === deviceId);

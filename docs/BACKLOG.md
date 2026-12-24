@@ -63,7 +63,7 @@ Status: done on staging (`doorcheck/household.js`, `routes/household.js`, `setup
 - [x] Doorbell selection: only devices with `button_press.supported: true`, up to 5 at one home. Other devices are listed with the reason.
 - [x] The account owner is the first person to alert (D-028).
 - [x] Presses on doorbells that weren't picked are ignored.
-- [ ] A doorbell added in the Ring app later isn't watched until it's picked. Suggest it on the dashboard.
+- [x] A doorbell added in the Ring app later isn't watched until it's picked. Home suggests it, from Ring's `device_added` event, until setup is saved again. Not tried with a real doorbell.
 - [ ] Try it with a real encrypted doorbell. Ring says it leaves them out of the device list, so the page explains that too.
 - Acceptance: a new linked account can finish setup; non-doorbell and E2EE devices get clear explanations.
 

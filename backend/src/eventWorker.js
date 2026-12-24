@@ -62,7 +62,7 @@ export async function handleQueuedEvent(payload, config) {
       if (type === "motion_detected") await handleMotion(userId, payload);
       if (type.startsWith("subscription_")) await planChanged(userId, config);
       if (type === "device_removed") await doorbellRemoved(userId, payload.data.attributes?.source, config);
-      if (type === "device_added") await doorbellAdded(userId, payload.data.attributes?.source);
+      if (type === "device_added") await doorbellAdded(userId, payload.data.attributes?.source, config);
       // Everything else is only logged.
     })
   );
