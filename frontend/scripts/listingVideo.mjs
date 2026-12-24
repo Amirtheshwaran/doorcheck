@@ -116,7 +116,7 @@ body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #0
 .lit { background: radial-gradient(60% 70% at 62% 42%, #14302c 0, #081311 55%, #030706 100%); }
 .stage { position: absolute; inset: 0; perspective: 1700px; }
 .phone { position: absolute; left: 50%; top: 50%; width: 414px; height: 868px; margin: -434px -207px; border-radius: 62px; padding: 12px; background: linear-gradient(135deg, #48605c, #121d1b 30%, #0a1210 70%, #33504b); box-shadow: 0 50px 120px #000c, 0 0 110px #f2b5441c; }
-.glass { position: relative; width: 390px; height: 844px; border-radius: 51px; overflow: hidden; background: #0e1116; }
+.glass { position: relative; width: 390px; height: 844px; border-radius: 51px; overflow: hidden; background: #eaf1ef; }
 .glass img { position: absolute; inset: 0; width: 390px; height: 844px; }
 .lock { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 12%, #1f5a52, #0b211e 60%, #06110f); text-align: center; }
 .clock { margin-top: 118px; font-size: 94px; font-weight: 300; line-height: 1; letter-spacing: -.03em; }

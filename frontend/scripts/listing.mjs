@@ -15,7 +15,8 @@ const icon = readFileSync(at("../public/favicon.svg"), "utf8");
 const text = readFileSync(at(`${OUT}LISTING.md`), "utf8").replaceAll("\r\n", "\n");
 const fields = [...text.matchAll(/^## (.+) \((\d+)\)\n\n([\s\S]*?)(?=\n\n## )/gm)];
 if (fields.length !== 7) throw new Error(`Expected 7 fields with a limit in LISTING.md, found ${fields.length}`);
-for (const [, name, limit, value] of fields) {
+for (const [, name, limit, written] of fields) {
+  const value = written.replace(/^- /gm, ""); // the portal adds its own bullets
   console.log(`${name}: ${value.length} of ${limit}`);
   if (value.length > Number(limit)) throw new Error(`${name} is too long`);
 }
@@ -43,7 +44,7 @@ body { margin: 0; width: 1024px; height: 1024px; overflow: hidden; position: rel
 .words { position: absolute; left: 60px; top: 72px; width: 390px; }
 h1 { margin: 0; font-size: 60px; line-height: 1.06; letter-spacing: -.025em; font-weight: 800; }
 p { margin: 28px 0 0; }
-.device { position: absolute; left: 490px; top: 72px; width: 474px; height: 1000px; border: 14px solid #0d3f3a; border-radius: 54px; overflow: hidden; background: #0e1116; }
+.device { position: absolute; left: 490px; top: 72px; width: 474px; height: 1000px; border: 14px solid #0d3f3a; border-radius: 54px; overflow: hidden; background: #eaf1ef; }
 .device img { display: block; width: 100%; }
 .name { position: absolute; left: 60px; bottom: 60px; display: flex; align-items: center; gap: 16px; font-weight: 800; font-size: 34px; }
 .name svg { width: 64px; height: 64px; }

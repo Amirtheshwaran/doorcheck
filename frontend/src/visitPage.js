@@ -13,6 +13,7 @@ export function renderVisitPage(app, token) {
     <header class="topbar"><h1>DoorCheck</h1></header>
     <main class="center"><div class="card visit">
       <div id="visit" tabindex="-1" aria-live="polite"><p>Loading…</p></div>
+      <a id="call" class="button call" hidden></a>
       <div id="photo" class="photo" hidden>
         <img alt="" hidden />
         <video aria-label="Live video from the doorbell camera" aria-hidden="true" autoplay muted playsinline></video>
@@ -28,7 +29,6 @@ export function renderVisitPage(app, token) {
         <button type="button" class="dont" data-answer="DONT_OPEN">Don't open</button>
       </div>
       <p id="answerError" class="error" role="alert"></p>
-      <a id="call" class="call" hidden></a>
       <p id="suggestInvite" hidden>You're the only one who gets these alerts. <a href="#/family">Invite someone who can help</a></p>
       <section id="history" class="history" hidden><h3>What happened</h3><ol></ol></section>
       <p id="loadError" class="error" role="status"></p>

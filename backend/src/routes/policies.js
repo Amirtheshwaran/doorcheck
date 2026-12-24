@@ -21,18 +21,20 @@ const page = (title, body) => `<!doctype html>
 <title>${title} - DoorCheck</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
-body { margin: 0; background: #0e1116; color: #e6e9ef; font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-nav, main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
-nav { display: flex; flex-wrap: wrap; gap: 0 24px; padding-top: 12px; }
+body { margin: 0; background: #fff; color: #11302c; font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+nav { display: flex; flex-wrap: wrap; gap: 0 24px; padding: 8px max(20px, 50% - 360px); background: #0d3f3a; }
+nav a { color: #fff; }
+nav a:focus-visible { outline-color: #f2b544; }
 nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; }
 main { padding-bottom: 64px; }
 h1 { font-size: 32px; line-height: 1.25; }
 h2 { font-size: 22px; margin: 40px 0 8px; }
 li { margin: 6px 0; }
-a { color: #93c5fd; }
-a:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
-.updated { color: #a3adbd; }
-.note { border-left: 4px solid #f87171; padding: 4px 16px; }
+a { color: #0f544d; }
+a:focus-visible { outline: 3px solid #0f544d; outline-offset: 3px; }
+.updated { color: #3c5a55; }
+.note { border-left: 4px solid #9b1c1c; padding: 4px 16px; }
 </style>
 </head>
 <body>
@@ -101,6 +103,7 @@ const privacy = (contact) => `
 <li>Records of requests to delete an account: 2 years. They hold the dates, whether you asked in DoorCheck or in the Ring app, and a reference number. They don't say who you are.</li>
 <li>Records of when our timers ran: 90 days. They hold a random ID and times, and nothing about you.</li>
 <li>Sign-in codes: they stop working after 10 minutes and are removed soon after. How many we emailed you that day is kept for up to 4 days, or until you sign in.</li>
+<li>When you last chose <em>Sign out on all devices</em>: up to 9 days.</li>
 <li>Doorbell events waiting to be handled: up to 5 days, and usually seconds.</li>
 <li>Totals, such as how many homes linked in a week, finished setup, or removed DoorCheck: we keep these. They're only numbers, and don't say who.</li>
 <li>Everything else, including your visit history: until you delete it.</li>

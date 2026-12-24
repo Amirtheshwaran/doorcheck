@@ -100,9 +100,9 @@ export function authRouter() {
               Html: {
                 Data: `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:420px;margin:0 auto;color:#1a1a1a">
   <h2 style="font-weight:600">DoorCheck sign-in</h2>
-  <p style="color:#555">Use this code to sign in. It expires in 10 minutes.</p>
+  <p style="font-size:18px">Use this code to sign in. It expires in 10 minutes.</p>
   <p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:24px 0">${code}</p>
-  <p style="color:#999;font-size:13px">If you didn't request this, you can ignore this email.</p>
+  <p style="color:#444;font-size:16px">If you didn't request this, you can ignore this email.</p>
 </div>`,
               },
             },
