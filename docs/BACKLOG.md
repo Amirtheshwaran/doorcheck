@@ -8,8 +8,8 @@ Status values: `todo`, `in progress`, `done`, `blocked`.
 
 ### DC-000 Accounts and access
 Status: in progress
-- Done: Ring Developer Portal, Amazon Developer, and AWS accounts, with an AWS profile for CDK.
-- Left: budget alerts at $25 and $75, the domain, and SES production access.
+- Done: Ring Developer Portal, Amazon Developer, and AWS accounts, with an AWS profile for CDK. AWS emails us when a month's usage passes $25 and $75, before credits.
+- Left: the domain, and SES production access.
 - Domain for the landing page and the sender address. The GitHub Student Developer Pack lists domains that are free for students (seen 2026-12-22); check the renewal price first.
 - SES production access once the domain is verified. Until then, email only reaches verified addresses.
 - Office hours questions submitted.

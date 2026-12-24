@@ -213,7 +213,12 @@ export class DoorCheckStack extends Stack {
       },
     });
 
-    table.grantReadWriteData(fn);
+    // Only what the code uses. Deleting an account may have to look through the
+    // whole table for the customer, so the two functions that do it can scan.
+    const readAndWrite = ["Query", "GetItem", "PutItem", "UpdateItem", "DeleteItem", "ConditionCheckItem"].map(
+      (action) => `dynamodb:${action}`
+    );
+    table.grant(fn, ...readAndWrite, "dynamodb:Scan");
     photos.grantRead(fn); // links to photos on the visit page
     photos.grantDelete(fn); // customers deleting their data
     // Switching between 7 and 30 days changes the tag the bucket's cleanup goes by.
@@ -261,7 +266,7 @@ export class DoorCheckStack extends Stack {
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
-    table.grantReadWriteData(worker);
+    table.grant(worker, ...readAndWrite, "dynamodb:Scan");
     // It deletes everything when a customer removes DoorCheck in the Ring app.
     photos.grantDelete(worker);
     worker.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [photos.bucketArn] }));
@@ -294,7 +299,7 @@ export class DoorCheckStack extends Stack {
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
-    table.grantReadWriteData(snapshot);
+    table.grant(snapshot, ...readAndWrite);
     photos.grantPut(snapshot);
     photos.grantDelete(snapshot);
     snapshot.addToRolePolicy(readSecrets);
@@ -323,7 +328,7 @@ export class DoorCheckStack extends Stack {
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
-    table.grantReadWriteData(timer);
+    table.grant(timer, ...readAndWrite);
     timer.addToRolePolicy(readSecrets);
     timer.addToRolePolicy(sendEmail);
 
@@ -428,15 +433,7 @@ export class DoorCheckStack extends Stack {
       },
       bundling: { format: OutputFormat.ESM, target: "node22", banner },
     });
-    table.grant(
-      weekly,
-      "dynamodb:Query",
-      "dynamodb:GetItem",
-      "dynamodb:PutItem",
-      "dynamodb:UpdateItem",
-      "dynamodb:DeleteItem",
-      "dynamodb:ConditionCheckItem"
-    );
+    table.grant(weekly, ...readAndWrite);
     weekly.addToRolePolicy(readSecrets);
     weekly.addToRolePolicy(sendEmail);
     weekly.addToRolePolicy(new iam.PolicyStatement({ actions: ["ses:GetSendQuota"], resources: ["*"] }));
